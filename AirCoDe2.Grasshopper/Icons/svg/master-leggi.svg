@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24">
+  <!-- Foglio del master dati con valore in lettura: componente Leggi Parametro. -->
+  <g fill="none" stroke="#243B53" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M3.4 4.1h11.2v15.8H3.4z"/>
+    <path d="M3.4 8.3h11.2M3.4 12.4h11.2M3.4 16.5h11.2M9 4.1v15.8"/>
+  </g>
+  <g fill="none" stroke="#F2A541" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M15.6 12h5.2M18.3 9.4l2.6 2.6-2.6 2.6"/>
+  </g>
+</svg>

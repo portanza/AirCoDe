@@ -1,0 +1,39 @@
+namespace AirCoDe2.Aeronautica.Geometria;
+
+/// <summary>
+/// Rappresenta un punto tridimensionale usato dai modelli geometrici aeronautici del dominio.
+/// </summary>
+/// <remarks>
+/// Input: coordinate cartesiane X, Y e Z espresse nel sistema di riferimento del velivolo.
+/// Output: valore immutabile che puo essere passato ai calcoli di ala, sezioni e trasformazioni senza dipendere da Rhino o Grasshopper.
+/// </remarks>
+public readonly record struct Punto3D(double X, double Y, double Z)
+{
+    /// <summary>
+    /// Calcola la distanza euclidea tra questo punto e un altro punto tridimensionale.
+    /// </summary>
+    /// <remarks>
+    /// Input: punto di confronto. Output: distanza scalare tra i due punti.
+    /// </remarks>
+    public double DistanzaDa(Punto3D altro)
+    {
+        double dx = X - altro.X;
+        double dy = Y - altro.Y;
+        double dz = Z - altro.Z;
+        return Math.Sqrt(dx * dx + dy * dy + dz * dz);
+    }
+
+    /// <summary>
+    /// Trasla il punto lungo un vettore scalato.
+    /// </summary>
+    /// <remarks>
+    /// Input: vettore di direzione e fattore moltiplicativo. Output: nuovo punto traslato.
+    /// </remarks>
+    public Punto3D Trasla(Vettore3D direzione, double scala)
+    {
+        return new Punto3D(
+            X + scala * direzione.X,
+            Y + scala * direzione.Y,
+            Z + scala * direzione.Z);
+    }
+}

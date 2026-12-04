@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="AirCoDe2.Aeronautica/AirCoDe2.Aeronautica.csproj" />
+  <Project Path="AirCoDe2.Geometria/AirCoDe2.Geometria.csproj" />
+  <Project Path="AirCoDe2.Grasshopper/AirCoDe2.Grasshopper.csproj" />
+</Solution>

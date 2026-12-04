@@ -1,0 +1,67 @@
+# AirCoDe2
+
+**Ai**rcraft **Co**nceptual **De**sign, versione per Grasshopper 2 su Rhino 9.
+
+Riscrittura del plugin [AirCoDe](../AirCoDe) per Grasshopper 1, con la logica estratta
+dai componenti e portata in librerie proprie.
+
+## Struttura
+
+| Progetto | Dipende da | Contenuto |
+|---|---|---|
+| `AirCoDe2.Aeronautica` | niente | Dominio puro: profili, leggi alari, master dati Excel, diagnostica. Nessun Rhino, nessun Grasshopper: collaudabile da riga di comando. |
+| `AirCoDe2.Geometria` | Aeronautica, RhinoCommon | Algoritmi geometrici: conversioni dominio/Rhino, geometria delle leggi alari, calcolo di baricentri. Nessun Grasshopper. |
+| `AirCoDe2.Grasshopper` | Aeronautica, Geometria, Grasshopper2 | Solo cablaggio dei parametri. Ogni componente legge gli ingressi, chiama una libreria e scrive le uscite. |
+
+La regola e che un componente non contenga algoritmi. Se serve calcolare qualcosa, il
+calcolo va in `AirCoDe2.Geometria` quando tocca Rhino, altrimenti in `AirCoDe2.Aeronautica`.
+
+## Componenti
+
+| Componente | Sezione | Logica in |
+|---|---|---|
+| Airfoil From File | Draw | `AirCoDe2.Geometria.Profili.RicostruttoreProfilo` |
+| Wing Law | Draw | `AirCoDe2.Aeronautica.Ali.GeneratoreLeggeAla` + `Geometria.Ali.GeometriaLeggeAla` |
+| Wing | Draw | `AirCoDe2.Geometria.Ali.CostruttoreAla` |
+| Leggi Parametro | Data | `AirCoDe2.Aeronautica.MasterDati.LettoreMasterDatiExcel` |
+| Scrivi Parametro | Data | `AirCoDe2.Aeronautica.MasterDati.ServizioScritturaParametro` |
+| Baricentro da masse | Calculate | `AirCoDe2.Geometria.Masse.CalcolatoreBaricentro` |
+| Baricentro da densita | Calculate | `AirCoDe2.Geometria.Masse.CalcolatoreBaricentro` |
+
+I file con suffisso `.Algoritmi.cs` contengono codice portato **senza modifiche** dal plugin
+Grasshopper 1, perche la forma delle curve, e quindi il curvature graph, resti identica a
+quella di AirCoDe. In quei soli file il contesto nullable e disattivato di proposito:
+correggere le annotazioni vorrebbe dire toccare gli algoritmi. Validazione e orchestrazione
+stanno nei file gemelli senza suffisso e girano con il nullable attivo.
+
+I componenti che fanno calcolo puro dichiarano `ThreadingState.MultiThreaded`, cosi
+Grasshopper 2 puo risolvere le iterazioni in parallelo. `Scrivi Parametro` resta
+`SingleThreaded` perche tocca un file condiviso.
+
+## Target framework
+
+Tutti i progetti sono `net10.0`, impostato una sola volta in `Directory.Build.props`.
+
+Rhino 9 ospita il runtime .NET 10 (verificato: `.NET 10.0.15`), mentre gli assembly di
+riferimento di RhinoCommon 9 e Grasshopper2 9 sono compilati `net8.0`. Un assembly
+`net10.0` si carica e si lega a quelli senza problemi: verificato caricando il `.rhp`
+dentro Rhino 9. `net48` non e supportato, perche il dominio usa API solo .NET Core.
+
+## Diagnostica
+
+Gli algoritmi non conoscono Grasshopper: segnalano avvisi ed errori tramite
+`IDiagnostica`. Nel plugin l'adattatore `DiagnosticaGrasshopper` inoltra a `IDataAccess`;
+nei collaudi `DiagnosticaRaccolta` accumula i messaggi in memoria.
+
+## Icone
+
+La sorgente di verita sono gli SVG in `AirCoDe2.Grasshopper/Icons/svg`. Vengono
+rasterizzati a 24, 48 e 96 px nella cartella `Icons/png` e incorporati nell'assembly;
+`Icone.Carica` consegna a Grasshopper 2 tutte le risoluzioni disponibili perche scelga
+quella adatta allo zoom.
+
+## Sviluppo
+
+Il profilo di avvio `Rhino 9 - netcore` in `Properties/launchSettings.json` imposta
+`RHINO_PACKAGE_DIRS` sulla cartella di build e lancia Rhino con `_GH2`: e il modo
+supportato per provare il plugin. Per la distribuzione serve un pacchetto Yak.

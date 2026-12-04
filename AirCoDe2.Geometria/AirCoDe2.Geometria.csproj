@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<!--
+	  Algoritmi geometrici costruiti su RhinoCommon: ricostruzione dei profili,
+	  leggi di corda e svergolamento, loft delle superfici alari.
+	  Non dipende da Grasshopper: i componenti sono solo cablaggio sopra questo strato,
+	  e gli algoritmi restano verificabili senza aprire Rhino.
+	-->
+	<PropertyGroup>
+		<RootNamespace>AirCoDe2.Geometria</RootNamespace>
+		<AssemblyName>AirCoDe2.Geometria</AssemblyName>
+		<Description>Algoritmi geometrici RhinoCommon per la ricostruzione di profili e superfici alari.</Description>
+		<NoWarn>NU1701</NoWarn>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<PackageReference Include="RhinoCommon" Version="9.0.26279.6303-beta" ExcludeAssets="runtime" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\AirCoDe2.Aeronautica\AirCoDe2.Aeronautica.csproj" />
+	</ItemGroup>
+
+</Project>

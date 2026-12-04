@@ -1,0 +1,25 @@
+<Project>
+
+	<PropertyGroup>
+		<!-- Rhino 9 ospita il runtime .NET 10 (default di /netcore) e la guida McNeel
+		     raccomanda net10.0 per i plugin Rhino 9. Gli assembly di riferimento di
+		     RhinoCommon 9 e Grasshopper2 9 sono compilati net8.0: un progetto net10.0
+		     li referenzia senza problemi. -->
+		<TargetFramework>net10.0</TargetFramework>
+		<LangVersion>latest</LangVersion>
+		<Nullable>enable</Nullable>
+		<ImplicitUsings>enable</ImplicitUsings>
+		<InvariantGlobalization>false</InvariantGlobalization>
+		<EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+	</PropertyGroup>
+
+	<PropertyGroup>
+		<!-- Metadati comuni a tutti i progetti della soluzione. -->
+		<Version>0.1.0</Version>
+		<Authors>Luca Filippone</Authors>
+		<Company>Luca Filippone</Company>
+		<Copyright>Copyright (c) 2026 Luca Filippone</Copyright>
+		<Product>AirCoDe2</Product>
+	</PropertyGroup>
+
+</Project>
