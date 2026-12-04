@@ -1,9 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24">
-  <!-- Semiala a freccia generata per loft, con le centine delle sezioni: componente Wing. -->
-  <path d="M2.6 5.4h3.9l14.9 10.3v3.1l-18.8-3.6z"
-        fill="#F2A541" fill-opacity="0.85" stroke="#243B53" stroke-width="1.6" stroke-linejoin="round"/>
-  <g stroke="#243B53" stroke-width="1.3" stroke-linecap="round" fill="none" opacity="0.85">
-    <path d="M7.3 5.5 6.1 15.6M12 8.8l-.7 7.5M16.6 12.1l-.4 4.9"/>
+  <!-- Semiala a freccia con le centine: componente Wing. -->
+  <path d="M1.9 4.9h4.3l15.9 11v3.4L1.9 15.6z" fill="#F2A33C"/>
+  <g stroke="#4FB3D9" stroke-width="1.6" stroke-linecap="round">
+    <path d="M7.4 5.2 6 15.9M12.6 8.8l-1 7.9M17.8 12.4l-.6 5.1"/>
   </g>
-  <path d="M2.6 5.4 21.4 15.7" fill="none" stroke="#4A90B8" stroke-width="1.5" stroke-linecap="round"/>
 </svg>

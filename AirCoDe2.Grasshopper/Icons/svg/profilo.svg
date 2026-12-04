@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24">
-  <!-- Sezione di profilo alare con linea di corda: componente Airfoil. -->
-  <path d="M2.4 12.9C3.5 8.6 6.5 6.8 10 6.8c4.5 0 9.1 2.3 12.4 5.2-3.7 1.4-9.8 2.6-15.2 2.4-2.9-.1-4.6-.5-4.8-1.5z"
-        fill="#F2A541" fill-opacity="0.9" stroke="#243B53" stroke-width="1.7" stroke-linejoin="round"/>
-  <path d="M3.1 13.4 21.8 12.3" fill="none" stroke="#4A90B8" stroke-width="1.5" stroke-linecap="round"/>
+  <!-- Sezione di profilo alare piena con linea di corda: componente Airfoil. -->
+  <path d="M1.8 13.2C3.1 8.2 6.5 6.1 10.3 6.1c4.9 0 9.8 2.6 12.4 5.6-4.1 1.7-10.6 3-16.4 2.8-3.1-.1-4.4-.6-4.5-1.3z"
+        fill="#F2A33C"/>
+  <path d="M2.6 13.9 22.1 12.3" fill="none" stroke="#4FB3D9" stroke-width="1.9" stroke-linecap="round"/>
 </svg>
