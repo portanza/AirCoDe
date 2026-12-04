@@ -1,4 +1,3 @@
-using System.IO;
 using AirCoDe2.Aeronautica.Diagnostica;
 
 namespace AirCoDe2.Aeronautica.MasterDati;

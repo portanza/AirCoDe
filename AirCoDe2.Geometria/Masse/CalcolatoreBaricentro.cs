@@ -1,4 +1,3 @@
-using System.Threading.Tasks;
 using AirCoDe2.Aeronautica.Diagnostica;
 using Rhino.Geometry;
 

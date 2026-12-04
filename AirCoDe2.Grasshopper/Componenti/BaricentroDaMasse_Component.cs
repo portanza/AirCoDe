@@ -20,16 +20,14 @@ namespace AirCoDe2.Componenti;
 public sealed class BaricentroDaMasse_Component : ComponenteAirCoDe
 {
     public BaricentroDaMasse_Component()
-        : base("Baricentro da masse", "Calcola il baricentro come media pesata di baricentri e masse parziali.", "Calculate", NomeIcona)
+        : base("Baricentro da masse", "Calcola il baricentro come media pesata di baricentri e masse parziali.", "Calculate")
     {
     }
 
     public BaricentroDaMasse_Component(IReader reader) : base(reader) { }
 
-    private const string NomeIcona = "baricentro.png";
-
     /// <inheritdoc />
-    protected override string NomeIconaPredefinito => NomeIcona;
+    protected override string NomeIcona => "baricentro.png";
 
     /// <inheritdoc />
     protected override void AddInputs(InputAdder inputs)

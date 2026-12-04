@@ -23,7 +23,7 @@ namespace AirCoDe2.Componenti;
 public sealed class BaricentroDaDensita_Component : ComponenteAirCoDe
 {
     public BaricentroDaDensita_Component()
-        : base("Baricentro da densita", "Calcola centroide, massa e volume da una lista di solidi e dalle densita associate.", "Calculate", NomeIcona)
+        : base("Baricentro da densita", "Calcola centroide, massa e volume da una lista di solidi e dalle densita associate.", "Calculate")
     {
         // Il calcolo delle proprieta di volume e indipendente fra i solidi: Grasshopper 2
         // puo eseguire le iterazioni del componente in parallelo.
@@ -35,10 +35,8 @@ public sealed class BaricentroDaDensita_Component : ComponenteAirCoDe
         Threading = ThreadingState.MultiThreaded;
     }
 
-    private const string NomeIcona = "baricentro-solidi.png";
-
     /// <inheritdoc />
-    protected override string NomeIconaPredefinito => NomeIcona;
+    protected override string NomeIcona => "baricentro-solidi.png";
 
     /// <inheritdoc />
     protected override void AddInputs(InputAdder inputs)

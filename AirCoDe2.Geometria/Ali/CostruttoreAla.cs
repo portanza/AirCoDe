@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using AirCoDe2.Aeronautica.Diagnostica;
 using Rhino;
 using Rhino.Geometry;

@@ -8,8 +8,8 @@ namespace AirCoDe2.Infrastruttura;
 /// </summary>
 /// <remarks>
 /// Input: l'oggetto IDataAccess della soluzione in corso.
-/// Output: ogni avviso, errore o nota diventa rispettivamente AddWarning, AddError o
-/// AddRemark sul componente. E l'unico punto in cui lo strato geometrico incontra
+/// Output: ogni avviso o errore diventa rispettivamente AddWarning o AddError sul
+/// componente. E l'unico punto in cui il dominio e lo strato geometrico incontrano
 /// Grasshopper, cosi gli algoritmi restano riutilizzabili e collaudabili altrove.
 /// </remarks>
 internal sealed class DiagnosticaGrasshopper : IDiagnostica
@@ -29,7 +29,4 @@ internal sealed class DiagnosticaGrasshopper : IDiagnostica
 
     /// <inheritdoc />
     public void Errore(string titolo, string messaggio) => accesso.AddError(titolo, messaggio);
-
-    /// <inheritdoc />
-    public void Nota(string titolo, string messaggio) => accesso.AddRemark(titolo, messaggio);
 }

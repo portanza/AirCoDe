@@ -1,5 +1,3 @@
-using System.Collections.Generic;
-using System.Linq;
 using AirCoDe2.Aeronautica.Ali;
 using Rhino.Geometry;
 

@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using AirCoDe2.Aeronautica.Diagnostica;
 using AirCoDe2.Geometria.Ali;
 using AirCoDe2.Infrastruttura;
@@ -25,7 +24,7 @@ namespace AirCoDe2.Componenti;
 public sealed class Wing_Component : ComponenteAirCoDe
 {
     public Wing_Component()
-        : base("Wing", "Costruisce l'ala dai profili di radice ed estremita e dalla legge alare.", "Draw", NomeIcona)
+        : base("Wing", "Costruisce l'ala dai profili di radice ed estremita e dalla legge alare.", "Draw")
     {
         // La costruzione e deterministica e non tocca stato condiviso.
         Threading = ThreadingState.MultiThreaded;
@@ -36,10 +35,8 @@ public sealed class Wing_Component : ComponenteAirCoDe
         Threading = ThreadingState.MultiThreaded;
     }
 
-    private const string NomeIcona = "ala.png";
-
     /// <inheritdoc />
-    protected override string NomeIconaPredefinito => NomeIcona;
+    protected override string NomeIcona => "ala.png";
 
     /// <inheritdoc />
     protected override void AddInputs(InputAdder inputs)

@@ -1,4 +1,3 @@
-using System;
 using AirCoDe2.Aeronautica.Ali;
 using AirCoDe2.Aeronautica.Diagnostica;
 using AirCoDe2.Geometria.Ali;
@@ -26,7 +25,7 @@ namespace AirCoDe2.Componenti;
 public sealed class WingLaw_Component : ComponenteAirCoDe
 {
     public WingLaw_Component()
-        : base("Wing Law", "Costruisce le leggi di corda e svergolamento lungo la linea del quarto di corda.", "Draw", NomeIcona)
+        : base("Wing Law", "Costruisce le leggi di corda e svergolamento lungo la linea del quarto di corda.", "Draw")
     {
         // Ogni stazione e indipendente e il calcolo e puro: le iterazioni possono andare in parallelo.
         Threading = ThreadingState.MultiThreaded;
@@ -37,13 +36,11 @@ public sealed class WingLaw_Component : ComponenteAirCoDe
         Threading = ThreadingState.MultiThreaded;
     }
 
-    private const string NomeIcona = "legge-alare.png";
+    /// <inheritdoc />
+    protected override string NomeIcona => "legge-alare.png";
 
     /// <summary>Numero minimo di stazioni che rende definita una legge alare.</summary>
     private const int StazioniMinime = 2;
-
-    /// <inheritdoc />
-    protected override string NomeIconaPredefinito => NomeIcona;
 
     /// <inheritdoc />
     protected override void AddInputs(InputAdder inputs)

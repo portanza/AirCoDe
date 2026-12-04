@@ -49,9 +49,11 @@ dentro Rhino 9. `net48` non e supportato, perche il dominio usa API solo .NET Co
 
 ## Diagnostica
 
-Gli algoritmi non conoscono Grasshopper: segnalano avvisi ed errori tramite
-`IDiagnostica`. Nel plugin l'adattatore `DiagnosticaGrasshopper` inoltra a `IDataAccess`;
-nei collaudi `DiagnosticaRaccolta` accumula i messaggi in memoria.
+Il dominio e gli algoritmi non conoscono Grasshopper: segnalano avvisi ed errori tramite
+`IDiagnostica`, e l'adattatore `DiagnosticaGrasshopper` nel plugin li inoltra a
+`IDataAccess`. Senza questa interfaccia i due progetti di sotto dovrebbero referenziare
+Grasshopper2 solo per poter segnalare un avviso. Per collaudarli basta implementare
+l'interfaccia con una classe che accumuli i messaggi in memoria.
 
 ## Icone
 

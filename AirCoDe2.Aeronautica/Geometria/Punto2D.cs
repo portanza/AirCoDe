@@ -1,4 +1,3 @@
-using System;
 
 namespace AirCoDe2.Aeronautica.Geometria;
 

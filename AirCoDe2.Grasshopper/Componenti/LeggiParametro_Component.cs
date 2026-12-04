@@ -1,6 +1,3 @@
-using System;
-using System.Collections.Generic;
-using System.IO;
 using AirCoDe2.Aeronautica.Diagnostica;
 using AirCoDe2.Aeronautica.MasterDati;
 using AirCoDe2.Infrastruttura;
@@ -23,16 +20,14 @@ namespace AirCoDe2.Componenti;
 public sealed class LeggiParametro_Component : ComponenteAirCoDe
 {
     public LeggiParametro_Component()
-        : base("Leggi Parametro", "Legge un parametro dal master dati Excel AirCoDe2.", "Data", NomeIcona)
+        : base("Leggi Parametro", "Legge un parametro dal master dati Excel AirCoDe2.", "Data")
     {
     }
 
     public LeggiParametro_Component(IReader reader) : base(reader) { }
 
-    private const string NomeIcona = "master-leggi.png";
-
     /// <inheritdoc />
-    protected override string NomeIconaPredefinito => NomeIcona;
+    protected override string NomeIcona => "master-leggi.png";
 
     /// <inheritdoc />
     protected override void AddInputs(InputAdder inputs)

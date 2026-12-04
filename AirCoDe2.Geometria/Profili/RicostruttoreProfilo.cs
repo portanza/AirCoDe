@@ -1,8 +1,4 @@
-using System;
-using System.Collections.Generic;
 using System.Globalization;
-using System.IO;
-using System.Linq;
 using AirCoDe2.Aeronautica.Diagnostica;
 using AirCoDe2.Aeronautica.Profili;
 using Rhino;

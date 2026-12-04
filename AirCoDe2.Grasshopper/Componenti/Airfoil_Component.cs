@@ -23,7 +23,7 @@ namespace AirCoDe2.Componenti;
 public sealed class Airfoil_Component : ComponenteAirCoDe
 {
     public Airfoil_Component()
-        : base("Airfoil From File", "Costruisce un profilo aerodinamico da un file .dat o .af.", "Draw", NomeIcona)
+        : base("Airfoil From File", "Costruisce un profilo aerodinamico da un file .dat o .af.", "Draw")
     {
         // La ricostruzione e deterministica e non tocca stato condiviso: le iterazioni
         // possono essere risolte in parallelo da Grasshopper 2.
@@ -35,10 +35,8 @@ public sealed class Airfoil_Component : ComponenteAirCoDe
         Threading = ThreadingState.MultiThreaded;
     }
 
-    private const string NomeIcona = "profilo.png";
-
     /// <inheritdoc />
-    protected override string NomeIconaPredefinito => NomeIcona;
+    protected override string NomeIcona => "profilo.png";
 
     /// <inheritdoc />
     protected override void AddInputs(InputAdder inputs)

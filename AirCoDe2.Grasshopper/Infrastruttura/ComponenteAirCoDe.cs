@@ -1,4 +1,3 @@
-using System;
 using AirCoDe2.Aeronautica.Diagnostica;
 using Grasshopper2.Components;
 using Grasshopper2.UI;
@@ -12,68 +11,60 @@ namespace AirCoDe2.Infrastruttura;
 /// ripetuto in ogni componente.
 /// </summary>
 /// <remarks>
-/// Input: nome visualizzato, descrizione, sezione della scheda e nome del file icona.
+/// Input: nome visualizzato, descrizione e sezione della scheda; l'icona la dichiara la
+/// classe derivata con <see cref="NomeIcona"/>.
 /// Output: componente con capitolo "AirCoDe2" gia impostato, icona risolta dai PNG
 /// incorporati e un gancio sicuro per l'esecuzione. Le classi derivate implementano solo
-/// Esegui, mentre Process si occupa di adattare la diagnostica e di non lasciare mai
-/// risalire una eccezione fino al risolutore di Grasshopper.
+/// <see cref="Esegui"/>, mentre Process adatta la diagnostica e non lascia mai risalire
+/// una eccezione fino al risolutore di Grasshopper.
 /// </remarks>
 public abstract class ComponenteAirCoDe : Component
 {
     /// <summary>Nome del capitolo della scheda, condiviso da tutti i componenti del plugin.</summary>
     protected const string Capitolo = "AirCoDe2";
 
-    private readonly string nomeIcona;
-
     /// <summary>
-    /// Crea il componente con la sua descrizione e la sua icona.
+    /// Crea il componente con la sua descrizione e la sua collocazione nella scheda.
     /// </summary>
     /// <remarks>
-    /// Input: nome sul canvas, descrizione estesa, nome della sezione nella scheda e
-    /// nome del file PNG incorporato da usare come icona.
+    /// Input: nome sul canvas, descrizione estesa e nome della sezione.
     /// Output: componente configurato, pronto a registrare i propri parametri.
     /// </remarks>
-    protected ComponenteAirCoDe(string nome, string descrizione, string sezione, string nomeIcona)
+    protected ComponenteAirCoDe(string nome, string descrizione, string sezione)
         : base(new Nomen(nome, descrizione, Capitolo, sezione))
     {
-        this.nomeIcona = nomeIcona;
     }
 
     /// <summary>
     /// Ricostruisce il componente durante la lettura di un file Grasshopper 2.
     /// </summary>
-    /// <remarks>
-    /// Input: lettore del file. Output: componente ripristinato. Il nome dell'icona viene
-    /// riletto dalla classe derivata tramite <see cref="NomeIconaPredefinito"/>, perche in
-    /// questo percorso il costruttore con i parametri descrittivi non viene invocato.
-    /// </remarks>
+    /// <remarks>Input: lettore del file. Output: componente ripristinato.</remarks>
     protected ComponenteAirCoDe(IReader reader) : base(reader)
     {
-        nomeIcona = NomeIconaPredefinito;
     }
 
     /// <summary>
-    /// Nome del file PNG incorporato da usare quando il componente viene ricostruito da file.
+    /// Nome del file PNG incorporato da usare come icona del componente.
     /// </summary>
     /// <remarks>
-    /// Input: nessuno. Output: nome del file icona della classe derivata.
+    /// Input: nessuno. Output: nome del file, estensione compresa, fra quelli in Icons/png.
     /// </remarks>
-    protected abstract string NomeIconaPredefinito { get; }
+    protected abstract string NomeIcona { get; }
 
     /// <inheritdoc />
     /// <remarks>
     /// Grasshopper 2 accetta un'icona assente e mostra quella generica, ma il suo assembly
     /// non e annotato per il nullable: da qui il punto esclamativo.
     /// </remarks>
-    protected override IIcon IconInternal => Icone.Carica(nomeIcona ?? NomeIconaPredefinito)!;
+    protected override IIcon IconInternal => Icone.Carica(NomeIcona)!;
 
     /// <summary>
     /// Esegue il lavoro del componente.
     /// </summary>
     /// <remarks>
     /// Input: accesso ai dati della soluzione e canale di diagnostica da passare agli
-    /// algoritmi geometrici. Output: le uscite scritte sull'accesso ai dati. Le eccezioni
-    /// non gestite vengono intercettate da Process e trasformate in un errore sul componente.
+    /// algoritmi. Output: le uscite scritte sull'accesso ai dati. Le eccezioni non gestite
+    /// vengono intercettate da Process e trasformate in un errore sul componente.
     /// </remarks>
     protected abstract void Esegui(IDataAccess accesso, IDiagnostica diagnostica);
 
@@ -90,9 +81,7 @@ public abstract class ComponenteAirCoDe : Component
         {
             // Un componente che solleva una eccezione fa comparire a Grasshopper un
             // messaggio generico: meglio mostrare il tipo e il testo dell'errore.
-            access.AddError(
-                $"Errore interno ({eccezione.GetType().Name})",
-                eccezione.Message);
+            access.AddError($"Errore interno ({eccezione.GetType().Name})", eccezione.Message);
         }
     }
 }

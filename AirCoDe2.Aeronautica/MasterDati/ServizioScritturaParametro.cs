@@ -1,7 +1,3 @@
-using System;
-using System.Collections.Generic;
-using System.IO;
-using System.Linq;
 using AirCoDe2.Aeronautica.Diagnostica;
 
 namespace AirCoDe2.Aeronautica.MasterDati;

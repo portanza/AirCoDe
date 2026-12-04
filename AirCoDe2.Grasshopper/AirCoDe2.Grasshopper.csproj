@@ -24,7 +24,7 @@
 	</ItemGroup>
 
 	<ItemGroup>
-		<EmbeddedResource Include="Icons\*.ghicon" />
+		<!-- Le icone sono PNG a tre risoluzioni, rasterizzati dagli SVG in Icons\svg. -->
 		<EmbeddedResource Include="Icons\png\*.png" />
 	</ItemGroup>
 

@@ -1,4 +1,3 @@
-using System.Linq;
 using AirCoDe2.Aeronautica.Diagnostica;
 using AirCoDe2.Aeronautica.MasterDati;
 using AirCoDe2.Infrastruttura;
@@ -22,7 +21,7 @@ namespace AirCoDe2.Componenti;
 public sealed class ScriviParametro_Component : ComponenteAirCoDe
 {
     public ScriviParametro_Component()
-        : base("Scrivi Parametro", "Scrive un parametro nel master dati Excel AirCoDe2.", "Data", NomeIcona)
+        : base("Scrivi Parametro", "Scrive un parametro nel master dati Excel AirCoDe2.", "Data")
     {
         // La scrittura tocca un file condiviso: le iterazioni non devono sovrapporsi.
         Threading = ThreadingState.SingleThreaded;
@@ -33,10 +32,8 @@ public sealed class ScriviParametro_Component : ComponenteAirCoDe
         Threading = ThreadingState.SingleThreaded;
     }
 
-    private const string NomeIcona = "master-scrivi.png";
-
     /// <inheritdoc />
-    protected override string NomeIconaPredefinito => NomeIcona;
+    protected override string NomeIcona => "master-scrivi.png";
 
     /// <inheritdoc />
     protected override void AddInputs(InputAdder inputs)
