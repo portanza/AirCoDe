@@ -1,3 +1,5 @@
+using System;
+using System.Threading;
 using AirCoDe2.Aeronautica.Diagnostica;
 using Rhino;
 using Rhino.Geometry;
@@ -73,7 +75,11 @@ public static partial class CostruttoreAla
     /// Se vengono generate meno di due sezioni valide il risultato contiene solo le sezioni
     /// riuscite e le curve principali restano nulle, come nel componente Grasshopper 1.
     /// </remarks>
-    public static RisultatoAla? Costruisci(OpzioniAla opzioni, IDiagnostica diagnostica)
+    public static RisultatoAla? Costruisci(
+        OpzioniAla opzioni,
+        IDiagnostica diagnostica,
+        IProgress<int>? avanzamento = null,
+        CancellationToken annullamento = default)
     {
         if (!ValidaIngressi(opzioni, diagnostica))
             return null;
@@ -201,6 +207,9 @@ public static partial class CostruttoreAla
 
         for (int indiceSezione = 0; indiceSezione < numeroSezioni; indiceSezione++)
         {
+            annullamento.ThrowIfCancellationRequested();
+            avanzamento?.Report(10 + 70 * indiceSezione / numeroSezioni);
+
             double eta = numeroSezioni == 1 ? 0.0 : (double)indiceSezione / (numeroSezioni - 1);
             double cordaLocale = opzioni.ValoriCorda[indiceSezione];
             Plane pianoLocale = opzioni.PianiSezione[indiceSezione];
@@ -278,10 +287,15 @@ public static partial class CostruttoreAla
         Curve? curvaBordoUscita = puntiBordoUscita.Count >= 2 ? Curve.CreateInterpolatedCurve(puntiBordoUscita, 3) : null;
         Curve? curvaQuartoCorda = puntiQuartoCorda.Count >= 2 ? Curve.CreateInterpolatedCurve(puntiQuartoCorda, 3) : null;
 
+        annullamento.ThrowIfCancellationRequested();
+        avanzamento?.Report(85);
+
         List<Curve> curveGuida = CostruisciGuideLongitudinali(matricePuntiSezione, passoGuide);
 
         if (opzioni.CostruisciSuperficieNetwork)
             CostruisciSuperficieNetwork(curveSezioneNetwork, curveGuida, opzioni, superficiAla, diagnostica);
+
+        avanzamento?.Report(100);
 
         return new RisultatoAla(
             curveSezione,

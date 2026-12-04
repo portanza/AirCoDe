@@ -1,10 +1,14 @@
+using System.Threading;
 using AirCoDe2.Aeronautica.Diagnostica;
 using AirCoDe2.Geometria.Ali;
 using AirCoDe2.Infrastruttura;
 using Grasshopper2.Components;
 using Grasshopper2.Data;
+using Grasshopper2.Data.Meta;
 using Grasshopper2.Parameters;
+using Grasshopper2.UI;
 using GrasshopperIO;
+using Rhino;
 using Rhino.Geometry;
 
 namespace AirCoDe2.Componenti;
@@ -51,8 +55,8 @@ public sealed class Wing_Component : ComponenteAirCoDe
         /* 7  */ inputs.AddNumber("Chord Values", "C(y)", "Distribuzione di corda.", Access.Twig);
         /* 8  */ inputs.AddNumber("Twist Values", "Tw(y)", "Distribuzione di svergolamento.", Access.Twig);
         /* 9  */ inputs.AddPlane("Section Planes", "Pln", "Piani delle sezioni.", Access.Twig);
-        /* 10 */ inputs.AddInteger("Profile Samples", "S", "Numero di punti campionati su ogni profilo.").Set(80);
-        /* 11 */ inputs.AddInteger("Spanwise Guide Step", "G", "Usa una guida longitudinale ogni G punti di sezione.").Set(4);
+        /* 10 */ inputs.AddInteger("Profile Samples", "S", "Numero di punti campionati su ogni profilo.", new UiInteger(80, 20, 500));
+        /* 11 */ inputs.AddInteger("Spanwise Guide Step", "G", "Usa una guida longitudinale ogni G punti di sezione.", new UiInteger(4, 1, 50));
         /* 12 */ inputs.AddBoolean("Close Sections", "Close", "Chiude le curve di sezione generate.").Set(true);
         /* 13 */ inputs.AddBoolean("Build Network Surface", "Net", "Costruisce la superficie dell'ala con le curve di rete.").Set(true);
     }
@@ -70,7 +74,7 @@ public sealed class Wing_Component : ComponenteAirCoDe
     }
 
     /// <inheritdoc />
-    protected override void Esegui(IDataAccess accesso, IDiagnostica diagnostica)
+    protected override void Esegui(IDataAccess accesso, IDiagnostica diagnostica, CancellationToken annullamento)
     {
         if (!accesso.GetItem(0, out Curve profiloRadice)) return;
         if (!accesso.GetItem(1, out Curve lineaCordaRadice)) return;
@@ -111,14 +115,21 @@ public sealed class Wing_Component : ComponenteAirCoDe
             tolleranzaAssoluta,
             tolleranzaAngolare);
 
-        RisultatoAla? risultato = CostruttoreAla.Costruisci(opzioni, diagnostica);
+        RisultatoAla? risultato = CostruttoreAla.Costruisci(
+            opzioni,
+            diagnostica,
+            new AvanzamentoGrasshopper(accesso),
+            annullamento);
 
         if (risultato is null)
             return;
 
-        accesso.SetTwig(0, [.. risultato.CurveSezione], null, null);
+        // Ogni sezione porta con se la stazione da cui nasce, con corda e svergolamento.
+        MetaData[] perSezione = DatiPerSezione(risultato.CurveSezione.Count, valoriCorda, valoriTwist);
+
+        accesso.SetTwig(0, [.. risultato.CurveSezione], perSezione, null);
         accesso.SetTwig(1, [.. risultato.SuperficiAla], null, null);
-        accesso.SetTree(2, CostruisciAlberoPunti(risultato.PuntiPerSezione));
+        accesso.SetTree(2, CostruisciAlberoPunti(risultato.PuntiPerSezione, perSezione));
         accesso.SetItem(3, risultato.CurvaBordoEntrata);
         accesso.SetItem(4, risultato.CurvaBordoUscita);
         accesso.SetItem(5, risultato.CurvaQuartoCorda);
@@ -133,19 +144,49 @@ public sealed class Wing_Component : ComponenteAirCoDe
     /// Output: albero con percorso pari all'indice della stazione, come faceva il
     /// componente Grasshopper 1 con GH_Path.
     /// </remarks>
-    private static ITree CostruisciAlberoPunti(IReadOnlyList<IReadOnlyList<Point3d>> puntiPerSezione)
+    private static ITree CostruisciAlberoPunti(
+        IReadOnlyList<IReadOnlyList<Point3d>> puntiPerSezione,
+        MetaData[] perSezione)
     {
         int numeroSezioni = puntiPerSezione.Count;
 
         Grasshopper2.Data.Path[] percorsi = new Grasshopper2.Data.Path[numeroSezioni];
         Point3d[][] punti = new Point3d[numeroSezioni][];
+        MetaData[][] dati = new MetaData[numeroSezioni][];
 
         for (int indiceSezione = 0; indiceSezione < numeroSezioni; indiceSezione++)
         {
             percorsi[indiceSezione] = new Grasshopper2.Data.Path(indiceSezione);
             punti[indiceSezione] = [.. puntiPerSezione[indiceSezione]];
+            dati[indiceSezione] = DatiAggiuntivi.Ripeti(
+                punti[indiceSezione].Length,
+                indiceSezione < perSezione.Length ? perSezione[indiceSezione] : MetaData.Empty);
         }
 
-        return Garden.TreeFromArrays(new Paths(percorsi), punti);
+        return Garden.TreeFromArrays(new Paths(percorsi), punti, dati);
+    }
+
+    /// <summary>
+    /// Costruisce i metadati di ogni sezione generata.
+    /// </summary>
+    /// <remarks>
+    /// Input: numero di sezioni riuscite e le serie di corda e svergolamento per stazione.
+    /// Output: un metadato per sezione, con indice, corda e svergolamento in gradi. Se una
+    /// stazione e stata scartata le serie sono piu lunghe delle sezioni, e i valori in
+    /// eccesso vengono semplicemente ignorati.
+    /// </remarks>
+    private static MetaData[] DatiPerSezione(int numeroSezioni, double[] valoriCorda, double[] valoriTwist)
+    {
+        MetaData[] dati = new MetaData[numeroSezioni];
+
+        for (int indice = 0; indice < numeroSezioni; indice++)
+        {
+            dati[indice] = DatiAggiuntivi.Da(
+                ("sezione", indice),
+                ("corda", indice < valoriCorda.Length ? valoriCorda[indice] : (object?)null),
+                ("twist", indice < valoriTwist.Length ? RhinoMath.ToDegrees(valoriTwist[indice]) : (object?)null));
+        }
+
+        return dati;
     }
 }

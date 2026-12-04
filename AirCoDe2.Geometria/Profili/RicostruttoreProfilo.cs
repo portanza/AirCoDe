@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Threading;
 using AirCoDe2.Aeronautica.Diagnostica;
 using AirCoDe2.Aeronautica.Profili;
 using Rhino;
@@ -25,7 +26,7 @@ public sealed record OpzioniProfilo(
     double LunghezzaCorda,
     double AngoloBeccheggioRadianti,
     double PosizioneCentroBeccheggio,
-    int ModalitaChiusura,
+    ModalitaChiusuraProfilo ModalitaChiusura,
     int PuntiDaTogliereBordoEntrata,
     int PuntiDaTogliereBordoUscita,
     double TolleranzaFair,
@@ -108,7 +109,11 @@ public static partial class RicostruttoreProfilo
     /// I valori fuori intervallo vengono corretti con un avviso, come faceva il componente
     /// Grasshopper 1.
     /// </remarks>
-    public static RisultatoProfilo? Costruisci(OpzioniProfilo opzioni, IDiagnostica diagnostica)
+    public static RisultatoProfilo? Costruisci(
+        OpzioniProfilo opzioni,
+        IDiagnostica diagnostica,
+        IProgress<int>? avanzamento = null,
+        CancellationToken annullamento = default)
     {
         OpzioniProfilo valide = Normalizza(opzioni, diagnostica);
 
@@ -123,6 +128,9 @@ public static partial class RicostruttoreProfilo
             diagnostica.Errore("Corda non valida", "La lunghezza della corda deve essere maggiore di zero.");
             return null;
         }
+
+        annullamento.ThrowIfCancellationRequested();
+        avanzamento?.Report(5);
 
         string[] percorsiFile = ElencaFileProfilo(valide.PercorsoCartella);
 
@@ -151,6 +159,9 @@ public static partial class RicostruttoreProfilo
         List<string> diario = [];
         RegistraLog(diario, $"Profilo selezionato: {nomeSelezionato} (indice {valide.IndiceProfilo} su {percorsiFile.Length} file)");
         RegistraLog(diario, $"Righe iniziali ignorate: {valide.RigheDaTagliare}");
+
+        annullamento.ThrowIfCancellationRequested();
+        avanzamento?.Report(15);
 
         ProfiloAerodinamico profilo;
 
@@ -184,6 +195,9 @@ public static partial class RicostruttoreProfilo
         // cosi il profilo mantiene la stessa forma a qualunque corda.
         double tolleranzaFairAssoluta = valide.TolleranzaFair * valide.LunghezzaCorda;
 
+        annullamento.ThrowIfCancellationRequested();
+        avanzamento?.Report(30);
+
         RamiProfilo rami = CostruisciRamiProfilo(profilo, sezione);
         List<Point3d> puntiCurvaOriginale = UnisciPuntiRami(rami);
 
@@ -197,6 +211,9 @@ public static partial class RicostruttoreProfilo
 
         RegistraLog(diario, $"Curva originale: interpolazione di {puntiCurvaOriginale.Count} punti, grado {valide.GradoCurva}");
 
+        annullamento.ThrowIfCancellationRequested();
+        avanzamento?.Report(45);
+
         int puntiBordoEntrataEffettivi = valide.PuntiDaTogliereBordoEntrata == 0
             ? ScegliPuntiDaTogliereBordoEntrata(
                 rami, curvaOriginale, valide.GradoCurva, valide.PuntiDaTogliereBordoUscita,
@@ -207,6 +224,9 @@ public static partial class RicostruttoreProfilo
             ? $"Taglio bordo entrata: automatico, {puntiBordoEntrataEffettivi} punti per ramo"
             : $"Taglio bordo entrata: manuale, {puntiBordoEntrataEffettivi} punti per ramo");
         RegistraLog(diario, $"Taglio bordo uscita: {valide.PuntiDaTogliereBordoUscita} punti per ramo");
+
+        annullamento.ThrowIfCancellationRequested();
+        avanzamento?.Report(60);
 
         Curve curvaRicostruita = RicostruisciProfilo(
             rami, curvaOriginale, valide.GradoCurva,
@@ -220,6 +240,9 @@ public static partial class RicostruttoreProfilo
             return null;
         }
 
+        annullamento.ThrowIfCancellationRequested();
+        avanzamento?.Report(80);
+
         curvaRicostruita = ScegliProfiloFinale(
             curvaOriginale,
             CostruisciProfiloOriginaleCostruttivo(
@@ -227,7 +250,7 @@ public static partial class RicostruttoreProfilo
                 puntiBordoEntrataEffettivi, valide.PuntiDaTogliereBordoUscita,
                 tolleranzaFairAssoluta, diario),
             curvaRicostruita,
-            valide.ModalitaChiusura,
+            (int)valide.ModalitaChiusura,
             valide.BulgeBordoUscitaA,
             valide.BulgeBordoUscitaB,
             valide.TolleranzaRicostruzione,
@@ -241,11 +264,15 @@ public static partial class RicostruttoreProfilo
         (Point3d bordoEntrata, Point3d bordoUscita) = TrovaBordiSuCurva(curvaRicostruita);
         Line lineaCorda = new(bordoEntrata, bordoUscita);
 
+        avanzamento?.Report(95);
+
         List<string> testoPuntiOriginali =
         [
             .. profilo.PuntiSorgente.Select(punto =>
                 string.Format(CultureInfo.InvariantCulture, "{0:G17} {1:G17}", punto.X, punto.Y))
         ];
+
+        avanzamento?.Report(100);
 
         return new RisultatoProfilo(
             nomiProfili,
@@ -277,7 +304,7 @@ public static partial class RicostruttoreProfilo
     {
         int numeroPunti = opzioni.NumeroPuntiRebuild;
         int grado = opzioni.GradoCurva;
-        int chiusura = opzioni.ModalitaChiusura;
+        ModalitaChiusuraProfilo chiusura = opzioni.ModalitaChiusura;
         int tagliaEntrata = opzioni.PuntiDaTogliereBordoEntrata;
         int tagliaUscita = opzioni.PuntiDaTogliereBordoUscita;
         double fair = opzioni.TolleranzaFair;
@@ -313,10 +340,12 @@ public static partial class RicostruttoreProfilo
                 "Il centro di beccheggio e fuori dall'intervallo normalizzato [0, 1] della corda.");
         }
 
-        if (chiusura is < 0 or > 3)
+        if (!Enum.IsDefined(chiusura))
         {
-            diagnostica.Avviso("Modalita di chiusura non valida", "La modalita di chiusura deve essere 0, 1, 2 o 3. Impostata a 0.");
-            chiusura = 0;
+            diagnostica.Avviso(
+                "Modalita di chiusura non valida",
+                $"La modalita di chiusura {(int)chiusura} non esiste. Impostata a {ModalitaChiusuraProfilo.Aperta}.");
+            chiusura = ModalitaChiusuraProfilo.Aperta;
         }
 
         if (tagliaEntrata < 0)

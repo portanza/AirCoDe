@@ -1,3 +1,4 @@
+using System.Threading;
 using AirCoDe2.Aeronautica.Diagnostica;
 using Grasshopper2.Components;
 using Grasshopper2.UI;
@@ -15,8 +16,9 @@ namespace AirCoDe2.Infrastruttura;
 /// classe derivata con <see cref="NomeIcona"/>.
 /// Output: componente con capitolo "AirCoDe2" gia impostato, icona risolta dai PNG
 /// incorporati e un gancio sicuro per l'esecuzione. Le classi derivate implementano solo
-/// <see cref="Esegui"/>, mentre Process adatta la diagnostica e non lascia mai risalire
-/// una eccezione fino al risolutore di Grasshopper.
+/// <see cref="Esegui"/>, che riceve anche il gettone di annullamento della soluzione:
+/// i calcoli lunghi possono interrompersi quando l'utente ferma il ricalcolo.
+/// Le eccezioni non gestite non risalgono mai fino al risolutore di Grasshopper.
 /// </remarks>
 public abstract class ComponenteAirCoDe : Component
 {
@@ -62,26 +64,58 @@ public abstract class ComponenteAirCoDe : Component
     /// Esegue il lavoro del componente.
     /// </summary>
     /// <remarks>
-    /// Input: accesso ai dati della soluzione e canale di diagnostica da passare agli
-    /// algoritmi. Output: le uscite scritte sull'accesso ai dati. Le eccezioni non gestite
-    /// vengono intercettate da Process e trasformate in un errore sul componente.
+    /// Input: accesso ai dati della soluzione, canale di diagnostica da passare agli
+    /// algoritmi e gettone di annullamento. Output: le uscite scritte sull'accesso ai dati.
     /// </remarks>
-    protected abstract void Esegui(IDataAccess accesso, IDiagnostica diagnostica);
+    protected abstract void Esegui(IDataAccess accesso, IDiagnostica diagnostica, CancellationToken annullamento);
 
     /// <inheritdoc />
-    protected sealed override void Process(IDataAccess access)
-    {
-        DiagnosticaGrasshopper diagnostica = new(access);
+    /// <remarks>
+    /// Esiste solo perche Grasshopper 2 la richiede: il lavoro passa sempre dalla versione
+    /// a lotti, che e quella che porta con se il gettone di annullamento.
+    /// </remarks>
+    protected sealed override void Process(IDataAccess access) => EseguiProtetto(access, CancellationToken.None);
 
+    /// <inheritdoc />
+    /// <remarks>
+    /// Input: una iterazione per ramo da risolvere e il gettone di annullamento.
+    /// Output: ogni iterazione viene eseguita in sequenza, fermandosi se la soluzione viene
+    /// annullata. Grasshopper 2 chiama questa versione quando Threading lo consente.
+    /// </remarks>
+    protected sealed override void Process(IDataAccess[] iterations, CancellationToken token)
+    {
+        foreach (IDataAccess accesso in iterations)
+        {
+            if (token.IsCancellationRequested)
+                return;
+
+            EseguiProtetto(accesso, token);
+        }
+    }
+
+    /// <summary>
+    /// Esegue una iterazione trasformando ogni eccezione in un errore sul componente.
+    /// </summary>
+    /// <remarks>
+    /// Input: accesso ai dati della singola iterazione e gettone di annullamento.
+    /// Output: le uscite scritte; un annullamento non viene segnalato come errore, perche
+    /// e una scelta dell'utente e non un guasto.
+    /// </remarks>
+    private void EseguiProtetto(IDataAccess accesso, CancellationToken annullamento)
+    {
         try
         {
-            Esegui(access, diagnostica);
+            Esegui(accesso, new DiagnosticaGrasshopper(accesso), annullamento);
+        }
+        catch (OperationCanceledException)
+        {
+            // Ricalcolo fermato dall'utente: non e un errore del componente.
         }
         catch (Exception eccezione)
         {
             // Un componente che solleva una eccezione fa comparire a Grasshopper un
             // messaggio generico: meglio mostrare il tipo e il testo dell'errore.
-            access.AddError($"Errore interno ({eccezione.GetType().Name})", eccezione.Message);
+            accesso.AddError($"Errore interno ({eccezione.GetType().Name})", eccezione.Message);
         }
     }
 }

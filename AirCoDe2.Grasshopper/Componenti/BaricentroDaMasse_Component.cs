@@ -1,3 +1,4 @@
+using System.Threading;
 using AirCoDe2.Aeronautica.Diagnostica;
 using AirCoDe2.Geometria.Masse;
 using AirCoDe2.Infrastruttura;
@@ -48,7 +49,7 @@ public sealed class BaricentroDaMasse_Component : ComponenteAirCoDe
     }
 
     /// <inheritdoc />
-    protected override void Esegui(IDataAccess accesso, IDiagnostica diagnostica)
+    protected override void Esegui(IDataAccess accesso, IDiagnostica diagnostica, CancellationToken annullamento)
     {
         if (!accesso.GetItemArray(0, out Point3d[] baricentri))
             return;

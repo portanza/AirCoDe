@@ -1,9 +1,12 @@
+using System.Threading;
 using AirCoDe2.Aeronautica.Diagnostica;
 using AirCoDe2.Geometria.Profili;
 using AirCoDe2.Infrastruttura;
 using Grasshopper2.Components;
+using Grasshopper2.Data.Meta;
 using Grasshopper2.Parameters;
 using Grasshopper2.Types.Numeric;
+using Grasshopper2.UI;
 using GrasshopperIO;
 
 namespace AirCoDe2.Componenti;
@@ -16,8 +19,9 @@ namespace AirCoDe2.Componenti;
 /// centro di beccheggio) e parametri della ricostruzione (tagli ai bordi, fair, bulge dei
 /// raccordi, modalita di chiusura, tolleranza di scostamento).
 /// Output: elenco profili, curve originale e ricostruita, punti sulla curva, corda e punti
-/// notevoli, piu il diario della pipeline. Gli algoritmi stanno in
-/// <see cref="RicostruttoreProfilo"/>: qui c'e solo il cablaggio dei parametri.
+/// notevoli, piu il diario della pipeline. Le curve portano con se nome del profilo e corda
+/// come metadati. Gli algoritmi stanno in <see cref="RicostruttoreProfilo"/>: qui c'e solo il
+/// cablaggio dei parametri.
 /// </remarks>
 [IoId("e34baf40-9b12-4acc-b820-68850b728c0f")]
 public sealed class Airfoil_Component : ComponenteAirCoDe
@@ -39,6 +43,12 @@ public sealed class Airfoil_Component : ComponenteAirCoDe
     protected override string NomeIcona => "profilo.png";
 
     /// <inheritdoc />
+    /// <remarks>
+    /// Gli hint UiInteger e UiNumber portano valore predefinito e intervallo dentro al
+    /// parametro, cosi il componente si regola dal suo pannello senza cablare slider.
+    /// Non sostituiscono la validazione: un filo da monte puo sempre portare valori fuori
+    /// scala, e di quelli si occupa <see cref="RicostruttoreProfilo"/>.
+    /// </remarks>
     protected override void AddInputs(InputAdder inputs)
     {
         /* 0 */
@@ -46,37 +56,37 @@ public sealed class Airfoil_Component : ComponenteAirCoDe
         /* 1 */
         inputs.AddInteger("Airfoil Index", "Index", "Indice del file di profilo selezionato.").Set(0);
         /* 2 */
-        inputs.AddInteger("Cut Rows", "Cut", "Numero di righe iniziali da ignorare nel file.").Set(1);
+        inputs.AddInteger("Cut Rows", "Cut", "Righe iniziali da ignorare nel file.", new UiInteger(1, 0, 20));
         /* 3 */
-        inputs.AddInteger("Points", "Pts", "Numero di punti estratti sulla curva finale.").Set(70);
+        inputs.AddInteger("Points", "Pts", "Punti estratti sulla curva finale.", new UiInteger(70, 8, 400));
         /* 4 */
-        inputs.AddInteger("Degree", "Deg", "Grado della curva di profilo ricostruita.").Set(3);
+        inputs.AddInteger("Degree", "Deg", "Grado della curva di profilo ricostruita.", new UiInteger(3, 1, 11));
         /* 5 */
-        inputs.AddNumber("Chord Length", "Chord", "Lunghezza della corda del profilo.").Set(1.0);
+        inputs.AddNumber("Chord Length", "Chord", "Lunghezza della corda del profilo.", new UiNumber(3, 1.0m, 0.001m, 1000m));
         /* 6 */
         inputs.AddAngle("Pitch Angle", "Pitch", "Angolo di beccheggio del profilo.").Set(Angle.Zero);
         /* 7 */
-        inputs.AddNumber("Pitch Center", "PCen", "Posizione normalizzata sulla corda usata come centro di rotazione.").Set(0.25);
+        inputs.AddNumber("Pitch Center", "PCen", "Posizione normalizzata sulla corda usata come centro di rotazione.", new UiNumber(3, 0.25m, 0m, 1m));
         /* 8 */
-        inputs.AddInteger("Chiudi Curva", "Close", "Chiusura della curva: 0 aperta, 1 lineare, 2 tangenza, 3 curvatura.").Set(0);
+        inputs.AddEnum("Chiudi Curva", "Close", "Come chiudere il profilo al bordo d'uscita.", ModalitaChiusuraProfilo.Aperta);
         /* 9 */
-        inputs.AddInteger("Punti Da Togliere Bordo Entrata", "CutLE", "Punti tolti vicino al bordo d'entrata su ogni ramo. 0 per scelta automatica.").Set(0);
+        inputs.AddInteger("Punti Da Togliere Bordo Entrata", "CutLE", "Punti tolti vicino al bordo d'entrata su ogni ramo. 0 per scelta automatica.", new UiInteger(0, 0, 20));
         /* 10 */
-        inputs.AddInteger("Punti Da Togliere Bordo Uscita", "CutTE", "Punti tolti vicino al bordo d'uscita su ogni ramo.").Set(2);
+        inputs.AddInteger("Punti Da Togliere Bordo Uscita", "CutTE", "Punti tolti vicino al bordo d'uscita su ogni ramo.", new UiInteger(2, 0, 20));
         /* 11 */
-        inputs.AddNumber("Fair Tolerance", "Fair", "Tolleranza del fair in frazione di corda: 0.01 vale un per cento della corda. 0 disattiva il fair.").Set(RicostruttoreProfilo.TolleranzaFairPredefinita);
+        inputs.AddNumber("Fair Tolerance", "Fair", "Tolleranza del fair in frazione di corda: 0.01 vale un per cento. 0 disattiva il fair.", new UiNumber(4, 0.01m, 0m, 0.1m));
         /* 12 */
-        inputs.AddNumber("Bulge Bordo Uscita A", "BgTeA", "Bulge del blend sull'intradosso alla chiusura del bordo d'uscita. 0 per scelta automatica.").Set(0.0);
+        inputs.AddNumber("Bulge Bordo Uscita A", "BgTeA", "Bulge del blend sull'intradosso alla chiusura del bordo d'uscita. 0 per scelta automatica.", new UiNumber(3, 0m, 0m, 2m));
         /* 13 */
-        inputs.AddNumber("Bulge Bordo Uscita B", "BgTeB", "Bulge del blend sull'estradosso alla chiusura del bordo d'uscita. 0 per scelta automatica.").Set(0.0);
+        inputs.AddNumber("Bulge Bordo Uscita B", "BgTeB", "Bulge del blend sull'estradosso alla chiusura del bordo d'uscita. 0 per scelta automatica.", new UiNumber(3, 0m, 0m, 2m));
         /* 14 */
-        inputs.AddNumber("Bulge Bordo Entrata A", "BgLeA", "Bulge del raccordo sull'estradosso al bordo d'entrata. 0 per scelta automatica.").Set(0.0);
+        inputs.AddNumber("Bulge Bordo Entrata A", "BgLeA", "Bulge del raccordo sull'estradosso al bordo d'entrata. 0 per scelta automatica.", new UiNumber(3, 0m, 0m, 2m));
         /* 15 */
-        inputs.AddNumber("Bulge Bordo Entrata B", "BgLeB", "Bulge del raccordo sull'intradosso al bordo d'entrata. 0 per scelta automatica.").Set(0.0);
+        inputs.AddNumber("Bulge Bordo Entrata B", "BgLeB", "Bulge del raccordo sull'intradosso al bordo d'entrata. 0 per scelta automatica.", new UiNumber(3, 0m, 0m, 2m));
         /* 16 */
-        inputs.AddNumber("Tolleranza Ricostruzione", "RTol", "Scostamento massimo fra profilo ricostruito e curva originale, in frazione di corda. 0 disattiva il controllo.").Set(0.005);
+        inputs.AddNumber("Tolleranza Ricostruzione", "RTol", "Scostamento massimo dalla curva originale, in frazione di corda. 0 disattiva il controllo.", new UiNumber(4, 0.005m, 0m, 0.1m));
         /* 17 */
-        inputs.AddInteger("Punti Controllo Ricostruzione", "RCP", "Punti di controllo per ricostruire ogni ramo. Fra 25 e 35 tiene il profilo entro 50-70 punti di controllo.").Set(30);
+        inputs.AddInteger("Punti Controllo Ricostruzione", "RCP", "Punti di controllo per ricostruire ogni ramo.", new UiInteger(30, 4, 120));
     }
 
     /// <inheritdoc />
@@ -99,7 +109,7 @@ public sealed class Airfoil_Component : ComponenteAirCoDe
     }
 
     /// <inheritdoc />
-    protected override void Esegui(IDataAccess accesso, IDiagnostica diagnostica)
+    protected override void Esegui(IDataAccess accesso, IDiagnostica diagnostica, CancellationToken annullamento)
     {
         if (!accesso.GetItem(0, out string percorsoCartella)) return;
         if (!accesso.GetItem(1, out int indiceProfilo)) return;
@@ -110,7 +120,9 @@ public sealed class Airfoil_Component : ComponenteAirCoDe
         if (!accesso.GetItem(6, out Angle angoloBeccheggio)) return;
         if (!accesso.GetItem(7, out double posizioneCentroBeccheggio)) return;
 
-        accesso.GetItem(8, out int modalitaChiusura);
+        // Il parametro dichiarato con AddEnum si rilegge direttamente come enum.
+        accesso.GetItem(8, out ModalitaChiusuraProfilo chiusura);
+
         accesso.GetItem(9, out int puntiDaTogliereBordoEntrata);
         accesso.GetItem(10, out int puntiDaTogliereBordoUscita);
         accesso.GetItem(11, out double tolleranzaFair);
@@ -130,7 +142,7 @@ public sealed class Airfoil_Component : ComponenteAirCoDe
             lunghezzaCorda,
             angoloBeccheggio.Radians,
             posizioneCentroBeccheggio,
-            modalitaChiusura,
+            chiusura,
             puntiDaTogliereBordoEntrata,
             puntiDaTogliereBordoUscita,
             tolleranzaFair,
@@ -141,21 +153,31 @@ public sealed class Airfoil_Component : ComponenteAirCoDe
             tolleranzaRicostruzione,
             puntiControlloRicostruzione);
 
-        RisultatoProfilo? risultato = RicostruttoreProfilo.Costruisci(opzioni, diagnostica);
+        RisultatoProfilo? risultato = RicostruttoreProfilo.Costruisci(
+            opzioni,
+            diagnostica,
+            new AvanzamentoGrasshopper(accesso),
+            annullamento);
 
         if (risultato is null)
             return;
 
         Label = risultato.Etichetta;
 
+        // Nome del profilo e corda viaggiano insieme alla geometria: a valle si leggono
+        // senza doverli ricablare dal componente.
+        MetaData identita = DatiAggiuntivi.Da(
+            ("profilo", risultato.NomeSelezionato),
+            ("corda", risultato.LunghezzaCorda));
+
         accesso.SetTwig(0, [.. risultato.NomiProfili], null, null);
         accesso.SetItem(1, risultato.NomeSelezionato);
         accesso.SetTwig(2, [.. risultato.TestoPuntiOriginali], null, null);
-        accesso.SetTwig(3, [.. risultato.PuntiOriginali], null, null);
-        accesso.SetItem(4, risultato.CurvaOriginale);
-        accesso.SetItem(5, risultato.CurvaRicostruita);
-        accesso.SetTwig(6, [.. risultato.PuntiRicostruzione], null, null);
-        accesso.SetItem(7, risultato.Corda);
+        accesso.SetTwig(3, [.. risultato.PuntiOriginali], DatiAggiuntivi.Ripeti(risultato.PuntiOriginali.Count, identita), null);
+        accesso.SetItem(4, risultato.CurvaOriginale, identita);
+        accesso.SetItem(5, risultato.CurvaRicostruita, identita);
+        accesso.SetTwig(6, [.. risultato.PuntiRicostruzione], DatiAggiuntivi.Ripeti(risultato.PuntiRicostruzione.Count, identita), null);
+        accesso.SetItem(7, risultato.Corda, identita);
         accesso.SetItem(8, risultato.CentroBeccheggio);
         accesso.SetItem(9, risultato.QuartoCorda);
         accesso.SetItem(10, risultato.LunghezzaCorda);

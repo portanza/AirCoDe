@@ -1,3 +1,4 @@
+using System.Threading;
 using AirCoDe2.Aeronautica.Diagnostica;
 using AirCoDe2.Aeronautica.MasterDati;
 using AirCoDe2.Infrastruttura;
@@ -54,7 +55,7 @@ public sealed class LeggiParametro_Component : ComponenteAirCoDe
     }
 
     /// <inheritdoc />
-    protected override void Esegui(IDataAccess accesso, IDiagnostica diagnostica)
+    protected override void Esegui(IDataAccess accesso, IDiagnostica diagnostica, CancellationToken annullamento)
     {
         if (!accesso.GetItem(0, out string percorsoWorkbook))
             return;

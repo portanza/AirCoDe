@@ -1,10 +1,13 @@
 using AirCoDe2.Aeronautica.Ali;
+using System.Threading;
 using AirCoDe2.Aeronautica.Diagnostica;
 using AirCoDe2.Geometria.Ali;
 using AirCoDe2.Infrastruttura;
 using Grasshopper2.Components;
+using Grasshopper2.Data.Meta;
 using Grasshopper2.Parameters;
 using Grasshopper2.Types.Numeric;
+using Grasshopper2.UI;
 using GrasshopperIO;
 using Rhino;
 
@@ -46,21 +49,21 @@ public sealed class WingLaw_Component : ComponenteAirCoDe
     protected override void AddInputs(InputAdder inputs)
     {
         /* 0 */
-        inputs.AddNumber("Wing Span", "b", "Apertura alare totale.").Set(10.0);
+        inputs.AddNumber("Wing Span", "b", "Apertura alare totale.", new UiNumber(3, 10.0m, 0.1m, 1000m));
         /* 1 */
         inputs.AddAngle("Sweep 25%", "L25", "Angolo di freccia al quarto di corda.").Set(Angle.Zero);
         /* 2 */
         inputs.AddAngle("Dihedral Angle", "G", "Angolo di diedro.").Set(Angle.Zero);
         /* 3 */
-        inputs.AddNumber("Root Chord Length", "Cr", "Corda alla radice.").Set(2.0);
+        inputs.AddNumber("Root Chord Length", "Cr", "Corda alla radice.", new UiNumber(3, 2.0m, 0.01m, 100m));
         /* 4 */
-        inputs.AddNumber("Tip Chord Length", "Ct", "Corda all'estremita.").Set(1.0);
+        inputs.AddNumber("Tip Chord Length", "Ct", "Corda all'estremita.", new UiNumber(3, 1.0m, 0.01m, 100m));
         /* 5 */
         inputs.AddAngle("Root Twist", "Tr", "Svergolamento alla radice.").Set(Angle.Zero);
         /* 6 */
         inputs.AddAngle("Tip Twist", "Tt", "Svergolamento all'estremita.").Set(Angle.Zero);
         /* 7 */
-        inputs.AddInteger("Stations", "N", "Numero di stazioni lungo la semiapertura.").Set(11);
+        inputs.AddInteger("Stations", "N", "Numero di stazioni lungo la semiapertura.", new UiInteger(11, 2, 200));
     }
 
     /// <inheritdoc />
@@ -78,7 +81,7 @@ public sealed class WingLaw_Component : ComponenteAirCoDe
     }
 
     /// <inheritdoc />
-    protected override void Esegui(IDataAccess accesso, IDiagnostica diagnostica)
+    protected override void Esegui(IDataAccess accesso, IDiagnostica diagnostica, CancellationToken annullamento)
     {
         if (!accesso.GetItem(0, out double aperturaAlare)) return;
         if (!accesso.GetItem(1, out Angle frecciaQuarti)) return;
@@ -131,14 +134,41 @@ public sealed class WingLaw_Component : ComponenteAirCoDe
 
         RappresentazioneLeggeAla rappresentazione = GeometriaLeggeAla.Costruisci(leggeAla);
 
-        accesso.SetTwig(0, [.. rappresentazione.Eta], null, null);
-        accesso.SetTwig(1, [.. rappresentazione.CoordinateApertura], null, null);
-        accesso.SetTwig(2, [.. rappresentazione.PuntiQuartoCorda], null, null);
-        accesso.SetTwig(3, [.. rappresentazione.Corde], null, null);
-        accesso.SetTwig(4, [.. rappresentazione.TwistRadianti], null, null);
-        accesso.SetTwig(5, [.. rappresentazione.PianiSezione], null, null);
+        // Ogni stazione porta con se i propri dati: a valle si leggono dalla geometria
+        // senza dover ricablare le tre liste in parallelo.
+        MetaData[] perStazione = DatiPerStazione(rappresentazione);
+
+        accesso.SetTwig(0, [.. rappresentazione.Eta], perStazione, null);
+        accesso.SetTwig(1, [.. rappresentazione.CoordinateApertura], perStazione, null);
+        accesso.SetTwig(2, [.. rappresentazione.PuntiQuartoCorda], perStazione, null);
+        accesso.SetTwig(3, [.. rappresentazione.Corde], perStazione, null);
+        accesso.SetTwig(4, [.. rappresentazione.TwistRadianti], perStazione, null);
+        accesso.SetTwig(5, [.. rappresentazione.PianiSezione], perStazione, null);
         accesso.SetItem(6, rappresentazione.LineaQuartoCorda);
-        accesso.SetTwig(7, [.. rappresentazione.PuntiBordoEntrata], null, null);
-        accesso.SetTwig(8, [.. rappresentazione.PuntiBordoUscita], null, null);
+        accesso.SetTwig(7, [.. rappresentazione.PuntiBordoEntrata], perStazione, null);
+        accesso.SetTwig(8, [.. rappresentazione.PuntiBordoUscita], perStazione, null);
+    }
+
+    /// <summary>
+    /// Costruisce i metadati di ogni stazione della legge alare.
+    /// </summary>
+    /// <remarks>
+    /// Input: la rappresentazione Rhino della legge alare.
+    /// Output: un metadato per stazione, con indice, eta, corda e svergolamento in gradi.
+    /// </remarks>
+    private static MetaData[] DatiPerStazione(RappresentazioneLeggeAla rappresentazione)
+    {
+        MetaData[] dati = new MetaData[rappresentazione.Eta.Count];
+
+        for (int indice = 0; indice < dati.Length; indice++)
+        {
+            dati[indice] = DatiAggiuntivi.Da(
+                ("stazione", indice),
+                ("eta", rappresentazione.Eta[indice]),
+                ("corda", rappresentazione.Corde[indice]),
+                ("twist", RhinoMath.ToDegrees(rappresentazione.TwistRadianti[indice])));
+        }
+
+        return dati;
     }
 }
