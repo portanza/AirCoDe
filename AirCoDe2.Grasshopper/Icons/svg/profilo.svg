@@ -1,6 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24">
-  <!-- Sezione di profilo alare piena con linea di corda: componente Airfoil. -->
-  <path d="M1.8 13.2C3.1 8.2 6.5 6.1 10.3 6.1c4.9 0 9.8 2.6 12.4 5.6-4.1 1.7-10.6 3-16.4 2.8-3.1-.1-4.4-.6-4.5-1.3z"
-        fill="#F2A33C"/>
-  <path d="M2.6 13.9 22.1 12.3" fill="none" stroke="#4FB3D9" stroke-width="1.9" stroke-linecap="round"/>
+  <!-- Sezione di profilo alare NACA 2415, costruita dalle coordinate reali del
+       file .dat. Lo spessore e moltiplicato per 1.8: in scala vera, a 24
+       pixel, un profilo sarebbe una scheggia di due pixel. In azzurro la corda. -->
+  <path d="M21.70 11.95L21.65 11.92L21.49 11.85L21.23 11.74L20.87 11.59L20.42 11.40L19.87 11.19L19.23 10.95L18.52 10.69L17.73 10.43L16.88 10.16L15.98 9.90L15.03 9.64L14.04 9.41L13.03 9.19L12.01 9.01L10.99 8.86L9.98 8.76L8.98 8.71L8.02 8.73L7.10 8.81L6.23 8.95L5.43 9.15L4.71 9.40L4.07 9.70L3.52 10.04L3.07 10.41L2.72 10.79L2.47 11.19L2.33 11.59L2.30 12.00L2.30 12.00L2.38 12.39L2.55 12.73L2.83 13.04L3.21 13.31L3.68 13.53L4.24 13.71L4.88 13.84L5.59 13.93L6.37 13.98L7.20 13.99L8.09 13.97L9.02 13.91L9.98 13.84L10.98 13.75L11.99 13.63L12.99 13.50L13.99 13.36L14.97 13.21L15.92 13.06L16.82 12.92L17.67 12.78L18.46 12.64L19.19 12.52L19.83 12.40L20.39 12.30L20.85 12.22L21.22 12.15L21.48 12.10L21.64 12.07L21.70 12.05Z" fill="#F2A33C"/>
+  <path d="M1.5 12.0 22.5 12.0" fill="none" stroke="#4FB3D9" stroke-width="1.1" stroke-linecap="round"/>
 </svg>
