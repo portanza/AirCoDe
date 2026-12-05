@@ -149,7 +149,7 @@ software, non i lavori prodotti con esso. Pero se AirCoDe ti e servito, essere
 citato conta, e te lo chiedo.
 
 > Filippone, L. (2026). *AirCoDe — Aircraft Conceptual Design*.
-> https://github.com/portanza/AirCoDe2
+> https://github.com/portanza/AirCoDe
 
 Su GitHub trovi il pulsante **Cite this repository** in cima alla pagina del
 progetto: genera la citazione gia pronta, nel formato che ti serve. I dati
