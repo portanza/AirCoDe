@@ -373,3 +373,8 @@ AirCoDe/docs/
 
 # Cartella di lavoro per le prove di caricamento
 dist/
+
+# File di servizio di Rhino: il lock creato mentre un 3dm e aperto e i backup
+# automatici. Non sono sorgenti e cambiano a ogni salvataggio.
+*.rhl
+*.3dmbak
