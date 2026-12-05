@@ -103,6 +103,6 @@ citato conta, e te lo chiedo.
 > Filippone, L. (2026). *AirCoDe — Aircraft Conceptual Design*.
 > https://github.com/portanza/AirCoDe
 
-Su GitHub trovi il pulsante **Cite this repository** in cima alla pagina del
-progetto: genera la citazione gia pronta, nel formato che ti serve. I dati
+Su GitHub, nel riquadro **About** in alto a destra, trovi la voce **Cite this
+repository**: genera la citazione gia pronta, nel formato che ti serve. I dati
 arrivano dal file [CITATION.cff](CITATION.cff).
