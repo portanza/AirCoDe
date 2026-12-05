@@ -5,23 +5,26 @@ using Grasshopper2.UI.Icon;
 namespace AirCoDe2.ComponentiGH2.Infrastruttura;
 
 /// <summary>
-/// Carica le icone dei componenti AirCoDe dai PNG incorporati nell'assembly.
+/// Carica le icone dei componenti dai PNG incorporati nell'assembly.
 /// </summary>
 /// <remarks>
 /// Input: nome del file PNG incorporato sotto Icons/png, estensione compresa.
-/// Output: istanza IIcon costruita una sola volta per nome e poi tenuta in cache.
-/// Di ogni icona vengono cercate anche le varianti a risoluzione maggiore, con suffisso
-/// "@48" e "@96", e consegnate insieme a Grasshopper 2 perche scelga la piu adatta allo
-/// zoom corrente. La sorgente di verita sono gli SVG in Icons/svg, rasterizzati a queste
-/// tre dimensioni. Se nessun PNG e leggibile restituisce null e Grasshopper 2 mostra le
+/// Output: istanza IIcon costruita una sola volta per nome e poi tenuta in cache, oppure
+/// null se la risorsa manca o non e decodificabile. Con null Grasshopper 2 mostra le
 /// iniziali del componente al posto dell'icona.
+///
+/// Di ogni icona si incorpora un solo PNG a 96 pixel, che Grasshopper riscala secondo lo
+/// zoom. La via delle piu risoluzioni non e percorribile: AbstractIcon.FromBitmap accetta
+/// un array, ma in questa beta rifiuta qualunque insieme di due o piu bitmap con
+/// "All bitmaps must have the same width/height ratio", anche quando sono tutti quadrati.
+/// Verificato dentro Rhino 9 con 24, 48 e 96 pixel, in ogni ordine e combinazione: uno
+/// solo passa, due falliscono sempre.
+///
+/// La sorgente di verita restano gli SVG in Icons/svg.
 /// </remarks>
 internal static class Icone
 {
     private const string PrefissoRisorsa = "AirCoDe2.ComponentiGH2.Icons.png.";
-
-    /// <summary>Suffissi delle varianti ad alta risoluzione, in ordine crescente.</summary>
-    private static readonly string[] Varianti = ["", "@48", "@96"];
 
     private static readonly ConcurrentDictionary<string, IIcon?> Cache = new(StringComparer.OrdinalIgnoreCase);
 
@@ -29,9 +32,8 @@ internal static class Icone
     /// Restituisce l'icona corrispondente al PNG incorporato indicato.
     /// </summary>
     /// <remarks>
-    /// Input: nome del file di base, per esempio "profilo.png".
-    /// Output: icona pronta per la proprieta IconInternal di un componente, oppure null
-    /// se nessuna variante della risorsa esiste.
+    /// Input: nome del file, per esempio "profilo.png".
+    /// Output: icona pronta per la proprieta IconInternal di un componente, oppure null.
     /// </remarks>
     internal static IIcon? Carica(string? nomeFile)
     {
@@ -42,59 +44,36 @@ internal static class Icone
     }
 
     /// <summary>
-    /// Legge le varianti del PNG incorporato e le trasforma in una icona Grasshopper 2.
+    /// Legge il PNG incorporato e lo trasforma in una icona Grasshopper 2.
     /// </summary>
     /// <remarks>
-    /// Input: nome del file di base. Output: icona costruita dai bitmap Eto disponibili,
-    /// oppure null se nessuna variante esiste o se la decodifica fallisce.
-    /// Ogni risorsa viene letta per intero in memoria prima di costruire il bitmap: su
-    /// Windows un bitmap creato da uno stream lo rilegge in modo pigro al momento del
-    /// disegno, e uno stream gia chiuso produce un'icona vuota senza sollevare eccezioni.
+    /// Input: nome del file incorporato. Output: icona costruita dal bitmap Eto, oppure
+    /// null in caso di risorsa mancante o di errore. Tutto il percorso, lettura, decodifica
+    /// e costruzione dell'icona, sta dentro un solo try: un'eccezione sollevata qui
+    /// verrebbe altrimenti inghiottita da Grasshopper, che si limiterebbe a mostrare le
+    /// iniziali senza dire cosa e andato storto.
     /// </remarks>
     private static IIcon? CostruisciIcona(string nomeFile)
     {
-        string radice = Path.GetFileNameWithoutExtension(nomeFile);
-        string estensione = Path.GetExtension(nomeFile);
-        Assembly assembly = typeof(Icone).Assembly;
-
-        List<Eto.Drawing.Bitmap> bitmap = [];
-
-        foreach (string variante in Varianti)
+        try
         {
-            byte[]? contenuto = LeggiRisorsa(assembly, $"{PrefissoRisorsa}{radice}{variante}{estensione}");
+            Assembly assembly = typeof(Icone).Assembly;
 
-            if (contenuto is null)
-                continue;
+            using Stream? flusso = assembly.GetManifestResourceStream(PrefissoRisorsa + nomeFile);
 
-            try
-            {
-                bitmap.Add(new Eto.Drawing.Bitmap(contenuto));
-            }
-            catch (Exception)
-            {
-                // Una variante illeggibile non deve impedire l'uso delle altre.
-            }
+            if (flusso is null)
+                return null;
+
+            // La risorsa viene letta per intero: un bitmap costruito su uno stream lo
+            // rilegge in modo pigro al momento del disegno, e lo stream sarebbe gia chiuso.
+            using MemoryStream memoria = new();
+            flusso.CopyTo(memoria);
+
+            return AbstractIcon.FromBitmap(new Eto.Drawing.Bitmap(memoria.ToArray()));
         }
-
-        return bitmap.Count == 0 ? null : AbstractIcon.FromBitmap([.. bitmap]);
-    }
-
-    /// <summary>
-    /// Legge per intero una risorsa incorporata.
-    /// </summary>
-    /// <remarks>
-    /// Input: assembly e nome completo della risorsa.
-    /// Output: il contenuto in memoria, oppure null se la risorsa non esiste.
-    /// </remarks>
-    private static byte[]? LeggiRisorsa(Assembly assembly, string nomeRisorsa)
-    {
-        using Stream? flusso = assembly.GetManifestResourceStream(nomeRisorsa);
-
-        if (flusso is null)
+        catch (Exception)
+        {
             return null;
-
-        using MemoryStream memoria = new();
-        flusso.CopyTo(memoria);
-        return memoria.ToArray();
+        }
     }
 }
