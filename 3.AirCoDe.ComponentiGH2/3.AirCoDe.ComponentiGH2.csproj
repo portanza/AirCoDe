@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<!--
+	  3. Componenti Grasshopper 2.
+	  Solo cablaggio: ogni componente dichiara i parametri, legge gli ingressi,
+	  chiama 1 e 2, scrive le uscite. Qui dentro non si calcola niente.
+	-->
+	<PropertyGroup>
+		<EnableDynamicLoading>true</EnableDynamicLoading>
+		<TargetExt>.rhp</TargetExt>
+		<NoWarn>NU1701</NoWarn>
+		<RootNamespace>AirCoDe2.ComponentiGH2</RootNamespace>
+		<AssemblyName>AirCoDe2.ComponentiGH2</AssemblyName>
+		<Title>AirCoDe</Title>
+		<Description>Aircraft Conceptual Design: strumenti Grasshopper 2 per la progettazione preliminare di velivoli.</Description>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<PackageReference Include="Grasshopper2" Version="9.0.26279.6303-beta" ExcludeAssets="runtime" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\1.AirCoDe.Aeronautica\1.AirCoDe.Aeronautica.csproj" />
+		<ProjectReference Include="..\2.AirCoDe.Geometria\2.AirCoDe.Geometria.csproj" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<!-- Le icone sono PNG a tre risoluzioni, rasterizzati dagli SVG in Icons\svg. -->
+		<EmbeddedResource Include="Icons\png\*.png" />
+	</ItemGroup>
+
+</Project>

@@ -1,4 +1,4 @@
-# AirCoDe2
+# AirCoDe
 
 **Ai**rcraft **Co**nceptual **De**sign, versione per Grasshopper 2 su Rhino 9.
 
@@ -7,14 +7,25 @@ dai componenti e portata in librerie proprie.
 
 ## Struttura
 
-| Progetto | Dipende da | Contenuto |
-|---|---|---|
-| `AirCoDe2.Aeronautica` | niente | Dominio puro: profili, leggi alari, master dati Excel, diagnostica. Nessun Rhino, nessun Grasshopper: collaudabile da riga di comando. |
-| `AirCoDe2.Geometria` | Aeronautica, RhinoCommon | Algoritmi geometrici: conversioni dominio/Rhino, geometria delle leggi alari, calcolo di baricentri. Nessun Grasshopper. |
-| `AirCoDe2.Grasshopper` | Aeronautica, Geometria, Grasshopper2 | Solo cablaggio dei parametri. Ogni componente legge gli ingressi, chiama una libreria e scrive le uscite. |
+I progetti sono numerati nell'ordine in cui si appoggiano l'uno sull'altro: **1 pensa,
+2 disegna, 3 si fa usare.** Ciascuno puo dipendere solo da quelli che lo precedono.
 
-La regola e che un componente non contenga algoritmi. Se serve calcolare qualcosa, il
-calcolo va in `AirCoDe2.Geometria` quando tocca Rhino, altrimenti in `AirCoDe2.Aeronautica`.
+| Progetto | Compito | Conosce | Non conosce |
+|---|---|---|---|
+| `1.AirCoDe.Aeronautica` | conoscenza aeronautica | niente | Rhino, Grasshopper |
+| `2.AirCoDe.Geometria` | costruzione geometrica con RhinoCommon | RhinoCommon | Grasshopper |
+| `3.AirCoDe.ComponentiGH2` | componenti Grasshopper 2 | Grasshopper 2 | — |
+
+Per sapere dove va un pezzo di codice: se nomina `Rhino.Geometry` va in **2**, se nomina
+`Grasshopper2` va in **3**, se non nomina nessuno dei due va in **1**.
+
+La regola e che un componente non contenga algoritmi. Il calcolo della corda a una
+stazione e matematica pura e sta in 1; trasformarla in una curva e 2; appendere la curva
+a un parametro di uscita e 3.
+
+Il vantaggio si vede quando cambia lo strumento: Grasshopper 1 e diventato 2 e la
+conoscenza aeronautica e rimasta dov'era. In AirCoDe 1 era invece intrappolata dentro due
+classi di componente da 2900 righe, e per portarla su GH2 e stato necessario estrarla a mano.
 
 ## Componenti
 
@@ -51,6 +62,19 @@ stanno nei file gemelli senza suffisso e girano con il nullable attivo.
 Gli algoritmi ricevono avanzamento e annullamento come `IProgress<int>` e
 `CancellationToken`, che sono tipi della libreria standard: anche questa parte resta
 indipendente da Grasshopper.
+
+## Versione
+
+Il numero di versione vive in **un posto solo**, `<Version>` in `Directory.Build.props`:
+da li discendono la versione dell'assembly, quella del file e quella del pacchetto.
+
+Avanza di 0.0.1 a ogni commit, per mano di un gancio `pre-commit` che aggiorna il file e
+lo rimette fra le modifiche in stage. Il gancio vive in `.git/hooks/pre-commit`, che git
+non versiona: su un clone nuovo va reinstallato copiandolo da `strumenti/pre-commit`.
+
+Attenzione a non confondere due cose: la versione del commit avanza sempre, la versione
+**pubblicata** no. Quando pubblichi un pacchetto Yak riporti a mano il numero del momento
+in `manifest.yml` e in `CITATION.cff`, che restano fermi fra una pubblicazione e l'altra.
 
 ## Target framework
 

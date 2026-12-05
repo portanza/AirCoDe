@@ -10,9 +10,9 @@ abstract: >-
 authors:
   - family-names: Filippone
     given-names: Luca
-repository-code: "https://github.com/portanza/AirCoDe2"
+repository-code: "https://github.com/portanza/AirCoDe"
 license: Apache-2.0
-version: 0.1.0
+version: 2.0.0
 date-released: "2026-12-05"
 message: >-
   Se usi AirCoDe nel tuo lavoro, ti chiedo di citarlo con i riferimenti qui sotto.

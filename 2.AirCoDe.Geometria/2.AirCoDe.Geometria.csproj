@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<!--
+	  2. Costruzione geometrica con RhinoCommon.
+	  Traduce il modello aeronautico in curve e superfici Rhino. Non dipende da
+	  Grasshopper: la stessa libreria serve a un comando Rhino o a uno script.
+	-->
+	<PropertyGroup>
+		<RootNamespace>AirCoDe2.Geometria</RootNamespace>
+		<AssemblyName>AirCoDe2.Geometria</AssemblyName>
+		<Title>AirCoDe</Title>
+		<Description>Costruzione geometrica con RhinoCommon: ricostruzione dei profili, superfici alari, baricentri.</Description>
+		<NoWarn>NU1701</NoWarn>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<PackageReference Include="RhinoCommon" Version="9.0.26279.6303-beta" ExcludeAssets="runtime" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\1.AirCoDe.Aeronautica\1.AirCoDe.Aeronautica.csproj" />
+	</ItemGroup>
+
+</Project>

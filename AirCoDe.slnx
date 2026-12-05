@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="1.AirCoDe.Aeronautica/1.AirCoDe.Aeronautica.csproj" />
+  <Project Path="2.AirCoDe.Geometria/2.AirCoDe.Geometria.csproj" />
+  <Project Path="3.AirCoDe.ComponentiGH2/3.AirCoDe.ComponentiGH2.csproj" />
+</Solution>

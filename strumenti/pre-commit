@@ -1,0 +1,24 @@
+#!/bin/sh
+# Avanza di 0.0.1 la versione in Directory.Build.props a ogni commit.
+#
+# Installazione, da fare una volta su ogni clone perche git non versiona i ganci:
+#   cp strumenti/pre-commit .git/hooks/pre-commit
+#   chmod +x .git/hooks/pre-commit
+#
+# Per saltarlo su un singolo commit: git commit --no-verify
+
+props="Directory.Build.props"
+[ -f "$props" ] || exit 0
+
+versione=$(sed -n 's|.*<Version>\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)</Version>.*|\1|p' "$props" | head -1)
+[ -n "$versione" ] || exit 0
+
+maggiore=${versione%%.*}
+resto=${versione#*.}
+minore=${resto%%.*}
+patch=${resto#*.}
+
+nuova="$maggiore.$minore.$((patch + 1))"
+sed -i "s|<Version>$versione</Version>|<Version>$nuova</Version>|" "$props"
+git add "$props"
+echo "AirCoDe: versione $versione -> $nuova"
