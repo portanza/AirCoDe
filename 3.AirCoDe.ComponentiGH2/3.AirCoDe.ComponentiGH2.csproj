@@ -25,8 +25,49 @@
 	</ItemGroup>
 
 	<ItemGroup>
-		<!-- Le icone sono PNG a tre risoluzioni, rasterizzati dagli SVG in Icons\svg. -->
+		<!-- Le icone sono PNG rasterizzati dagli SVG in Icons\svg. -->
 		<EmbeddedResource Include="Icons\png\*.png" />
 	</ItemGroup>
+
+	<!--
+	  Copia il plugin in una cartella stabile a ogni build, cosi Rhino lo trova
+	  anche quando non lo avvii da Visual Studio.
+
+	  In Grasshopper 2 non esiste piu la cartella Libraries di GH1: la cartella qui
+	  sotto va fatta conoscere a Rhino una volta sola, impostando la variabile
+	  d'ambiente utente RHINO_PACKAGE_DIRS sul suo percorso. Fatto quello, qualunque
+	  avvio di Rhino carica l'ultima build.
+
+	  La cartella si cambia da riga di comando con -p:CartellaPlugin=...,
+	  e la copia si salta con -p:CopiaPlugin=false.
+	-->
+	<PropertyGroup>
+		<CartellaPlugin Condition="'$(CartellaPlugin)' == ''">$(AppData)\AirCoDe\GH2</CartellaPlugin>
+	</PropertyGroup>
+
+	<Target Name="CopiaNellaCartellaPlugin" AfterTargets="Build" Condition="'$(CopiaPlugin)' != 'false'">
+		<ItemGroup>
+			<FileDelPlugin Include="$(TargetDir)$(AssemblyName).rhp" />
+			<FileDelPlugin Include="$(TargetDir)AirCoDe2.*.dll" />
+			<FileDelPlugin Include="$(TargetDir)$(AssemblyName).deps.json" />
+			<FileDelPlugin Include="$(TargetDir)$(AssemblyName).runtimeconfig.json" />
+		</ItemGroup>
+
+		<!-- Se Rhino e aperto tiene i file bloccati: la copia fallisce ma la build no,
+		     altrimenti basterebbe avere Rhino aperto per non poter piu compilare. -->
+		<Copy SourceFiles="@(FileDelPlugin)"
+		      DestinationFolder="$(CartellaPlugin)"
+		      OverwriteReadOnlyFiles="true"
+		      SkipUnchangedFiles="false"
+		      ContinueOnError="true">
+			<Output TaskParameter="CopiedFiles" ItemName="FileCopiati" />
+		</Copy>
+
+		<Message Importance="high"
+		         Condition="'@(FileCopiati)' != ''"
+		         Text="AirCoDe: copiati @(FileCopiati->Count()) file in $(CartellaPlugin)" />
+		<Warning Condition="'@(FileCopiati)' == ''"
+		         Text="AirCoDe: copia in $(CartellaPlugin) non riuscita. Rhino e aperto e tiene i file bloccati?" />
+	</Target>
 
 </Project>

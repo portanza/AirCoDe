@@ -102,9 +102,33 @@ quella adatta allo zoom.
 
 ## Sviluppo
 
-Il profilo di avvio `Rhino 9 - netcore` in `Properties/launchSettings.json` imposta
-`RHINO_PACKAGE_DIRS` sulla cartella di build e lancia Rhino con `_GH2`: e il modo
-supportato per provare il plugin. Per la distribuzione serve un pacchetto Yak.
+Ci sono due modi per provare il plugin, e nessuno dei due passa da Yak.
+
+**Avviando Rhino da Visual Studio.** Il profilo `Rhino 9 - netcore` in
+`Properties/launchSettings.json` imposta `RHINO_PACKAGE_DIRS` sulla cartella di build e
+lancia Rhino con `_GH2`. Premi F5 e trovi tutto pronto, senza installare niente.
+
+**Avviando Rhino normalmente.** A ogni build il target `CopiaNellaCartellaPlugin` copia
+il plugin in `%APPDATA%\AirCoDe\GH2`. Perche Rhino la trovi, quella cartella va
+dichiarata una volta sola nella variabile d'ambiente utente `RHINO_PACKAGE_DIRS`:
+
+```powershell
+[Environment]::SetEnvironmentVariable('RHINO_PACKAGE_DIRS', "$env:APPDATA\AirCoDe\GH2", 'User')
+```
+
+Fatto quello, qualunque avvio di Rhino carica l'ultima build. La variabile si legge
+all'avvio del processo, quindi va impostata prima di aprire Rhino.
+
+In Grasshopper 2 **non esiste piu la cartella `Libraries`** di Grasshopper 1, dove bastava
+depositare il `.gha`: i plugin sono `.rhp` e arrivano da tre canali, i componenti di serie,
+i pacchetti Yak e i plugin personalizzati. `RHINO_PACKAGE_DIRS` e la via pensata per lo
+sviluppo.
+
+Se Rhino e aperto tiene i file bloccati e la copia fallisce: la build non si interrompe,
+ma compare un avviso. La copia si salta con `-p:CopiaPlugin=false` e la cartella si cambia
+con `-p:CartellaPlugin=...`.
+
+Per la distribuzione ad altri serve un pacchetto Yak.
 
 ## Licenza
 
