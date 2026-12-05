@@ -11,7 +11,7 @@
 *.xlsx    binary
 *.ghicon  binary
 *.gh      binary
-*.gh2     binary
+*.ghz     binary
 *.yak     binary
 
 # Il testo dei profili resta a LF ovunque: sono dati, non sorgenti.
