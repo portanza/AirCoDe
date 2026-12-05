@@ -1,0 +1,18 @@
+# Fine riga: LF dentro il repo, nativi sul disco di chi lavora. Senza questo file
+# git avverte a ogni commit che convertira LF in CRLF, e due macchine diverse
+# producono differenze fatte di sole righe cambiate.
+* text=auto
+
+# File che git non deve toccare.
+*.png     binary
+*.ico     binary
+*.3dm     binary
+*.3dmbak  binary
+*.xlsx    binary
+*.ghicon  binary
+*.gh      binary
+*.gh2     binary
+*.yak     binary
+
+# Il testo dei profili resta a LF ovunque: sono dati, non sorgenti.
+*.dat     text eol=lf
