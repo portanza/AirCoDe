@@ -33,10 +33,14 @@
 	  Copia il plugin in una cartella stabile a ogni build, cosi Rhino lo trova
 	  anche quando non lo avvii da Visual Studio.
 
-	  In Grasshopper 2 non esiste piu la cartella Libraries di GH1: la cartella qui
-	  sotto va fatta conoscere a Rhino una volta sola, impostando la variabile
-	  d'ambiente utente RHINO_PACKAGE_DIRS sul suo percorso. Fatto quello, qualunque
-	  avvio di Rhino carica l'ultima build.
+	  La cartella Libraries di Grasshopper 1 non serve: verificato dentro Rhino 9 che
+	  Grasshopper 2 non la scandisce affatto. Depositandoci il .rhp, GH2 lo ignora e
+	  non compare nessun componente; GH1 invece carica il proprio .gha dalla stessa
+	  cartella, quindi quella strada vale solo per Grasshopper 1.
+
+	  La cartella qui sotto va invece fatta conoscere a Rhino una volta sola,
+	  impostando la variabile d'ambiente utente RHINO_PACKAGE_DIRS sul suo percorso.
+	  Fatto quello, qualunque avvio di Rhino carica l'ultima build.
 
 	  La cartella si cambia da riga di comando con -p:CartellaPlugin=...,
 	  e la copia si salta con -p:CopiaPlugin=false.
