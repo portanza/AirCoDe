@@ -6,8 +6,9 @@ Dopo un lungo periodo di inattività ho deciso di riscrivere il plugin [AirCoDe]
 da quest'ultimo e dal mondo .NET 10. 
 Al momento il plugin è in fase di sviluppo, quindi può presentare bug e funzionalità incomplete. Se vuoi contribuire, segnalare problemi o suggerire miglioramenti, apri una issue su GitHub.
 
-Sto valutando di implementare alcune funzionalità aggiuntive, come la possibilità di generare superfici di ala più complesse e la possibilità di interagire con OpenVSP
-per la generazione di geometrie più complesse e analisi aerodinamiche più avanzate. Se sei interessato a queste funzionalità, fammelo sapere aprendo una issue su GitHub.
+Sto valutando di implementare alcune funzionalità aggiuntive, come la possibilità di generare
+superfici di ala più complesse e la possibilità di interagire con OpenVSP e il suo solutore
+VSPAERO, per la generazione di geometrie più articolate e per le analisi aerodinamiche. Se sei interessato a queste funzionalità, fammelo sapere aprendo una issue su GitHub.
 
 ## Componenti
 
