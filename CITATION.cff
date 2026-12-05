@@ -1,0 +1,26 @@
+cff-version: 1.2.0
+type: software
+title: AirCoDe
+abstract: >-
+  Aircraft Conceptual Design. Strumenti Grasshopper 2 per Rhino 9 dedicati alla
+  progettazione preliminare di velivoli: importazione e ricostruzione di profili
+  alari da file DAT, leggi di corda e svergolamento lungo l'apertura, costruzione
+  delle superfici alari, lettura e scrittura del master dati di progetto e calcolo
+  di baricentri.
+authors:
+  - family-names: Filippone
+    given-names: Luca
+repository-code: "https://github.com/portanza/AirCoDe2"
+license: Apache-2.0
+version: 0.1.0
+date-released: "2026-12-05"
+message: >-
+  Se usi AirCoDe nel tuo lavoro, ti chiedo di citarlo con i riferimenti qui sotto.
+keywords:
+  - grasshopper
+  - rhino
+  - aircraft design
+  - conceptual design
+  - airfoil
+  - wing
+  - aeronautics

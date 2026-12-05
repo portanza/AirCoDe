@@ -81,3 +81,28 @@ quella adatta allo zoom.
 Il profilo di avvio `Rhino 9 - netcore` in `Properties/launchSettings.json` imposta
 `RHINO_PACKAGE_DIRS` sulla cartella di build e lancia Rhino con `_GH2`: e il modo
 supportato per provare il plugin. Per la distribuzione serve un pacchetto Yak.
+
+## Licenza
+
+AirCoDe e distribuito con licenza **Apache 2.0**: il testo completo e nel file
+[LICENSE](LICENSE), le note di attribuzione nel file [NOTICE](NOTICE).
+
+In breve: puoi usare, modificare e ridistribuire il plugin, anche per lavoro e
+anche dentro prodotti commerciali. Se lo ridistribuisci, o se ne pubblichi una
+versione modificata, devi conservare il copyright, riportare il contenuto di
+`NOTICE` e dichiarare quali file hai modificato.
+
+Il diritto d'autore resta di Luca Filippone.
+
+## Citazione
+
+La licenza non obbliga chi usa il plugin a citarlo: regola la distribuzione del
+software, non i lavori prodotti con esso. Pero se AirCoDe ti e servito, essere
+citato conta, e te lo chiedo.
+
+> Filippone, L. (2026). *AirCoDe — Aircraft Conceptual Design*.
+> https://github.com/portanza/AirCoDe2
+
+Su GitHub trovi il pulsante **Cite this repository** in cima alla pagina del
+progetto: genera la citazione gia pronta, nel formato che ti serve. I dati
+arrivano dal file [CITATION.cff](CITATION.cff).
