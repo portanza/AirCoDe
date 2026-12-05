@@ -1,6 +1,6 @@
-using AirCoDe2.Aeronautica.Geometria;
+using AirCoDe.Aeronautica.Geometria;
 
-namespace AirCoDe2.Aeronautica.Profili;
+namespace AirCoDe.Aeronautica.Profili;
 
 /// <summary>
 /// Applica a un profilo normalizzato le trasformazioni proprie di una sezione del velivolo.

@@ -1,4 +1,4 @@
-namespace AirCoDe2.Geometria.Profili;
+namespace AirCoDe.Geometria.Profili;
 
 /// <summary>
 /// Modo in cui il profilo viene chiuso al bordo d'uscita.

@@ -9,8 +9,8 @@
 		<EnableDynamicLoading>true</EnableDynamicLoading>
 		<TargetExt>.rhp</TargetExt>
 		<NoWarn>NU1701</NoWarn>
-		<RootNamespace>AirCoDe2.ComponentiGH2</RootNamespace>
-		<AssemblyName>AirCoDe2.ComponentiGH2</AssemblyName>
+		<RootNamespace>AirCoDe</RootNamespace>
+		<AssemblyName>AirCoDe</AssemblyName>
 		<Title>AirCoDe</Title>
 		<Description>Aircraft Conceptual Design: strumenti Grasshopper 2 per la progettazione preliminare di velivoli.</Description>
 	</PropertyGroup>
@@ -52,7 +52,7 @@
 	<Target Name="CopiaNellaCartellaPlugin" AfterTargets="Build" Condition="'$(CopiaPlugin)' != 'false'">
 		<ItemGroup>
 			<FileDelPlugin Include="$(TargetDir)$(AssemblyName).rhp" />
-			<FileDelPlugin Include="$(TargetDir)AirCoDe2.*.dll" />
+			<FileDelPlugin Include="$(TargetDir)AirCoDe.*.dll" />
 			<FileDelPlugin Include="$(TargetDir)$(AssemblyName).deps.json" />
 			<FileDelPlugin Include="$(TargetDir)$(AssemblyName).runtimeconfig.json" />
 		</ItemGroup>

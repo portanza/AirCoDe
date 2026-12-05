@@ -1,13 +1,13 @@
-using AirCoDe2.Aeronautica.Geometria;
+using AirCoDe.Aeronautica.Geometria;
 using Rhino.Geometry;
 
-namespace AirCoDe2.Geometria;
+namespace AirCoDe.Geometria;
 
 /// <summary>
 /// Converte i tipi geometrici del dominio aeronautico nei corrispondenti tipi RhinoCommon.
 /// </summary>
 /// <remarks>
-/// Input: punti e vettori del progetto AirCoDe2.Aeronautica, che non conosce Rhino.
+/// Input: punti e vettori del progetto AirCoDe.Aeronautica, che non conosce Rhino.
 /// Output: i corrispondenti Point3d e Vector3d. E l'unico punto di passaggio fra il modello
 /// di dominio e la geometria di Rhino, cosi la conversione non viene riscritta dentro ogni
 /// componente. La direzione opposta, da Rhino al dominio, non serve a nessuno: i componenti

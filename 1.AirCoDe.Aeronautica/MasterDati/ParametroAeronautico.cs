@@ -1,4 +1,4 @@
-namespace AirCoDe2.Aeronautica.MasterDati;
+namespace AirCoDe.Aeronautica.MasterDati;
 
 /// <summary>
 /// Rappresenta una riga del foglio 02_PARAMETRI del master dati AirCoDe.

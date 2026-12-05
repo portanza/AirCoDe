@@ -1,4 +1,4 @@
-namespace AirCoDe2.Aeronautica.Diagnostica;
+namespace AirCoDe.Aeronautica.Diagnostica;
 
 /// <summary>
 /// Raccoglie i messaggi prodotti da un algoritmo durante l'esecuzione.

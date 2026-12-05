@@ -1,14 +1,14 @@
 using System.Threading;
-using AirCoDe2.Aeronautica.Diagnostica;
-using AirCoDe2.Geometria.Masse;
-using AirCoDe2.ComponentiGH2.Infrastruttura;
+using AirCoDe.Aeronautica.Diagnostica;
+using AirCoDe.Geometria.Masse;
+using AirCoDe.Infrastruttura;
 using Grasshopper2.Components;
 using Grasshopper2.Parameters;
 using Grasshopper2.Parameters.Standard;
 using GrasshopperIO;
 using Rhino.Geometry;
 
-namespace AirCoDe2.ComponentiGH2.Componenti;
+namespace AirCoDe.Componenti;
 
 /// <summary>
 /// Calcola centroide, massa e volume di un insieme di solidi a partire dalle densita associate.

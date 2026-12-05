@@ -1,4 +1,4 @@
-namespace AirCoDe2.Aeronautica.Ali;
+namespace AirCoDe.Aeronautica.Ali;
 
 /// <summary>
 /// Contiene la distribuzione geometrica di una semiala.

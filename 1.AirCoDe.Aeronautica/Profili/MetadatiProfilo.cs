@@ -1,4 +1,4 @@
-namespace AirCoDe2.Aeronautica.Profili;
+namespace AirCoDe.Aeronautica.Profili;
 
 /// <summary>
 /// Conserva le informazioni accessorie prodotte durante l'importazione di un profilo aerodinamico.

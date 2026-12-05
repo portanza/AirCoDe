@@ -1,13 +1,13 @@
 using System.Threading;
-using AirCoDe2.Aeronautica.Diagnostica;
-using AirCoDe2.Geometria.Masse;
-using AirCoDe2.ComponentiGH2.Infrastruttura;
+using AirCoDe.Aeronautica.Diagnostica;
+using AirCoDe.Geometria.Masse;
+using AirCoDe.Infrastruttura;
 using Grasshopper2.Components;
 using Grasshopper2.Parameters;
 using GrasshopperIO;
 using Rhino.Geometry;
 
-namespace AirCoDe2.ComponentiGH2.Componenti;
+namespace AirCoDe.Componenti;
 
 /// <summary>
 /// Calcola il baricentro di un insieme di masse concentrate come media pesata dei loro centri.

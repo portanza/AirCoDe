@@ -1,12 +1,12 @@
 using System.Threading;
-using AirCoDe2.Aeronautica.Diagnostica;
-using AirCoDe2.Aeronautica.MasterDati;
-using AirCoDe2.ComponentiGH2.Infrastruttura;
+using AirCoDe.Aeronautica.Diagnostica;
+using AirCoDe.Aeronautica.MasterDati;
+using AirCoDe.Infrastruttura;
 using Grasshopper2.Components;
 using Grasshopper2.Parameters;
 using GrasshopperIO;
 
-namespace AirCoDe2.ComponentiGH2.Componenti;
+namespace AirCoDe.Componenti;
 
 /// <summary>
 /// Scrive un parametro nel master dati Excel di AirCoDe.

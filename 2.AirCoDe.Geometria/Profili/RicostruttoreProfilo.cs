@@ -1,11 +1,11 @@
 using System.Globalization;
 using System.Threading;
-using AirCoDe2.Aeronautica.Diagnostica;
-using AirCoDe2.Aeronautica.Profili;
+using AirCoDe.Aeronautica.Diagnostica;
+using AirCoDe.Aeronautica.Profili;
 using Rhino;
 using Rhino.Geometry;
 
-namespace AirCoDe2.Geometria.Profili;
+namespace AirCoDe.Geometria.Profili;
 
 /// <summary>
 /// Parametri di ricostruzione di un profilo aerodinamico a partire da un file DAT o AF.

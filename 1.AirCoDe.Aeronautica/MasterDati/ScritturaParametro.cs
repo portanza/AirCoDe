@@ -1,5 +1,5 @@
 
-namespace AirCoDe2.Aeronautica.MasterDati;
+namespace AirCoDe.Aeronautica.MasterDati;
 
 /// <summary>
 /// Descrive la scrittura di un singolo parametro nel master dati Excel.

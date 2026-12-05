@@ -6,8 +6,8 @@
 	  quindi e interamente collaudabile da riga di comando e riutilizzabile altrove.
 	-->
 	<PropertyGroup>
-		<RootNamespace>AirCoDe2.Aeronautica</RootNamespace>
-		<AssemblyName>AirCoDe2.Aeronautica</AssemblyName>
+		<RootNamespace>AirCoDe.Aeronautica</RootNamespace>
+		<AssemblyName>AirCoDe.Aeronautica</AssemblyName>
 		<Title>AirCoDe</Title>
 		<Description>Conoscenza aeronautica: profili alari, leggi di corda e svergolamento, master dati di progetto.</Description>
 	</PropertyGroup>

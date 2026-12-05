@@ -1,7 +1,7 @@
-using AirCoDe2.Aeronautica.Diagnostica;
+using AirCoDe.Aeronautica.Diagnostica;
 using Grasshopper2.Components;
 
-namespace AirCoDe2.ComponentiGH2.Infrastruttura;
+namespace AirCoDe.Infrastruttura;
 
 /// <summary>
 /// Inoltra i messaggi degli algoritmi geometrici ai canali di segnalazione di Grasshopper 2.

@@ -1,5 +1,5 @@
 
-namespace AirCoDe2.Aeronautica.Geometria;
+namespace AirCoDe.Aeronautica.Geometria;
 
 /// <summary>
 /// Rappresenta un punto bidimensionale indipendente da RhinoCommon e Grasshopper.

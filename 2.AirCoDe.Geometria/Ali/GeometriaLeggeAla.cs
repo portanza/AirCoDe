@@ -1,7 +1,7 @@
-using AirCoDe2.Aeronautica.Ali;
+using AirCoDe.Aeronautica.Ali;
 using Rhino.Geometry;
 
-namespace AirCoDe2.Geometria.Ali;
+namespace AirCoDe.Geometria.Ali;
 
 /// <summary>
 /// Rappresentazione in geometria Rhino di una legge alare calcolata dal dominio.

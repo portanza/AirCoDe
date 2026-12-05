@@ -6,8 +6,8 @@
 	  Grasshopper: la stessa libreria serve a un comando Rhino o a uno script.
 	-->
 	<PropertyGroup>
-		<RootNamespace>AirCoDe2.Geometria</RootNamespace>
-		<AssemblyName>AirCoDe2.Geometria</AssemblyName>
+		<RootNamespace>AirCoDe.Geometria</RootNamespace>
+		<AssemblyName>AirCoDe.Geometria</AssemblyName>
 		<Title>AirCoDe</Title>
 		<Description>Costruzione geometrica con RhinoCommon: ricostruzione dei profili, superfici alari, baricentri.</Description>
 		<NoWarn>NU1701</NoWarn>

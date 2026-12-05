@@ -1,4 +1,4 @@
-namespace AirCoDe2.Aeronautica.Geometria;
+namespace AirCoDe.Aeronautica.Geometria;
 
 /// <summary>
 /// Rappresenta un punto tridimensionale usato dai modelli geometrici aeronautici del dominio.

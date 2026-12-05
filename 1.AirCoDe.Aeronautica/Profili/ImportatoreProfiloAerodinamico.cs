@@ -1,8 +1,8 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
-using AirCoDe2.Aeronautica.Geometria;
+using AirCoDe.Aeronautica.Geometria;
 
-namespace AirCoDe2.Aeronautica.Profili;
+namespace AirCoDe.Aeronautica.Profili;
 
 /// <summary>
 /// Importa profili aerodinamici da file DAT/AF o da testo, producendo un <see cref="ProfiloAerodinamico"/> normalizzato.

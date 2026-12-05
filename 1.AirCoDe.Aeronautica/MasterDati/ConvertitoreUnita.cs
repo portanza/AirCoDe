@@ -1,6 +1,6 @@
 using System.Globalization;
 
-namespace AirCoDe2.Aeronautica.MasterDati;
+namespace AirCoDe.Aeronautica.MasterDati;
 
 /// <summary>
 /// Converte i valori fra l'unita del modello geometrico e quella dichiarata dal master dati.

@@ -2,7 +2,7 @@ using System.Globalization;
 using System.IO.Compression;
 using System.Xml.Linq;
 
-namespace AirCoDe2.Aeronautica.MasterDati;
+namespace AirCoDe.Aeronautica.MasterDati;
 
 /// <summary>
 /// Legge dal master dati Excel i parametri generali del velivolo.

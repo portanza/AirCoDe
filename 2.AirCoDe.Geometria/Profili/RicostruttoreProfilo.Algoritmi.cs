@@ -10,12 +10,12 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
-using AirCoDe2.Aeronautica.Geometria;
-using AirCoDe2.Aeronautica.Profili;
+using AirCoDe.Aeronautica.Geometria;
+using AirCoDe.Aeronautica.Profili;
 using Rhino;
 using Rhino.Geometry;
 
-namespace AirCoDe2.Geometria.Profili;
+namespace AirCoDe.Geometria.Profili;
 
 /// <summary>
 /// Algoritmi di ricostruzione del profilo aerodinamico in geometria Rhino.

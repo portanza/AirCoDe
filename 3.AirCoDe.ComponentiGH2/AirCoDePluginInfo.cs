@@ -1,7 +1,7 @@
-using AirCoDe2.ComponentiGH2.Infrastruttura;
+using AirCoDe.Infrastruttura;
 using Grasshopper2.UI.Icon;
 
-namespace AirCoDe2.ComponentiGH2;
+namespace AirCoDe;
 
 /// <summary>
 /// Scheda del plugin AirCoDe per Grasshopper 2.

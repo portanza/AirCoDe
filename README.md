@@ -31,13 +31,13 @@ classi di componente da 2900 righe, e per portarla su GH2 e stato necessario est
 
 | Componente | Sezione | Logica in |
 |---|---|---|
-| Airfoil From File | Draw | `AirCoDe2.Geometria.Profili.RicostruttoreProfilo` |
-| Wing Law | Draw | `AirCoDe2.Aeronautica.Ali.GeneratoreLeggeAla` + `Geometria.Ali.GeometriaLeggeAla` |
-| Wing | Draw | `AirCoDe2.Geometria.Ali.CostruttoreAla` |
-| Leggi Parametro | Data | `AirCoDe2.Aeronautica.MasterDati.LettoreMasterDatiExcel` |
-| Scrivi Parametro | Data | `AirCoDe2.Aeronautica.MasterDati.ServizioScritturaParametro` |
-| Baricentro da masse | Calculate | `AirCoDe2.Geometria.Masse.CalcolatoreBaricentro` |
-| Baricentro da densita | Calculate | `AirCoDe2.Geometria.Masse.CalcolatoreBaricentro` |
+| Airfoil From File | Draw | `AirCoDe.Geometria.Profili.RicostruttoreProfilo` |
+| Wing Law | Draw | `AirCoDe.Aeronautica.Ali.GeneratoreLeggeAla` + `Geometria.Ali.GeometriaLeggeAla` |
+| Wing | Draw | `AirCoDe.Geometria.Ali.CostruttoreAla` |
+| Leggi Parametro | Data | `AirCoDe.Aeronautica.MasterDati.LettoreMasterDatiExcel` |
+| Scrivi Parametro | Data | `AirCoDe.Aeronautica.MasterDati.ServizioScritturaParametro` |
+| Baricentro da masse | Calculate | `AirCoDe.Geometria.Masse.CalcolatoreBaricentro` |
+| Baricentro da densita | Calculate | `AirCoDe.Geometria.Masse.CalcolatoreBaricentro` |
 
 I file con suffisso `.Algoritmi.cs` contengono codice portato **senza modifiche** dal plugin
 Grasshopper 1, perche la forma delle curve, e quindi il curvature graph, resti identica a
@@ -95,7 +95,7 @@ l'interfaccia con una classe che accumuli i messaggi in memoria.
 
 ## Icone
 
-La sorgente di verita sono gli SVG in `AirCoDe2.Grasshopper/Icons/svg`. Vengono
+La sorgente di verita sono gli SVG in `AirCoDe.Grasshopper/Icons/svg`. Vengono
 rasterizzati a 24, 48 e 96 px nella cartella `Icons/png` e incorporati nell'assembly;
 `Icone.Carica` consegna a Grasshopper 2 tutte le risoluzioni disponibili perche scelga
 quella adatta allo zoom.

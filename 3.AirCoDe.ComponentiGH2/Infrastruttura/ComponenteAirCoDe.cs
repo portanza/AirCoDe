@@ -1,11 +1,11 @@
 using System.Threading;
-using AirCoDe2.Aeronautica.Diagnostica;
+using AirCoDe.Aeronautica.Diagnostica;
 using Grasshopper2.Components;
 using Grasshopper2.UI;
 using Grasshopper2.UI.Icon;
 using GrasshopperIO;
 
-namespace AirCoDe2.ComponentiGH2.Infrastruttura;
+namespace AirCoDe.Infrastruttura;
 
 /// <summary>
 /// Base comune dei componenti AirCoDe: raccoglie tutto cio che altrimenti andrebbe

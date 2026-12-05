@@ -1,7 +1,7 @@
 using System.Threading;
-using AirCoDe2.Aeronautica.Diagnostica;
-using AirCoDe2.Geometria.Profili;
-using AirCoDe2.ComponentiGH2.Infrastruttura;
+using AirCoDe.Aeronautica.Diagnostica;
+using AirCoDe.Geometria.Profili;
+using AirCoDe.Infrastruttura;
 using Grasshopper2.Components;
 using Grasshopper2.Data.Meta;
 using Grasshopper2.Parameters;
@@ -9,7 +9,7 @@ using Grasshopper2.Types.Numeric;
 using Grasshopper2.UI;
 using GrasshopperIO;
 
-namespace AirCoDe2.ComponentiGH2.Componenti;
+namespace AirCoDe.Componenti;
 
 /// <summary>
 /// Importa un profilo aerodinamico da file DAT o AF e lo ricostruisce in geometria Rhino.

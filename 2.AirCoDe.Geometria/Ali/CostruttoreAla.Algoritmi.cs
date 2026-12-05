@@ -11,7 +11,7 @@ using System.Linq;
 using Rhino;
 using Rhino.Geometry;
 
-namespace AirCoDe2.Geometria.Ali;
+namespace AirCoDe.Geometria.Ali;
 
 /// <summary>
 /// Algoritmi di costruzione della superficie alare in geometria Rhino.

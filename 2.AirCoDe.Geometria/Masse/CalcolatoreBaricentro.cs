@@ -1,7 +1,7 @@
-using AirCoDe2.Aeronautica.Diagnostica;
+using AirCoDe.Aeronautica.Diagnostica;
 using Rhino.Geometry;
 
-namespace AirCoDe2.Geometria.Masse;
+namespace AirCoDe.Geometria.Masse;
 
 /// <summary>
 /// Calcola baricentri e masse di insiemi di corpi, per media pesata o dalle densita dei solidi.

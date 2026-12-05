@@ -1,6 +1,6 @@
-using AirCoDe2.Aeronautica.Geometria;
+using AirCoDe.Aeronautica.Geometria;
 
-namespace AirCoDe2.Aeronautica.Ali;
+namespace AirCoDe.Aeronautica.Ali;
 
 /// <summary>
 /// Genera una legge geometrica di semiala a partire da apertura, freccia, diedro, corde e twist.

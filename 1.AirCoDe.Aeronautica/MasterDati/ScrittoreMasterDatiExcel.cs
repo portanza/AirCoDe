@@ -2,7 +2,7 @@ using System.Globalization;
 using System.IO.Compression;
 using System.Xml.Linq;
 
-namespace AirCoDe2.Aeronautica.MasterDati;
+namespace AirCoDe.Aeronautica.MasterDati;
 
 /// <summary>
 /// Scrive valori nelle celle di un master dati Excel esistente.

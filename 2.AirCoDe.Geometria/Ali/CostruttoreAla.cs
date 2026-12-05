@@ -1,10 +1,10 @@
 using System;
 using System.Threading;
-using AirCoDe2.Aeronautica.Diagnostica;
+using AirCoDe.Aeronautica.Diagnostica;
 using Rhino;
 using Rhino.Geometry;
 
-namespace AirCoDe2.Geometria.Ali;
+namespace AirCoDe.Geometria.Ali;
 
 /// <summary>
 /// Parametri di costruzione di una superficie alare per interpolazione fra due profili.

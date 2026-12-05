@@ -1,8 +1,8 @@
-using AirCoDe2.Aeronautica.Ali;
+using AirCoDe.Aeronautica.Ali;
 using System.Threading;
-using AirCoDe2.Aeronautica.Diagnostica;
-using AirCoDe2.Geometria.Ali;
-using AirCoDe2.ComponentiGH2.Infrastruttura;
+using AirCoDe.Aeronautica.Diagnostica;
+using AirCoDe.Geometria.Ali;
+using AirCoDe.Infrastruttura;
 using Grasshopper2.Components;
 using Grasshopper2.Data.Meta;
 using Grasshopper2.Parameters;
@@ -11,7 +11,7 @@ using Grasshopper2.UI;
 using GrasshopperIO;
 using Rhino;
 
-namespace AirCoDe2.ComponentiGH2.Componenti;
+namespace AirCoDe.Componenti;
 
 /// <summary>
 /// Genera la legge geometrica di una semiala lungo la linea del quarto di corda.

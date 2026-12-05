@@ -1,4 +1,4 @@
-namespace AirCoDe2.Aeronautica;
+namespace AirCoDe.Aeronautica;
 
 /// <summary>
 /// Raccoglie le tolleranze numeriche condivise dagli algoritmi aeronautici.

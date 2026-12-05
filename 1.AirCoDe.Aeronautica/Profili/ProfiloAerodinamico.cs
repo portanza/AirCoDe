@@ -1,6 +1,6 @@
-using AirCoDe2.Aeronautica.Geometria;
+using AirCoDe.Aeronautica.Geometria;
 
-namespace AirCoDe2.Aeronautica.Profili;
+namespace AirCoDe.Aeronautica.Profili;
 
 /// <summary>
 /// Descrive un profilo aerodinamico come entita del nucleo AirCoDe, separata da qualsiasi rappresentazione Rhino.

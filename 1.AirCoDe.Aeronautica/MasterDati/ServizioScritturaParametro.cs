@@ -1,6 +1,6 @@
-using AirCoDe2.Aeronautica.Diagnostica;
+using AirCoDe.Aeronautica.Diagnostica;
 
-namespace AirCoDe2.Aeronautica.MasterDati;
+namespace AirCoDe.Aeronautica.MasterDati;
 
 /// <summary>
 /// Orchestra la scrittura di un parametro nel master dati Excel: lettura dello stato

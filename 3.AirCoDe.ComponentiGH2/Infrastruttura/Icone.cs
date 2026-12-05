@@ -2,7 +2,7 @@ using System.Collections.Concurrent;
 using System.Reflection;
 using Grasshopper2.UI.Icon;
 
-namespace AirCoDe2.ComponentiGH2.Infrastruttura;
+namespace AirCoDe.Infrastruttura;
 
 /// <summary>
 /// Carica le icone dei componenti dai PNG incorporati nell'assembly.
@@ -24,7 +24,7 @@ namespace AirCoDe2.ComponentiGH2.Infrastruttura;
 /// </remarks>
 internal static class Icone
 {
-    private const string PrefissoRisorsa = "AirCoDe2.ComponentiGH2.Icons.png.";
+    private const string PrefissoRisorsa = "AirCoDe.Icons.png.";
 
     private static readonly ConcurrentDictionary<string, IIcon?> Cache = new(StringComparer.OrdinalIgnoreCase);
 

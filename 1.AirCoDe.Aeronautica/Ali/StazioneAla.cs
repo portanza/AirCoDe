@@ -1,6 +1,6 @@
-using AirCoDe2.Aeronautica.Geometria;
+using AirCoDe.Aeronautica.Geometria;
 
-namespace AirCoDe2.Aeronautica.Ali;
+namespace AirCoDe.Aeronautica.Ali;
 
 /// <summary>
 /// Descrive una stazione di semiala generata lungo la linea di riferimento scelta.

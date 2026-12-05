@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using Grasshopper2.Components;
 using Grasshopper2.Data.Meta;
 
-namespace AirCoDe2.ComponentiGH2.Infrastruttura;
+namespace AirCoDe.Infrastruttura;
 
 /// <summary>
 /// Costruisce i metadati che viaggiano insieme alla geometria prodotta dai componenti.

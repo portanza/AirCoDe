@@ -1,7 +1,7 @@
 using System.Threading;
-using AirCoDe2.Aeronautica.Diagnostica;
-using AirCoDe2.Geometria.Ali;
-using AirCoDe2.ComponentiGH2.Infrastruttura;
+using AirCoDe.Aeronautica.Diagnostica;
+using AirCoDe.Geometria.Ali;
+using AirCoDe.Infrastruttura;
 using Grasshopper2.Components;
 using Grasshopper2.Data;
 using Grasshopper2.Data.Meta;
@@ -11,7 +11,7 @@ using GrasshopperIO;
 using Rhino;
 using Rhino.Geometry;
 
-namespace AirCoDe2.ComponentiGH2.Componenti;
+namespace AirCoDe.Componenti;
 
 /// <summary>
 /// Costruisce la superficie di una semiala interpolando il profilo di radice e quello di estremita

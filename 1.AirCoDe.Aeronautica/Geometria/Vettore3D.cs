@@ -1,4 +1,4 @@
-namespace AirCoDe2.Aeronautica.Geometria;
+namespace AirCoDe.Aeronautica.Geometria;
 
 /// <summary>
 /// Rappresenta un vettore tridimensionale per direzioni, assi e operazioni geometriche aeronautiche.
