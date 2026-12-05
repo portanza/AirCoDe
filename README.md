@@ -2,30 +2,12 @@
 
 **Ai**rcraft **Co**nceptual **De**sign, versione per Grasshopper 2 su Rhino 9.
 
-Riscrittura del plugin [AirCoDe](../AirCoDe) per Grasshopper 1, con la logica estratta
-dai componenti e portata in librerie proprie.
+Dopo un lungo periodo di inattività ho deciso di riscrivere il plugin [AirCoDe](https://github.com/portanza/AirCoDe-GH1) per Grasshopper 2 e di migliorarlo sfruttando le nuove potenzialità offerte
+da quest'ultimo e dal mondo .NET 10. 
+Al momento il plugin è in fase di sviluppo, quindi può presentare bug e funzionalità incomplete. Se vuoi contribuire, segnalare problemi o suggerire miglioramenti, apri una issue su GitHub.
 
-## Struttura
-
-I progetti sono numerati nell'ordine in cui si appoggiano l'uno sull'altro: **1 pensa,
-2 disegna, 3 si fa usare.** Ciascuno puo dipendere solo da quelli che lo precedono.
-
-| Progetto | Compito | Conosce | Non conosce |
-|---|---|---|---|
-| `1.AirCoDe.Aeronautica` | conoscenza aeronautica | niente | Rhino, Grasshopper |
-| `2.AirCoDe.Geometria` | costruzione geometrica con RhinoCommon | RhinoCommon | Grasshopper |
-| `3.AirCoDe.ComponentiGH2` | componenti Grasshopper 2 | Grasshopper 2 | — |
-
-Per sapere dove va un pezzo di codice: se nomina `Rhino.Geometry` va in **2**, se nomina
-`Grasshopper2` va in **3**, se non nomina nessuno dei due va in **1**.
-
-La regola e che un componente non contenga algoritmi. Il calcolo della corda a una
-stazione e matematica pura e sta in 1; trasformarla in una curva e 2; appendere la curva
-a un parametro di uscita e 3.
-
-Il vantaggio si vede quando cambia lo strumento: Grasshopper 1 e diventato 2 e la
-conoscenza aeronautica e rimasta dov'era. In AirCoDe 1 era invece intrappolata dentro due
-classi di componente da 2900 righe, e per portarla su GH2 e stato necessario estrarla a mano.
+Sto valutando di implementare alcune funzionalità aggiuntive, come la possibilità di generare superfici di ala più complesse e la possibilità di interagire con OpenVSP
+per la generazione di geometrie più complesse e analisi aerodinamiche più avanzate. Se sei interessato a queste funzionalità, fammelo sapere aprendo una issue su GitHub.
 
 ## Componenti
 
@@ -39,11 +21,6 @@ classi di componente da 2900 righe, e per portarla su GH2 e stato necessario est
 | Baricentro da masse | Calculate | `AirCoDe.Geometria.Masse.CalcolatoreBaricentro` |
 | Baricentro da densita | Calculate | `AirCoDe.Geometria.Masse.CalcolatoreBaricentro` |
 
-I file con suffisso `.Algoritmi.cs` contengono codice portato **senza modifiche** dal plugin
-Grasshopper 1, perche la forma delle curve, e quindi il curvature graph, resti identica a
-quella di AirCoDe. In quei soli file il contesto nullable e disattivato di proposito:
-correggere le annotazioni vorrebbe dire toccare gli algoritmi. Validazione e orchestrazione
-stanno nei file gemelli senza suffisso e girano con il nullable attivo.
 
 ## Cosa si usa di Grasshopper 2
 
@@ -63,18 +40,6 @@ Gli algoritmi ricevono avanzamento e annullamento come `IProgress<int>` e
 `CancellationToken`, che sono tipi della libreria standard: anche questa parte resta
 indipendente da Grasshopper.
 
-## Versione
-
-Il numero di versione vive in **un posto solo**, `<Version>` in `Directory.Build.props`:
-da li discendono la versione dell'assembly, quella del file e quella del pacchetto.
-
-Avanza di 0.0.1 a ogni commit, per mano di un gancio `pre-commit` che aggiorna il file e
-lo rimette fra le modifiche in stage. Il gancio vive in `.git/hooks/pre-commit`, che git
-non versiona: su un clone nuovo va reinstallato copiandolo da `strumenti/pre-commit`.
-
-Attenzione a non confondere due cose: la versione del commit avanza sempre, la versione
-**pubblicata** no. Quando pubblichi un pacchetto Yak riporti a mano il numero del momento
-in `manifest.yml` e in `CITATION.cff`, che restano fermi fra una pubblicazione e l'altra.
 
 ## Target framework
 
@@ -85,20 +50,6 @@ riferimento di RhinoCommon 9 e Grasshopper2 9 sono compilati `net8.0`. Un assemb
 `net10.0` si carica e si lega a quelli senza problemi: verificato caricando il `.rhp`
 dentro Rhino 9. `net48` non e supportato, perche il dominio usa API solo .NET Core.
 
-## Diagnostica
-
-Il dominio e gli algoritmi non conoscono Grasshopper: segnalano avvisi ed errori tramite
-`IDiagnostica`, e l'adattatore `DiagnosticaGrasshopper` nel plugin li inoltra a
-`IDataAccess`. Senza questa interfaccia i due progetti di sotto dovrebbero referenziare
-Grasshopper2 solo per poter segnalare un avviso. Per collaudarli basta implementare
-l'interfaccia con una classe che accumuli i messaggi in memoria.
-
-## Icone
-
-La sorgente di verita sono gli SVG in `AirCoDe.Grasshopper/Icons/svg`. Vengono
-rasterizzati a 24, 48 e 96 px nella cartella `Icons/png` e incorporati nell'assembly;
-`Icone.Carica` consegna a Grasshopper 2 tutte le risoluzioni disponibili perche scelga
-quella adatta allo zoom.
 
 ## Sviluppo
 
@@ -145,7 +96,7 @@ Il diritto d'autore resta di Luca Filippone.
 ## Citazione
 
 La licenza non obbliga chi usa il plugin a citarlo: regola la distribuzione del
-software, non i lavori prodotti con esso. Pero se AirCoDe ti e servito, essere
+software, non i lavori prodotti con esso. Pero se AirCoDe ti è servito, essere
 citato conta, e te lo chiedo.
 
 > Filippone, L. (2026). *AirCoDe — Aircraft Conceptual Design*.
