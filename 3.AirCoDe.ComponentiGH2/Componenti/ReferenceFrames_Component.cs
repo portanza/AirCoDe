@@ -4,6 +4,7 @@ using AirCoDe.Aeronautica.Riferimenti;
 using AirCoDe.Geometria.Riferimenti;
 using AirCoDe.Infrastruttura;
 using Grasshopper2.Components;
+using Grasshopper2.Data.Meta;
 using Grasshopper2.Parameters;
 using Grasshopper2.Types.Numeric;
 using Grasshopper2.UI;
@@ -40,6 +41,35 @@ public sealed class ReferenceFrames_Component : ComponenteAirCoDe
 
     public ReferenceFrames_Component(IReader reader) : base(reader) { }
 
+    #region Proporzioni fra le terne
+
+    /// <summary>Lunghezza degli assi della terna terra, in frazione della scala.</summary>
+    private const double FrazioneScalaTerra = 1.0;
+
+    /// <summary>Lunghezza degli assi della terna corpo, in frazione della scala.</summary>
+    private const double FrazioneScalaCorpo = 0.8;
+
+    /// <summary>Lunghezza degli assi della terna vento, in frazione della scala.</summary>
+    private const double FrazioneScalaVento = 0.65;
+
+    #endregion
+
+    #region Colori delle terne
+
+    /* Colore di anteprima della terna terra: marrone, come il suolo. */
+    /// <summary>Colore di anteprima della terna terra (marrone).</summary>
+    private static readonly Eto.Drawing.Color ColoreTerra = Eto.Drawing.Color.FromArgb(139, 69, 19);
+
+    /* Colore di anteprima della terna corpo: nero. */
+    /// <summary>Colore di anteprima della terna corpo (nero).</summary>
+    private static readonly Eto.Drawing.Color ColoreCorpo = Eto.Drawing.Colors.Black;
+
+    /* Colore di anteprima della terna vento: blu, come l'aria. */
+    /// <summary>Colore di anteprima della terna vento (blu).</summary>
+    private static readonly Eto.Drawing.Color ColoreVento = Eto.Drawing.Colors.Blue;
+
+    #endregion
+
     /// <inheritdoc />
     protected override string NomeIcona => "velivolo.png";
 
@@ -49,7 +79,7 @@ public sealed class ReferenceFrames_Component : ComponenteAirCoDe
         /* 0 */ inputs.AddPoint("Centre of Gravity", "CG",
             "Origin of the body, Earth and wind frames; Rhino origin if not connected.\n(Baricentro: origine delle terne corpo, terra e vento; senza, l'origine di Rhino.)").Set(Point3d.Origin);
         /* 1 */ inputs.AddNumber("Scale", "S",
-            "Frame scale: length of each drawn axis in model units. Connect the airfoil Chord to match it; if empty, 1 m in model units (1000 in a mm file).\n(Scala delle terne: lunghezza di ogni asse in unita del modello. Collega la Chord del profilo per usare la corda; se vuoto, 1 m nelle unita del modello.)",
+            "Frame scale: length of the Earth axes in model units; body 0.8 and wind 0.65 of it. Connect the airfoil Chord to match it; if empty, 1 m in model units (1000 in a mm file).\n(Scala delle terne: lunghezza degli assi terra in unita del modello; corpo 0.8 e vento 0.65 di essa. Collega la Chord del profilo per usare la corda; se vuoto, 1 m nelle unita del modello.)",
             Access.Item, Requirement.MayBeNull);
         /* 2 */ inputs.AddAngle("Roll", "Phi",
             "Bank angle phi, positive right wing down.\n(Rollio, positivo ala destra in basso.)").Set(Angle.Zero);
@@ -114,28 +144,47 @@ public sealed class ReferenceFrames_Component : ComponenteAirCoDe
         accesso.SetItem(1, corpo.AlPiano(baricentro));
         accesso.SetItem(2, vento.AlPiano(baricentro));
 
-        // Ogni terna con il suo interruttore; tutte nel baricentro.
-        (TernaRiferimento Terna, bool Mostra)[] terne =
+        // Ogni terna con il suo interruttore e la sua frazione della scala: lunghezze diverse
+        // perche le terne, tutte nel baricentro, non si sovrappongano (terra la piu grande).
+        // Il quarto campo e il colore di anteprima della terna.
+        (TernaRiferimento Terna, bool Mostra, double Lunghezza, Eto.Drawing.Color Colore)[] terne =
         [
-            (terra, mostraTerra),
-            (corpo, mostraCorpo),
-            (vento, mostraVento),
+            (terra, mostraTerra, FrazioneScalaTerra * scala, ColoreTerra),
+            (corpo, mostraCorpo, FrazioneScalaCorpo * scala, ColoreCorpo),
+            (vento, mostraVento, FrazioneScalaVento * scala, ColoreVento),
         ];
 
-        // Uscite 3..5: i fusti degli assi, una terna per uscita; lista vuota se nascosta.
+        /* Liste che raccolgono punte ed etichette di tutte le terne mostrate, con accanto
+           (stesso indice) i metadati del colore: GH2 colora ogni elemento con il suo. */
+        List<Mesh> punte = [];
+        List<MetaData> metaPunte = [];
+        List<TextDot> etichette = [];
+        List<MetaData> metaEtichette = [];
+
         for (int i = 0; i < terne.Length; i++)
         {
-            Curve[] assi = terne[i].Mostra ? ComeCurve(terne[i].Terna, baricentro, scala) : [];
-            accesso.SetTwig(3 + i, assi, null, null);
+            // Metadato "colore di anteprima": GH2 lo legge e disegna l'elemento con quel colore.
+            MetaData meta = MetaData.Empty.Add(StandardNames.Display.Colour, terne[i].Colore);
+
+            // Uscite 3..5: i fusti degli assi, una terna per uscita; lista vuota se nascosta.
+            Curve[] assi = terne[i].Mostra ? ComeCurve(terne[i].Terna, baricentro, terne[i].Lunghezza) : [];
+            accesso.SetTwig(3 + i, assi, DatiAggiuntivi.Ripeti(assi.Length, meta), null);
+
+            // Terna nascosta: niente punte ne etichette.
+            if (!terne[i].Mostra) continue;
+
+            Mesh[] punteTerna = terne[i].Terna.PunteFrecce(baricentro, terne[i].Lunghezza);
+            punte.AddRange(punteTerna);
+            metaPunte.AddRange(DatiAggiuntivi.Ripeti(punteTerna.Length, meta));
+
+            TextDot[] etichetteTerna = terne[i].Terna.Etichette(baricentro, terne[i].Lunghezza);
+            etichette.AddRange(etichetteTerna);
+            metaEtichette.AddRange(DatiAggiuntivi.Ripeti(etichetteTerna.Length, meta));
         }
 
         // Uscite 6 e 7: punte ed etichette delle sole terne mostrate, in una lista sola.
-        // Where tiene solo le voci con Mostra vero; SelectMany "appiattisce" le liste di 3.
-        var mostrate = terne.Where(voce => voce.Mostra).Select(voce => voce.Terna).ToArray();
-        Mesh[] punte = [.. mostrate.SelectMany(terna => terna.PunteFrecce(baricentro, scala))];
-        TextDot[] etichette = [.. mostrate.SelectMany(terna => terna.Etichette(baricentro, scala))];
-        accesso.SetTwig(6, punte, null, null);
-        accesso.SetTwig(7, etichette, null, null);
+        accesso.SetTwig(6, [.. punte], [.. metaPunte], null);
+        accesso.SetTwig(7, [.. etichette], [.. metaEtichette], null);
     }
 
     /// <summary>

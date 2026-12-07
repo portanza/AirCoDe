@@ -378,3 +378,4 @@ dist/
 # automatici. Non sono sorgenti e cambiano a ogni salvataggio.
 *.rhl
 *.3dmbak
+/strumenti
