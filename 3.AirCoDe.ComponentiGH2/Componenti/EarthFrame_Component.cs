@@ -22,6 +22,10 @@ public sealed class EarthFrame_Component : ComponenteTerna
     public EarthFrame_Component(IReader reader) : base(reader) { }
 
     /// <inheritdoc />
+    /// <remarks>Assi nel colore della terna, con la lettera iniziale.</remarks>
+    protected override string NomeIcona => "terna-terra.png";
+
+    /// <inheritdoc />
     protected override double FrazioneScala => 1.0;
 
     /// <inheritdoc />

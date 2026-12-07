@@ -21,6 +21,10 @@ public sealed class WindFrame_Component : ComponenteTerna
     public WindFrame_Component(IReader reader) : base(reader) { }
 
     /// <inheritdoc />
+    /// <remarks>Assi nel colore della terna, con la lettera iniziale.</remarks>
+    protected override string NomeIcona => "terna-vento.png";
+
+    /// <inheritdoc />
     protected override double FrazioneScala => 0.65;
 
     /// <inheritdoc />

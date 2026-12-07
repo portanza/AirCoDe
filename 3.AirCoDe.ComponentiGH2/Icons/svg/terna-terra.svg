@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24">
+  <!-- Terna terra (Earth Frame): assi marroni, lettera E. -->
+  <line x1="9" y1="15.5" x2="18.80" y2="15.50" stroke="#8B4513" stroke-width="1.8" stroke-linecap="round"/>
+  <polygon points="22.00,15.50 18.80,17.10 18.80,13.90" fill="#8B4513"/>
+  <line x1="9" y1="15.5" x2="15.17" y2="9.69" stroke="#8B4513" stroke-width="1.8" stroke-linecap="round"/>
+  <polygon points="17.50,7.50 16.27,10.86 14.07,8.53" fill="#8B4513"/>
+  <line x1="9" y1="15.5" x2="9.00" y2="19.80" stroke="#8B4513" stroke-width="1.8" stroke-linecap="round"/>
+  <polygon points="9.00,23.00 7.40,19.80 10.60,19.80" fill="#8B4513"/>
+  <text x="1" y="9" font-family="Arial, Helvetica, sans-serif" font-weight="bold" font-size="9" fill="#8B4513">E</text>
+</svg>

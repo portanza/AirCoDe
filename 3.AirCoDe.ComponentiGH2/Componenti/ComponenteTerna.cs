@@ -51,9 +51,6 @@ public abstract class ComponenteTerna : ComponenteAirCoDe
     #endregion
 
     /// <inheritdoc />
-    protected override string NomeIcona => "velivolo.png";
-
-    /// <inheritdoc />
     protected sealed override void AddInputs(InputAdder inputs)
     {
         /* 0 */ inputs.AddPoint("Origin", "O",

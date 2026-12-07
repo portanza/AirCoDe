@@ -21,6 +21,10 @@ public sealed class BodyFrame_Component : ComponenteTerna
     public BodyFrame_Component(IReader reader) : base(reader) { }
 
     /// <inheritdoc />
+    /// <remarks>Assi nel colore della terna, con la lettera iniziale.</remarks>
+    protected override string NomeIcona => "terna-corpo.png";
+
+    /// <inheritdoc />
     protected override double FrazioneScala => 0.8;
 
     /// <inheritdoc />
