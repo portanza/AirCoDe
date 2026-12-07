@@ -1,0 +1,136 @@
+using AirCoDe.Aeronautica.Geometria;
+
+namespace AirCoDe.Aeronautica.Riferimenti;
+
+/// <summary>
+/// Una terna di riferimento: tre versori ortonormali, destrorsi, espressi nella terna di Rhino.
+/// </summary>
+/// <remarks>
+/// Input: nome e i tre versori. Output: valore immutabile.
+/// Tutte le terne sono scritte con le componenti nella terna di Rhino (di costruzione),
+/// cioe nello spazio in cui si disegna: cosi si mostrano senza altre conversioni.
+/// </remarks>
+public readonly record struct TernaRiferimento(string Nome, Vettore3D AsseX, Vettore3D AsseY, Vettore3D AsseZ);
+
+/// <summary>
+/// La terna di Rhino e le tre terne della meccanica del volo: terra, corpo, vento.
+/// </summary>
+/// <remarks>
+/// Convenzioni (Etkin, "Dynamics of Flight"; Raymer cap. 16; ISO 1151 / LN 9300):
+///
+/// TERNA DI RHINO - quella in cui si disegna, scelta (Luca, dic 2026) perche le viste
+///   standard di Rhino mostrino il velivolo: Right = vista laterale (muso a sinistra),
+///   Top = pianta, Front = vista frontale (muso verso chi guarda). Quindi:
+///   X verso la sinistra del pilota, Y verso coda, Z verso l'alto. Origine al datum.
+///   I profili stanno nel piano YZ (vista Right), con il LE verso -Y.
+///   Da OpenVSP (X coda, Y destra, Z su): X_rhino = -Y_vsp, Y_rhino = X_vsp, Z_rhino = Z_vsp.
+///
+/// TERNA CORPO (body) - solidale al velivolo, origine nel baricentro:
+///   X in avanti, dove guarda il pilota; Y verso la destra del pilota; Z verso il basso.
+///   Nella terna di Rhino: X_corpo = -Y_rhino, Y_corpo = -X_rhino, Z_corpo = -Z_rhino.
+///   Incidenza, twist e beccheggio positivi cabrano (rotazione positiva attorno a Y corpo).
+///
+/// TERNA TERRA (earth, NED) - fissa al suolo, supposto piatto e fermo:
+///   X verso nord, Y verso est, Z verso il basso (lungo la gravita).
+///   Da terra a corpo con gli angoli di Eulero 3-2-1: imbardata psi attorno a Z, poi
+///   beccheggio theta attorno al nuovo Y, poi rollio phi attorno al nuovo X.
+///   Theta positivo = muso in alto, phi positivo = ala destra in basso, psi positivo =
+///   muso verso destra.
+///
+/// TERNA VENTO (wind) - legata alla velocita relativa all'aria:
+///   X lungo la velocita; Z nel piano di simmetria, verso il basso; Y completa la terna.
+///   Da corpo a vento con l'incidenza alfa e la derapata beta. Alfa positivo = vento da
+///   sotto il muso; beta positivo = vento da destra. Portanza lungo -Z vento, resistenza
+///   lungo -X vento.
+/// </remarks>
+public static class TerneVelivolo
+{
+    #region Passaggio fra terna corpo e terna di Rhino
+
+    /// <summary>
+    /// Riscrive un vettore dato in assi corpo con le componenti della terna di Rhino.
+    /// </summary>
+    /// <remarks>
+    /// Un vettore (x, y, z) in assi corpo vale x X_corpo + y Y_corpo + z Z_corpo, con
+    /// X_corpo = (0, -1, 0), Y_corpo = (-1, 0, 0), Z_corpo = (0, 0, -1) in Rhino; quindi
+    /// diventa (-y, -x, -z). Applicata due volte la formula restituisce il vettore di
+    /// partenza, quindi la stessa vale anche da Rhino a corpo.
+    /// </remarks>
+    public static Vettore3D DaCorpoARhino(Vettore3D vettoreCorpo) => new(-vettoreCorpo.Y, -vettoreCorpo.X, -vettoreCorpo.Z);
+
+    /// <summary>Riscrive un vettore dato nella terna di Rhino con le componenti in assi corpo.</summary>
+    public static Vettore3D DaRhinoACorpo(Vettore3D vettoreRhino) => DaCorpoARhino(vettoreRhino);
+
+    #endregion
+
+    #region Terne
+
+    /// <summary>Terna di Rhino: nella terna di Rhino e l'identita.</summary>
+    public static TernaRiferimento Rhino() => new(
+        "Rhino",
+        new Vettore3D(1.0, 0.0, 0.0),
+        new Vettore3D(0.0, 1.0, 0.0),
+        new Vettore3D(0.0, 0.0, 1.0));
+
+    /// <summary>Terna corpo: X avanti, Y destra, Z in basso.</summary>
+    public static TernaRiferimento Corpo() => DaAssiCorpo(
+        "Body",
+        new Vettore3D(1.0, 0.0, 0.0),
+        new Vettore3D(0.0, 1.0, 0.0),
+        new Vettore3D(0.0, 0.0, 1.0));
+
+    /// <summary>
+    /// Terna terra (NED), dato l'assetto del velivolo.
+    /// </summary>
+    /// <remarks>
+    /// Input: rollio phi, beccheggio theta, imbardata psi, in radianti (Eulero 3-2-1).
+    /// Output: versori nord, est e basso nella terna di Rhino.
+    /// La matrice C da terra a corpo ha per righe gli assi corpo scritti in assi terra.
+    /// Gli assi terra scritti in assi corpo sono le colonne di C (C e ortogonale:
+    /// l'inversa e la trasposta); poi si passa da corpo a Rhino.
+    /// </remarks>
+    public static TernaRiferimento Terra(double rollioRadianti, double beccheggioRadianti, double imbardataRadianti)
+    {
+        double cf = Math.Cos(rollioRadianti), sf = Math.Sin(rollioRadianti);
+        double ct = Math.Cos(beccheggioRadianti), st = Math.Sin(beccheggioRadianti);
+        double cp = Math.Cos(imbardataRadianti), sp = Math.Sin(imbardataRadianti);
+
+        Vettore3D nord = new(ct * cp, sf * st * cp - cf * sp, cf * st * cp + sf * sp);
+        Vettore3D est = new(ct * sp, sf * st * sp + cf * cp, cf * st * sp - sf * cp);
+        Vettore3D basso = new(-st, sf * ct, cf * ct);
+
+        return DaAssiCorpo("Earth", nord, est, basso);
+    }
+
+    /// <summary>
+    /// Terna vento, date incidenza e derapata.
+    /// </summary>
+    /// <remarks>
+    /// Input: incidenza alfa e derapata beta, in radianti.
+    /// Output: versori della terna vento nella terna di Rhino.
+    /// In assi corpo X vento e il versore della velocita: u = V cos(alfa) cos(beta),
+    /// v = V sin(beta), w = V sin(alfa) cos(beta). Z vento sta nel piano di simmetria;
+    /// Y vento = Z vento x X vento.
+    /// </remarks>
+    public static TernaRiferimento Vento(double incidenzaRadianti, double derapataRadianti)
+    {
+        double ca = Math.Cos(incidenzaRadianti), sa = Math.Sin(incidenzaRadianti);
+        double cb = Math.Cos(derapataRadianti), sb = Math.Sin(derapataRadianti);
+
+        Vettore3D asseX = new(ca * cb, sb, sa * cb);
+        Vettore3D asseY = new(-ca * sb, cb, -sa * sb);
+        Vettore3D asseZ = new(-sa, 0.0, ca);
+
+        return DaAssiCorpo("Wind", asseX, asseY, asseZ);
+    }
+
+    #endregion
+
+    #region Appoggio
+
+    /// <summary>Costruisce una terna da versori scritti in assi corpo, riscrivendoli nella terna di Rhino.</summary>
+    private static TernaRiferimento DaAssiCorpo(string nome, Vettore3D asseX, Vettore3D asseY, Vettore3D asseZ)
+        => new(nome, DaCorpoARhino(asseX), DaCorpoARhino(asseY), DaCorpoARhino(asseZ));
+
+    #endregion
+}

@@ -16,6 +16,14 @@ public sealed class ImportatoreProfiloAerodinamico
 {
     private static readonly Regex SpaziMultipli = new(@"\s+", RegexOptions.Compiled);
 
+    /// <summary>
+    /// Scarto ammesso su x minima = 0 e x massima = 1 per considerare il file gia a corda unitaria.
+    /// </summary>
+    /// <remarks>
+    /// Tarato sulla cartella airfoils: con 0.002 risultano normalizzati 1547 file su 1554.
+    /// </remarks>
+    private const double TolleranzaCordaUnitaria = 2e-3;
+
     public ProfiloAerodinamico ImportaDaFile(string percorsoFile, string? codice = null, string? descrizione = null, int righeDaIgnorare = 0)
     {
         if (string.IsNullOrWhiteSpace(percorsoFile))
@@ -73,7 +81,8 @@ public sealed class ImportatoreProfiloAerodinamico
         }
 
         List<Punto2D> puntiPuliti = RimuoviDuplicatiConsecutivi(puntiGrezzi, CostantiNumeriche.TolleranzaGeometrica);
-        if (puntiPuliti.Count >= 2 && puntiPuliti[0].DistanzaDa(puntiPuliti[^1]) <= CostantiNumeriche.TolleranzaGeometrica)
+        bool fileChiuso = puntiPuliti.Count >= 2 && puntiPuliti[0].DistanzaDa(puntiPuliti[^1]) <= CostantiNumeriche.TolleranzaGeometrica;
+        if (fileChiuso)
             puntiPuliti.RemoveAt(puntiPuliti.Count - 1);
 
         if (puntiPuliti.Count < 3)
@@ -83,6 +92,17 @@ public sealed class ImportatoreProfiloAerodinamico
         List<Punto2D> puntiNormalizzati = puntiPuliti.Select(p => Normalizza(p, riferimenti)).ToList();
 
         (List<Punto2D> estradosso, List<Punto2D> intradosso) = SeparaSuperfici(puntiPuliti, puntiNormalizzati, riferimenti);
+
+        /* File chiuso che parte dal bordo d'uscita (Selig, es. naca643418: primo e ultimo
+           punto in (1, 0)): togliendo l'ultimo punto doppio l'intradosso restava senza il
+           bordo d'uscita e finiva a x = 0.95. Il profilo sembrava aperto (gap 0.05 c) e la
+           chiusura al TE faceva uno spigolo. Si rimette il TE in fondo all'intradosso. */
+        bool iniziaDalBordoUscita = puntiPuliti.Count > 0 && Math.Abs(puntiPuliti[0].X - riferimenti.XMax) <= riferimenti.TolleranzaX;
+        if (fileChiuso && iniziaDalBordoUscita && estradosso.Count > 0 && intradosso.Count > 0
+            && intradosso[^1].DistanzaDa(estradosso[^1]) > CostantiNumeriche.TolleranzaGeometrica)
+        {
+            intradosso.Add(estradosso[^1]);
+        }
         double gapBordoUscita = CalcolaGapBordoUscita(estradosso, intradosso);
 
         MetadatiProfilo metadati = new()
@@ -91,9 +111,14 @@ public sealed class ImportatoreProfiloAerodinamico
             NomeFile = percorsoFile is null ? null : Path.GetFileName(percorsoFile),
             Intestazione = intestazioni.Count == 0 ? null : string.Join(Environment.NewLine, intestazioni),
             RigheLette = righe.Count,
-            RigheCoordinate = righeCoordinate
+            RigheCoordinate = righeCoordinate,
+            RiferimentoDelFile = riferimenti.RiferimentoDelFile
         };
 
+        /* LE e TE si restituiscono come sono davvero dopo la normalizzazione, non come
+           (0,0) e (1,0) fissi: se il file e gia nel suo riferimento, il LE puo stare
+           poco sopra o sotto l'asse x (es. e374: y = -0.00121) e un punto fittizio in
+           (0,0) aggiungerebbe uno spigolo al naso del profilo. */
         return new ProfiloAerodinamico(
             codice,
             descrizione,
@@ -101,8 +126,8 @@ public sealed class ImportatoreProfiloAerodinamico
             puntiNormalizzati,
             estradosso,
             intradosso,
-            new Punto2D(0.0, 0.0),
-            new Punto2D(1.0, 0.0),
+            Normalizza(riferimenti.BordoEntrata, riferimenti),
+            Normalizza(riferimenti.BordoUscita, riferimenti),
             riferimenti.Corda,
             gapBordoUscita,
             metadati);
@@ -110,7 +135,9 @@ public sealed class ImportatoreProfiloAerodinamico
 
     private static string NormalizzaRiga(string riga)
     {
-        string pulita = riga.Trim().Replace('\t', ' ');
+        /* Alcuni file separano le coordinate con la virgola ("1.000000,   0.001600",
+           es. naca23015.dat): la virgola diventa uno spazio come il tabulatore. */
+        string pulita = riga.Trim().Replace('\t', ' ').Replace(',', ' ');
         pulita = SpaziMultipli.Replace(pulita, " ");
         return pulita.Replace(" .", " 0.")
             .Replace(" -.", " -0.")
@@ -191,24 +218,59 @@ public sealed class ImportatoreProfiloAerodinamico
             candidatiTe.Average(p => p.X),
             candidatiTe.Average(p => p.Y));
 
+        /* Caso 1: file gia normalizzato (x da 0 a 1). E il caso di 1547 profili su 1554
+           della cartella airfoils. L'asse x del file E la corda di riferimento: e quella
+           rispetto a cui sono misurati gli angoli d'attacco delle polari pubblicate.
+           Non si ruota nulla: si trasla solo in x e si scala per (xMax - xMin). */
+        if (Math.Abs(xMin) <= TolleranzaCordaUnitaria && Math.Abs(xMax - 1.0) <= TolleranzaCordaUnitaria)
+        {
+            double cordaFile = xMax - xMin;
+
+            return new RiferimentiProfilo(
+                bordoEntrata, bordoUscita,
+                Origine: new Punto2D(xMin, 0.0),
+                DirezioneCordaX: 1.0, DirezioneCordaY: 0.0,
+                Corda: cordaFile,
+                xMin, xMax, tolleranzaX,
+                RiferimentoDelFile: true);
+        }
+
+        /* Caso 2: coordinate in un riferimento qualsiasi (scalate, ruotate, traslate).
+           La corda si ricava come congiungente LE-TE e il profilo viene riportato con
+           LE in (0,0) e TE in (1,0). */
         double dx = bordoUscita.X - bordoEntrata.X;
         double dy = bordoUscita.Y - bordoEntrata.Y;
         double corda = Math.Sqrt(dx * dx + dy * dy);
         if (corda <= CostantiNumeriche.TolleranzaGeometrica)
             throw new InvalidDataException("Impossibile ricavare una corda valida dal profilo.");
 
-        return new RiferimentiProfilo(bordoEntrata, bordoUscita, corda, xMin, xMax, tolleranzaX);
+        return new RiferimentiProfilo(
+            bordoEntrata, bordoUscita,
+            Origine: bordoEntrata,
+            DirezioneCordaX: dx / corda, DirezioneCordaY: dy / corda,
+            Corda: corda,
+            xMin, xMax, tolleranzaX,
+            RiferimentoDelFile: false);
     }
 
+    /// <summary>
+    /// Porta un punto dal riferimento del file al riferimento normalizzato a corda unitaria.
+    /// </summary>
+    /// <remarks>
+    /// Input: punto nel riferimento del file e riferimenti del profilo.
+    /// Output: punto con x lungo la corda e y normale alla corda, entrambi divisi per la corda.
+    /// </remarks>
     private static Punto2D Normalizza(Punto2D punto, RiferimentiProfilo riferimenti)
     {
-        double ux = (riferimenti.BordoUscita.X - riferimenti.BordoEntrata.X) / riferimenti.Corda;
-        double uy = (riferimenti.BordoUscita.Y - riferimenti.BordoEntrata.Y) / riferimenti.Corda;
+        /* u = versore della corda, n = versore normale (u ruotato di +90 gradi).
+           Le nuove coordinate sono le proiezioni di (punto - origine) su u e su n. */
+        double ux = riferimenti.DirezioneCordaX;
+        double uy = riferimenti.DirezioneCordaY;
         double nx = -uy;
         double ny = ux;
 
-        double dx = punto.X - riferimenti.BordoEntrata.X;
-        double dy = punto.Y - riferimenti.BordoEntrata.Y;
+        double dx = punto.X - riferimenti.Origine.X;
+        double dy = punto.Y - riferimenti.Origine.Y;
 
         return new Punto2D(
             (dx * ux + dy * uy) / riferimenti.Corda,
@@ -303,18 +365,26 @@ public sealed class ImportatoreProfiloAerodinamico
     /// </summary>
     /// <param name="BordoEntrata">Punto medio del bordo d'entrata nel sistema sorgente.</param>
     /// <param name="BordoUscita">Punto medio del bordo d'uscita nel sistema sorgente.</param>
-    /// <param name="Corda">Distanza tra bordo d'entrata e bordo d'uscita nel sistema sorgente.</param>
+    /// <param name="Origine">Punto del sistema sorgente che diventa l'origine del profilo normalizzato.</param>
+    /// <param name="DirezioneCordaX">Componente X del versore della corda di riferimento.</param>
+    /// <param name="DirezioneCordaY">Componente Y del versore della corda di riferimento.</param>
+    /// <param name="Corda">Lunghezza della corda di riferimento nel sistema sorgente.</param>
     /// <param name="XMin">Coordinata X minima dei punti sorgente.</param>
     /// <param name="XMax">Coordinata X massima dei punti sorgente.</param>
     /// <param name="TolleranzaX">Tolleranza usata per riconoscere candidati LE/TE.</param>
+    /// <param name="RiferimentoDelFile">Vero se il file era gia a corda unitaria e il suo asse x e stato conservato.</param>
     /// <remarks>
     /// Input: punti sorgente del profilo. Output: riferimenti interni usati dall'importatore per normalizzazione e separazione delle superfici.
     /// </remarks>
     private sealed record RiferimentiProfilo(
         Punto2D BordoEntrata,
         Punto2D BordoUscita,
+        Punto2D Origine,
+        double DirezioneCordaX,
+        double DirezioneCordaY,
         double Corda,
         double XMin,
         double XMax,
-        double TolleranzaX);
+        double TolleranzaX,
+        bool RiferimentoDelFile);
 }

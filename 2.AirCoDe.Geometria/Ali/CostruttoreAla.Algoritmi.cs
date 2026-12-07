@@ -173,6 +173,14 @@ public static partial class CostruttoreAla
         if (!direzioneSpessore.Unitize())
             return false;
 
+        // Il verso della normale data da TryGetPlane non e garantito: lo spessore potrebbe
+        // uscire capovolto. Si impone che punti verso l'alto del disegno del profilo:
+        // +Z per un profilo in un piano verticale (terna di Rhino di AirCoDe: Z in alto),
+        // +Y per un profilo ancora disegnato nel piano XY.
+        Vector3d alto = Math.Abs(normale * Vector3d.ZAxis) < 0.5 ? Vector3d.ZAxis : Vector3d.YAxis;
+        if (direzioneSpessore * alto < 0.0)
+            direzioneSpessore = -direzioneSpessore;
+
         return true;
     }
 

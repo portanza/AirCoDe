@@ -44,8 +44,11 @@ public sealed class SezioneProfiloAerodinamico
         double cos = Math.Cos(IncidenzaRadianti);
         double sin = Math.Sin(IncidenzaRadianti);
 
-        double xr = x * cos - y * sin;
-        double yr = x * sin + y * cos;
+        // Convenzione di volo: incidenza positiva = cabrata (bordo d'entrata in alto).
+        // Nel piano del profilo x va dal LE al TE (verso coda) e y verso l'alto: con l'asse
+        // di beccheggio verso la destra del pilota, cabrare e una rotazione ORARIA vista da +Z.
+        double xr = x * cos + y * sin;
+        double yr = -x * sin + y * cos;
 
         return new Punto2D(
             Posizione.X + PosizioneCentroSvergolamento * Corda + xr,

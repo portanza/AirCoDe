@@ -1,33 +1,43 @@
+﻿using System.Globalization;
 using System.Threading;
 using AirCoDe.Aeronautica.Diagnostica;
+using AirCoDe.Aeronautica.Profili;
 using AirCoDe.Geometria.Profili;
 using AirCoDe.Infrastruttura;
+using AirCoDe.Interfaccia;
 using Grasshopper2.Components;
 using Grasshopper2.Data.Meta;
 using Grasshopper2.Parameters;
 using Grasshopper2.Types.Numeric;
 using Grasshopper2.UI;
+using Grasshopper2.UI.InputPanel;
 using GrasshopperIO;
 
 namespace AirCoDe.Componenti;
 
 /// <summary>
-/// Importa un profilo aerodinamico da file DAT o AF e lo ricostruisce in geometria Rhino.
+/// Importa un profilo aerodinamico da file DAT o AF e lo ricostruisce come curva liscia (G2).
 /// </summary>
 /// <remarks>
-/// Input: cartella dei profili e indice del file, parametri della sezione (corda, beccheggio,
-/// centro di beccheggio) e parametri della ricostruzione (tagli ai bordi, fair, bulge dei
-/// raccordi, modalita di chiusura, tolleranza di scostamento).
-/// Output: elenco profili, curve originale e ricostruita, punti sulla curva, corda e punti
-/// notevoli, piu il diario della pipeline. Le curve portano con se nome del profilo e corda
-/// come metadati. Gli algoritmi stanno in <see cref="RicostruttoreProfilo"/>: qui c'e solo il
-/// cablaggio dei parametri.
+/// Input: cartella dei profili e indice del file, sezione (corda, incidenza e suo centro),
+/// parametri della ricostruzione (punti tolti a LE e TE, bulge dei raccordi, chiusura del
+/// TE, tolleranza di fit) e numero di punti per l'export .dat.
+/// Output: elenco profili, curve originale e ricostruita, punti per il .dat, corda e punti
+/// notevoli, misure di qualita e diario. Le curve portano con se nome del profilo e corda
+/// come metadati.
+/// Nomi visibili: in inglese, allineati a OpenVSP (Chord, Incidence/Twist Loc, TE Close)
+/// e al Raymer cap. 4 (leading/trailing edge, upper/lower surface, chord line). Le
+/// descrizioni portano la spiegazione italiana fra parentesi.
+/// Gli algoritmi stanno in <see cref="RicostruttoreProfilo"/>: qui c'e solo il cablaggio.
 /// </remarks>
 [IoId("e34baf40-9b12-4acc-b820-68850b728c0f")]
 public sealed class Airfoil_Component : ComponenteAirCoDe
 {
     public Airfoil_Component()
-        : base("Airfoil From File", "Costruisce un profilo aerodinamico da un file .dat o .af.", "Draw")
+        : base(
+            "Airfoil From File",
+            "Builds a smooth (G2) airfoil from a .dat or .af file.\n(Costruisce un profilo liscio G2 da un file .dat o .af.)",
+            "Draw")
     {
         // La ricostruzione e deterministica e non tocca stato condiviso: le iterazioni
         // possono essere risolte in parallelo da Grasshopper 2.
@@ -42,6 +52,40 @@ public sealed class Airfoil_Component : ComponenteAirCoDe
     /// <inheritdoc />
     protected override string NomeIcona => "profilo.png";
 
+    #region Parametri regolabili (una sola fonte per ingressi e finestra)
+
+    /// <summary>Indice dell'ingresso "Airfoil": lo sceglie la lista della finestra, non uno slider.</summary>
+    private const int IngressoProfilo = 1;
+
+    /// <summary>
+    /// Gli ingressi regolabili dalla finestra, con nome, limiti, predefinito e decimali.
+    /// </summary>
+    /// <remarks>
+    /// Usata due volte: da AddInputs per gli hint degli ingressi GH2 e da
+    /// <see cref="FinestraProfilo"/> per gli slider. Cambiare un limite qui lo cambia ovunque.
+    /// </remarks>
+    private static readonly ParametroFinestra[] ParametriFinestra =
+    [
+        new(2, "Chord", TipoParametroFinestra.Numero, 0.001m, 1000m, 1.0m, 3),
+        new(3, "Incidence (deg)", TipoParametroFinestra.AngoloGradi, -30m, 30m, 0m, 2),
+        new(4, "Incidence Loc", TipoParametroFinestra.Numero, 0m, 1m, 0.25m, 3),
+        new(5, "LE Points Removed", TipoParametroFinestra.Intero, 0m, 10m, 0m, 0),
+        new(6, "LE Blend Bulge Upper", TipoParametroFinestra.Numero, 0m, 5m, 0m, 3),
+        new(7, "LE Blend Bulge Lower", TipoParametroFinestra.Numero, 0m, 5m, 0m, 3),
+        new(8, "TE Points Removed", TipoParametroFinestra.Intero, 0m, 10m, 0m, 0),
+        new(9, "TE Close", TipoParametroFinestra.Scelta, 0m, 3m, 0m, 0, Enum.GetNames<ModalitaChiusuraProfilo>()),
+        new(10, "TE Blend Bulge Upper", TipoParametroFinestra.Numero, 0.05m, 5m, 1m, 3),
+        new(11, "TE Blend Bulge Lower", TipoParametroFinestra.Numero, 0.05m, 5m, 1m, 3),
+        new(12, "Fit Tolerance", TipoParametroFinestra.Numero, 0.00001m, 0.01m, 0.001m, 5),
+        new(13, "DAT Export Points", TipoParametroFinestra.Intero, 8m, 400m, 121m, 0),
+    ];
+
+    /// <summary>La voce della tabella per questo ingresso.</summary>
+    private static ParametroFinestra Parametro(int indiceIngresso) =>
+        ParametriFinestra.First(parametro => parametro.IndiceIngresso == indiceIngresso);
+
+    #endregion
+
     /// <inheritdoc />
     /// <remarks>
     /// Gli hint UiInteger e UiNumber portano valore predefinito e intervallo dentro al
@@ -51,108 +95,114 @@ public sealed class Airfoil_Component : ComponenteAirCoDe
     /// </remarks>
     protected override void AddInputs(InputAdder inputs)
     {
-        /* 0 */
-        inputs.AddText("Folder Path", "Folder", "Cartella che contiene i file dei profili.");
-        /* 1 */
-        inputs.AddInteger("Airfoil Index", "Index", "Indice del file di profilo selezionato.").Set(0);
-        /* 2 */
-        inputs.AddInteger("Cut Rows", "Cut", "Righe iniziali da ignorare nel file.", new UiInteger(1, 0, 20));
-        /* 3 */
-        inputs.AddInteger("Points", "Pts", "Punti estratti sulla curva finale.", new UiInteger(70, 8, 400));
-        /* 4 */
-        inputs.AddInteger("Degree", "Deg", "Grado della curva di profilo ricostruita.", new UiInteger(3, 1, 11));
-        /* 5 */
-        inputs.AddNumber("Chord Length", "Chord", "Lunghezza della corda del profilo.", new UiNumber(3, 1.0m, 0.001m, 1000m));
-        /* 6 */
-        inputs.AddAngle("Pitch Angle", "Pitch", "Angolo di beccheggio del profilo.").Set(Angle.Zero);
-        /* 7 */
-        inputs.AddNumber("Pitch Center", "PCen", "Posizione normalizzata sulla corda usata come centro di rotazione.", new UiNumber(3, 0.25m, 0m, 1m));
-        /* 8 */
-        inputs.AddEnum("Chiudi Curva", "Close", "Come chiudere il profilo al bordo d'uscita.", ModalitaChiusuraProfilo.Aperta);
-        /* 9 */
-        inputs.AddInteger("Punti Da Togliere Bordo Entrata", "CutLE", "Punti tolti vicino al bordo d'entrata su ogni ramo. 0 per scelta automatica.", new UiInteger(0, 0, 20));
-        /* 10 */
-        inputs.AddInteger("Punti Da Togliere Bordo Uscita", "CutTE", "Punti tolti vicino al bordo d'uscita su ogni ramo.", new UiInteger(2, 0, 20));
-        /* 11 */
-        inputs.AddNumber("Fair Tolerance", "Fair", "Tolleranza del fair in frazione di corda: 0.01 vale un per cento. 0 disattiva il fair.", new UiNumber(4, 0.01m, 0m, 0.1m));
-        /* 12 */
-        inputs.AddNumber("Bulge Bordo Uscita A", "BgTeA", "Bulge del blend sull'intradosso alla chiusura del bordo d'uscita. 0 per scelta automatica.", new UiNumber(3, 0m, 0m, 2m));
-        /* 13 */
-        inputs.AddNumber("Bulge Bordo Uscita B", "BgTeB", "Bulge del blend sull'estradosso alla chiusura del bordo d'uscita. 0 per scelta automatica.", new UiNumber(3, 0m, 0m, 2m));
-        /* 14 */
-        inputs.AddNumber("Bulge Bordo Entrata A", "BgLeA", "Bulge del raccordo sull'estradosso al bordo d'entrata. 0 per scelta automatica.", new UiNumber(3, 0m, 0m, 2m));
-        /* 15 */
-        inputs.AddNumber("Bulge Bordo Entrata B", "BgLeB", "Bulge del raccordo sull'intradosso al bordo d'entrata. 0 per scelta automatica.", new UiNumber(3, 0m, 0m, 2m));
-        /* 16 */
-        inputs.AddNumber("Tolleranza Ricostruzione", "RTol", "Scostamento massimo dalla curva originale, in frazione di corda. 0 disattiva il controllo.", new UiNumber(4, 0.005m, 0m, 0.1m));
-        /* 17 */
-        inputs.AddInteger("Punti Controllo Ricostruzione", "RCP", "Punti di controllo per ricostruire ogni ramo.", new UiInteger(30, 4, 120));
+        // Limiti e predefiniti vengono dalla tabella ParametriFinestra (una sola fonte):
+        // la stessa tabella costruisce gli slider della finestra.
+        /* 0  */ inputs.AddText("Folder Path", "Folder",
+            "Folder containing the airfoil files.\n(Cartella che contiene i file dei profili.)");
+        /* 1  */ inputs.AddInteger("Airfoil", "Airfoil",
+            "Airfoil to build, as its index in the folder: double-click the component (or right-click > Airfoil Settings) to pick it by name and set all parameters, or wire an index.\n(Profilo da costruire, come indice nella cartella: doppio clic sul componente, oppure tasto destro > Airfoil Settings, per sceglierlo per nome e regolare tutti i parametri; oppure collega un indice.)").Set(0);
+        /* 2  */ inputs.AddNumber("Chord", "c",
+            "Chord length, from leading edge to trailing edge.\n(Lunghezza della corda, dal bordo d'entrata al bordo d'uscita.)",
+            Parametro(2).ComeUiNumber());
+        /* 3  */ inputs.AddAngle("Incidence", "Inc",
+            "Incidence angle of the section; positive is nose up (leading edge raised).\n(Angolo di incidenza della sezione; positivo cabra, il bordo d'entrata sale.)").Set(Angle.Zero);
+        /* 4  */ inputs.AddNumber("Incidence Loc", "IncLoc",
+            "Rotation point for the incidence, as a fraction of chord (OpenVSP Twist Loc).\n(Centro di rotazione dell'incidenza, in frazione di corda.)",
+            Parametro(4).ComeUiNumber());
+        /* 5  */ inputs.AddInteger("LE Points Removed", "LERem",
+            "Data points removed near the leading edge on each surface, replaced by a G3 blend. 0 = automatic.\n(Punti del file tolti vicino al bordo d'entrata su ogni lato, sostituiti dal raccordo G3. 0 = automatico.)",
+            Parametro(5).ComeUiInteger());
+        /* 6  */ inputs.AddNumber("LE Blend Bulge Upper", "LEBgU",
+            "Bulge of the upper half of the leading edge nose, on the surface side (handle length in multiples of the distance to the LE). 0 = automatic, best fit to the file points; a value that would make the nose kink is replaced by the automatic one.\n(Bulge della meta estradosso del naso, lato ramo: lunghezza della maniglia in multipli della distanza dal LE. 0 = automatico, il piu vicino ai punti del file; un valore che darebbe un naso con flesso o spigolo viene sostituito dall'automatico.)",
+            Parametro(6).ComeUiNumber());
+        /* 7  */ inputs.AddNumber("LE Blend Bulge Lower", "LEBgL",
+            "Bulge of the lower half of the leading edge nose, on the surface side (handle length in multiples of the distance to the LE). 0 = automatic, best fit to the file points; a value that would make the nose kink is replaced by the automatic one.\n(Bulge della meta intradosso del naso, lato ramo: lunghezza della maniglia in multipli della distanza dal LE. 0 = automatico, il piu vicino ai punti del file; un valore che darebbe un naso con flesso o spigolo viene sostituito dall'automatico.)",
+            Parametro(7).ComeUiNumber());
+        /* 8  */ inputs.AddInteger("TE Points Removed", "TERem",
+            "Data points removed just before the trailing edge on each surface; the TE point itself is always kept, so every airfoil ends at x = chord.\n(Punti del file tolti subito prima del bordo d'uscita su ogni lato; il punto del bordo d'uscita resta sempre, cosi ogni profilo finisce a x = corda.)",
+            Parametro(8).ComeUiInteger());
+        /* 9  */ inputs.AddEnum("TE Close", "TEClose",
+            "How the trailing edge is closed: None, Line, Tangency (G1), Curvature (G2).\n(Come si chiude il bordo d'uscita.)",
+            ModalitaChiusuraProfilo.None);
+        /* 10 */ inputs.AddNumber("TE Blend Bulge Upper", "TEBgU",
+            "Bulge of the trailing edge closure on the upper surface.\n(Bulge della chiusura al bordo d'uscita, lato estradosso.)",
+            Parametro(10).ComeUiNumber());
+        /* 11 */ inputs.AddNumber("TE Blend Bulge Lower", "TEBgL",
+            "Bulge of the trailing edge closure on the lower surface.\n(Bulge della chiusura al bordo d'uscita, lato intradosso.)",
+            Parametro(11).ComeUiNumber());
+        /* 12 */ inputs.AddNumber("Fit Tolerance", "Tol",
+            "Allowed deviation of each surface fit, as a fraction of chord: 0.001 = 0.1 %c = 1 mm on 1 m.\n(Scostamento ammesso nel fit di ogni lato, in frazione di corda.)",
+            Parametro(12).ComeUiNumber());
+        /* 13 */ inputs.AddInteger("DAT Export Points", "DatPts",
+            "Number of points sampled on the rebuilt curve to write a new .dat file. They do not change the curve.\n(Punti campionati sulla curva ricostruita per scrivere un nuovo .dat. Non cambiano la curva.)",
+            Parametro(13).ComeUiInteger());
     }
 
     /// <inheritdoc />
     protected override void AddOutputs(OutputAdder outputs)
     {
-        /* 0  */ outputs.AddText("Airfoils List", "List", "Profili disponibili nella cartella.", Access.Twig);
-        /* 1  */ outputs.AddText("Selected Airfoil", "Name", "Nome del profilo selezionato.");
-        /* 2  */ outputs.AddText("Original Points Text", "Txt", "Righe di coordinate lette dal file.", Access.Twig);
-        /* 3  */ outputs.AddPoint("Original Points", "OPts", "Punti originali dopo le trasformazioni di sezione.", Access.Twig);
-        /* 4  */ outputs.AddCurve("Original Airfoil Curve", "OCrv", "Curva che interpola i punti importati.");
-        /* 5  */ outputs.AddCurve("Rebuild Airfoil Curve", "RCrv", "Curva di profilo ricostruita e vincolata ai bordi.");
-        /* 6  */ outputs.AddPoint("Rebuild Curve Points", "RPts", "Punti che giacciono sulla curva ricostruita.", Access.Twig);
-        /* 7  */ outputs.AddCurve("Chord Geometry", "Chord", "Linea di corda dal bordo d'entrata al bordo d'uscita.");
-        /* 8  */ outputs.AddPoint("Pitch Center", "PCen", "Centro di rotazione del beccheggio sulla corda.");
-        /* 9  */ outputs.AddPoint("Quarter-Chord Point", "QC", "Punto al quarto di corda.");
-        /* 10 */ outputs.AddNumber("Chord Length", "Len", "Lunghezza della corda.");
-        /* 11 */ outputs.AddPoint("Leading Edge", "LE", "Bordo d'entrata vincolato sulla curva ricostruita.");
-        /* 12 */ outputs.AddPoint("Trailing Edge", "TE", "Bordo d'uscita vincolato sulla curva ricostruita.");
-        /* 13 */ outputs.AddText("Log", "Log", "Descrizione passo per passo della ricostruzione.", Access.Twig);
+        /* 0  */ outputs.AddText("Airfoil List", "List", "Airfoils found in the folder.\n(Profili presenti nella cartella.)", Access.Twig);
+        /* 1  */ outputs.AddText("Selected Airfoil", "Name", "Name of the selected airfoil.\n(Nome del profilo selezionato.)");
+        /* 2  */ outputs.AddText("Original Coordinates", "Txt", "Coordinate lines read from the file.\n(Righe di coordinate lette dal file.)", Access.Twig);
+        /* 3  */ outputs.AddPoint("Original Points", "OPts", "File points after chord and incidence.\n(Punti del file dopo corda e incidenza.)", Access.Twig);
+        /* 4  */ outputs.AddCurve("Original Curve", "OCrv", "Cubic curve through all file points, for reference.\n(Cubica per tutti i punti del file, come riferimento.)");
+        /* 5  */ outputs.AddCurve("Rebuilt Curve", "RCrv", "Smooth G2 airfoil curve.\n(Curva di profilo liscia, G2.)");
+        /* 6  */ outputs.AddPoint("DAT Export Points", "DatPts", "Points on the rebuilt curve in Selig order, TE-upper-LE-lower-TE.\n(Punti sulla curva ricostruita in ordine Selig.)", Access.Twig);
+        /* 7  */ outputs.AddCurve("Chord Line", "Chord", "Chord line from leading edge to trailing edge.\n(Linea di corda dal bordo d'entrata al bordo d'uscita.)");
+        /* 8  */ outputs.AddPoint("Incidence Loc", "IncLoc", "Rotation point of the incidence on the chord line.\n(Centro di rotazione dell'incidenza sulla corda.)");
+        /* 9  */ outputs.AddPoint("Quarter-Chord Point", "QC", "Point at 25 % of the chord.\n(Punto al quarto di corda.)");
+        /* 10 */ outputs.AddNumber("Chord", "c", "Chord length.\n(Lunghezza della corda.)");
+        /* 11 */ outputs.AddPoint("Leading Edge", "LE", "Leading edge point of the file.\n(Bordo d'entrata del file.)");
+        /* 12 */ outputs.AddPoint("Trailing Edge", "TE", "Trailing edge point: midpoint of the TE thickness.\n(Bordo d'uscita: punto medio dello spessore.)");
+        /* 13 */ outputs.AddText("Log", "Log", "Step by step report of the rebuild.\n(Diario passo per passo della ricostruzione.)", Access.Twig);
+        /* 14 */ outputs.AddNumber("Max Deviation", "Dev", "Largest distance of the file points from the rebuilt curve, in % of chord.\n(Scostamento massimo, in % di corda.)");
+        /* 15 */ outputs.AddNumber("LE Deviation", "LEDev", "Largest distance near the leading edge (x/c < 0.05), in % of chord.\n(Scostamento al bordo d'entrata, in % di corda.)");
+        /* 16 */ outputs.AddInteger("Curvature Wiggles", "Wig", "Sign changes of the curvature derivative: fewer is smoother.\n(Cambi di segno di dk/ds: meno sono, piu la curva e liscia.)");
     }
 
     /// <inheritdoc />
     protected override void Esegui(IDataAccess accesso, IDiagnostica diagnostica, CancellationToken annullamento)
     {
         if (!accesso.GetItem(0, out string percorsoCartella)) return;
+        _ultimaCartella = percorsoCartella;
+        AggiornaMenuProfili(percorsoCartella);
         if (!accesso.GetItem(1, out int indiceProfilo)) return;
-        if (!accesso.GetItem(2, out int righeDaTagliare)) return;
-        if (!accesso.GetItem(3, out int numeroPuntiRebuild)) return;
-        if (!accesso.GetItem(4, out int gradoCurva)) return;
-        if (!accesso.GetItem(5, out double lunghezzaCorda)) return;
-        if (!accesso.GetItem(6, out Angle angoloBeccheggio)) return;
-        if (!accesso.GetItem(7, out double posizioneCentroBeccheggio)) return;
+        if (!accesso.GetItem(2, out double corda)) return;
+        if (!accesso.GetItem(3, out Angle incidenza)) return;
+        if (!accesso.GetItem(4, out double centroIncidenza)) return;
+
+        accesso.GetItem(5, out int taglioBordoEntrata);
+        accesso.GetItem(6, out double bulgeEntrataEstradosso);
+        accesso.GetItem(7, out double bulgeEntrataIntradosso);
+        accesso.GetItem(8, out int taglioBordoUscita);
 
         // Il parametro dichiarato con AddEnum si rilegge direttamente come enum.
-        accesso.GetItem(8, out ModalitaChiusuraProfilo chiusura);
+        accesso.GetItem(9, out ModalitaChiusuraProfilo chiusura);
 
-        accesso.GetItem(9, out int puntiDaTogliereBordoEntrata);
-        accesso.GetItem(10, out int puntiDaTogliereBordoUscita);
-        accesso.GetItem(11, out double tolleranzaFair);
-        accesso.GetItem(12, out double bulgeBordoUscitaA);
-        accesso.GetItem(13, out double bulgeBordoUscitaB);
-        accesso.GetItem(14, out double bulgeBordoEntrataA);
-        accesso.GetItem(15, out double bulgeBordoEntrataB);
-        accesso.GetItem(16, out double tolleranzaRicostruzione);
-        accesso.GetItem(17, out int puntiControlloRicostruzione);
+        accesso.GetItem(10, out double bulgeUscitaEstradosso);
+        accesso.GetItem(11, out double bulgeUscitaIntradosso);
+        accesso.GetItem(12, out double tolleranzaFit);
+        accesso.GetItem(13, out int puntiDat);
 
         OpzioniProfilo opzioni = new(
             percorsoCartella,
             indiceProfilo,
-            righeDaTagliare,
-            numeroPuntiRebuild,
-            gradoCurva,
-            lunghezzaCorda,
-            angoloBeccheggio.Radians,
-            posizioneCentroBeccheggio,
+            corda,
+            incidenza.Radians,
+            centroIncidenza,
+            taglioBordoEntrata,
+            bulgeEntrataEstradosso,
+            bulgeEntrataIntradosso,
+            taglioBordoUscita,
             chiusura,
-            puntiDaTogliereBordoEntrata,
-            puntiDaTogliereBordoUscita,
-            tolleranzaFair,
-            bulgeBordoUscitaA,
-            bulgeBordoUscitaB,
-            bulgeBordoEntrataA,
-            bulgeBordoEntrataB,
-            tolleranzaRicostruzione,
-            puntiControlloRicostruzione);
+            bulgeUscitaEstradosso,
+            bulgeUscitaIntradosso,
+            tolleranzaFit,
+            puntiDat);
 
+        // RicostruttoreProfilo e una classe statica: non si istanzia, si chiama.
+        // Costruisci fa tutto il lavoro e restituisce un unico record con i risultati,
+        // oppure null se qualcosa e andato storto (il motivo e gia nella diagnostica).
         RisultatoProfilo? risultato = RicostruttoreProfilo.Costruisci(
             opzioni,
             diagnostica,
@@ -176,13 +226,216 @@ public sealed class Airfoil_Component : ComponenteAirCoDe
         accesso.SetTwig(3, [.. risultato.PuntiOriginali], DatiAggiuntivi.Ripeti(risultato.PuntiOriginali.Count, identita), null);
         accesso.SetItem(4, risultato.CurvaOriginale, identita);
         accesso.SetItem(5, risultato.CurvaRicostruita, identita);
-        accesso.SetTwig(6, [.. risultato.PuntiRicostruzione], DatiAggiuntivi.Ripeti(risultato.PuntiRicostruzione.Count, identita), null);
+        accesso.SetTwig(6, [.. risultato.PuntiEsportazioneDat], DatiAggiuntivi.Ripeti(risultato.PuntiEsportazioneDat.Count, identita), null);
         accesso.SetItem(7, risultato.Corda, identita);
-        accesso.SetItem(8, risultato.CentroBeccheggio);
+        accesso.SetItem(8, risultato.CentroIncidenza);
         accesso.SetItem(9, risultato.QuartoCorda);
         accesso.SetItem(10, risultato.LunghezzaCorda);
         accesso.SetItem(11, risultato.BordoEntrata);
         accesso.SetItem(12, risultato.BordoUscita);
         accesso.SetTwig(13, [.. risultato.Diario], null, null);
+        accesso.SetItem(14, risultato.ScostamentoMassimoPercento);
+        accesso.SetItem(15, risultato.ScostamentoBordoEntrataPercento);
+        accesso.SetItem(16, risultato.Ondulazioni);
+
+        // Anteprima nella finestra, se e aperta. Esegui gira fuori dal thread
+        // dell'interfaccia: AsyncInvoke porta la chiamata sul thread giusto, senza aspettare.
+        if (_finestra is FinestraProfilo finestra)
+        {
+            string anteprima = string.Format(
+                CultureInfo.InvariantCulture,
+                "{0}   LE dev {1:0.000} %c   max dev {2:0.000} %c   wiggles {3}",
+                risultato.NomeSelezionato, risultato.ScostamentoBordoEntrataPercento, risultato.ScostamentoMassimoPercento, risultato.Ondulazioni);
+            Eto.Forms.Application.Instance.AsyncInvoke(() => finestra.MostraAnteprima(anteprima));
+        }
     }
+
+    #region Menu a tendina dell'ingresso Airfoil
+
+    /// <summary>Cartella con cui e stato riempito il menu: evita di rifarlo a ogni calcolo.</summary>
+    private string? _cartellaMenu;
+
+    /// <summary>Lucchetto per _cartellaMenu: con piu profili scelti Esegui gira su piu thread insieme.</summary>
+    private readonly Lock _bloccoMenu = new();
+
+    /// <summary>
+    /// Riempie il menu a tendina dell'ingresso Airfoil con i nomi dei profili della cartella.
+    /// </summary>
+    /// <remarks>
+    /// In GH2 il menu a tendina di un ingresso sono i suoi "Presets": coppie nome -> valore.
+    /// Qui il nome e quello del profilo e il valore e il suo indice nella cartella, cioe
+    /// proprio il numero che l'ingresso Airfoil si aspetta. Un Preset Picker collegato
+    /// all'ingresso legge questi preset e mostra la lista.
+    /// Si rifa solo quando cambia la cartella (1554 voci: rifarlo a ogni slider sarebbe spreco).
+    ///
+    /// THREAD: con la selezione multipla del Preset Picker (piu profili insieme) GH2 chiama
+    /// Esegui una volta per profilo, anche in parallelo. Due thread che svuotano e riempiono
+    /// lo stesso elenco insieme facevano cadere Rhino. Quindi: il lucchetto fa passare un solo
+    /// thread, e l'elenco si modifica sul thread dell'interfaccia (AsyncInvoke), dove il
+    /// Preset Picker lo legge.
+    /// </remarks>
+    private void AggiornaMenuProfili(string percorsoCartella)
+    {
+        lock (_bloccoMenu)
+        {
+            if (percorsoCartella == _cartellaMenu) return;
+            _cartellaMenu = percorsoCartella;
+        }
+
+        if (Parameters.Input(IngressoProfilo) is not Parameter<int> ingresso) return;
+        if (ingresso.Presets is not { } menu) return;
+
+        string[] nomi = [.. CatalogoProfili.Elenca(percorsoCartella).Select(CatalogoProfili.NomeProfilo)];
+
+        Eto.Forms.Application.Instance.AsyncInvoke(() =>
+        {
+            menu.Clear();
+            for (int indice = 0; indice < nomi.Length; indice++)
+                menu.Add(nomi[indice], string.Empty, indice);
+        });
+    }
+
+    #endregion
+
+    #region Finestra del profilo
+
+    /// <summary>Ultima cartella letta dall'ingresso 0: serve alla finestra, che si apre fuori dalla soluzione.</summary>
+    private volatile string? _ultimaCartella;
+
+    /// <summary>La finestra aperta per questo componente, oppure null.</summary>
+    private volatile FinestraProfilo? _finestra;
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// Due vie per aprire la finestra del profilo:
+    ///   1. DOPPIO CLIC sul componente, vedi <see cref="AttributiProfilo"/>;
+    ///   2. tasto destro > "Airfoil Settings", in fondo al menu.
+    ///
+    /// Pattern: AppendToInputPanel e il punto in cui GH2 lascia a ogni oggetto aggiungere i
+    /// propri controlli Eto al menu del tasto destro (lo chiama Canvas.PopulateDocumentObjectMenu);
+    /// si chiama prima la base, poi si aggiunge il nostro.
+    /// </remarks>
+    public override void AppendToInputPanel(InputPanel pannello)
+    {
+        base.AppendToInputPanel(pannello);
+
+        using (pannello.BeginCategory("Airfoil"))
+        {
+            Eto.Forms.Button pulsante = new() { Text = "Airfoil Settings", ToolTip = "Choose the airfoil and set the parameters. Shortcut: double-click the component.\n(Scegli il profilo e regola i parametri. Scorciatoia: doppio clic sul componente.)" };
+            pulsante.Click += (_, _) => ApriFinestra();
+            pannello.Add(pulsante);
+        }
+    }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// Gli "attributi" sono la parte grafica del componente sul canvas: disegno, clic,
+    /// doppio clic. Sostituiamo quelli standard con <see cref="AttributiProfilo"/>, che
+    /// sono identici ma aprono la finestra al doppio clic.
+    /// </remarks>
+    protected override Grasshopper2.Doc.IAttributes CreateAttributes() => new AttributiProfilo(this);
+
+    /// <summary>
+    /// Attributi del componente: come quelli standard, piu il doppio clic che apre la finestra.
+    /// </summary>
+    /// <remarks>
+    /// Pattern: EREDITARIETA + EVENTO. ComponentAttributes fa gia tutto (disegno,
+    /// ingressi, uscite); noi aggiungiamo un solo comportamento, il doppio clic.
+    ///
+    /// Attenzione: sul canvas di GH2 il doppio clic su un componente NON passa da
+    /// HandleDoubleClick, ma dal "Responder" (l'oggetto che gestisce mouse e tastiera).
+    /// Il Responder offre l'evento MouseDoubleClickHook, che scatta quando il canvas non ha
+    /// gia usato il doppio clic per altro: ci si iscrive li, come fa GH2 per i suoi componenti.
+    ///
+    /// E una classe annidata (dentro Airfoil_Component) cosi puo chiamare il metodo privato
+    /// ApriFinestra senza renderlo pubblico.
+    /// </remarks>
+    private sealed class AttributiProfilo : Grasshopper2.Doc.Attributes.ComponentAttributes
+    {
+        public AttributiProfilo(Airfoil_Component componente) : base(componente)
+        {
+            // Lambda: riceve gli argomenti del mouse (non ci servono, "_") e restituisce
+            // Handled = "gestito, GH2 non faccia altro".
+            Responder.MouseDoubleClickHook += _ =>
+            {
+                componente.ApriFinestra();
+                return Grasshopper2.UI.Flex.Response.Handled;
+            };
+        }
+    }
+
+    /// <summary>
+    /// Apre la finestra del profilo, oppure la porta davanti se e gia aperta.
+    /// </summary>
+    /// <remarks>
+    /// La finestra e figlia dell'editor di Grasshopper (Editor.Instance) e non modale:
+    /// Grasshopper resta utilizzabile mentre si muovono gli slider.
+    /// </remarks>
+    private void ApriFinestra()
+    {
+        if (_finestra is FinestraProfilo aperta)
+        {
+            aperta.BringToFront();
+            return;
+        }
+
+        string[] nomi = [.. CatalogoProfili.Elenca(_ultimaCartella).Select(CatalogoProfili.NomeProfilo)];
+
+        FinestraProfilo finestra = new("Airfoil From File", nomi, IngressoProfilo, ParametriFinestra, new SorgenteIngressi(this))
+        {
+            Owner = Editor.Instance,
+        };
+        finestra.Closed += (_, _) => _finestra = null;
+        _finestra = finestra;
+        finestra.Show();
+    }
+
+    /// <summary>
+    /// Il componente visto dalla finestra: legge e scrive i valori interni degli ingressi.
+    /// </summary>
+    /// <remarks>
+    /// Pattern: ADATTATORE. La finestra conosce solo <see cref="ISorgenteParametri"/>; qui si
+    /// traduce in Parameter&lt;T&gt; di GH2. Il valore "interno" di un ingresso (PersistentData)
+    /// e quello che GH2 usa quando l'ingresso non ha fili, ed e salvato nel file .ghz:
+    /// la finestra non tiene copie, quindi non puo andare fuori sincrono.
+    /// </remarks>
+    private sealed class SorgenteIngressi(Airfoil_Component componente) : ISorgenteParametri
+    {
+        public bool IngressoCollegato(int indiceIngresso) =>
+            componente.Parameters.Input(indiceIngresso) is AbstractParameter ingresso && ingresso.Inputs.Count > 0;
+
+        public double LeggiValore(int indiceIngresso) => componente.Parameters.Input(indiceIngresso) switch
+        {
+            Parameter<double> numero => Primo(numero),
+            Parameter<int> intero => Primo(intero),
+            Parameter<Angle> angolo => Primo(angolo).Degrees,
+            _ => 0.0,
+        };
+
+        public void ScriviValore(int indiceIngresso, double valore)
+        {
+            switch (componente.Parameters.Input(indiceIngresso))
+            {
+                case Parameter<double> numero:
+                    numero.Set([valore]);
+                    break;
+                case Parameter<int> intero:
+                    intero.Set([(int)Math.Round(valore)]);
+                    break;
+                case Parameter<Angle> angolo:
+                    angolo.Set([Angle.FromDegrees(valore)]);
+                    break;
+                default:
+                    return;
+            }
+
+            componente.Document?.Solution.DelayedExpire(componente.Parameters.Input(indiceIngresso));
+        }
+
+        /// <summary>Primo valore interno dell'ingresso, oppure il valore predefinito del tipo.</summary>
+        private static T Primo<T>(Parameter<T> ingresso) =>
+            ingresso.PersistentData.AllPears.Select(pera => pera.Item).FirstOrDefault()!;
+    }
+
+    #endregion
 }

@@ -1,15 +1,5 @@
-// Codice portato senza modifiche dal plugin Grasshopper 1, dove il contesto nullable
-// non era attivo. Il nullable resta disattivato in questo file apposta: correggere le
-// annotazioni significherebbe toccare gli algoritmi, e la forma delle curve prodotte
-// deve restare identica a quella di AirCoDe. La validazione e l'orchestrazione, nel
-// file gemello senza suffisso Algoritmi, girano invece con il nullable attivo.
-#nullable disable
-
-using System;
-using System.Collections.Generic;
 using System.Globalization;
-using System.IO;
-using System.Linq;
+using System.Threading;
 using AirCoDe.Aeronautica.Geometria;
 using AirCoDe.Aeronautica.Profili;
 using Rhino;
@@ -18,1456 +8,1431 @@ using Rhino.Geometry;
 namespace AirCoDe.Geometria.Profili;
 
 /// <summary>
-/// Algoritmi di ricostruzione del profilo aerodinamico in geometria Rhino.
+/// Algoritmi geometrici della ricostruzione del profilo aerodinamico.
 /// </summary>
 /// <remarks>
-/// Input: i rami estradosso e intradosso ricavati da un profilo importato, con i parametri
-/// di taglio, fair, bulge e chiusura scelti dall'utente.
-/// Output: le curve del profilo originale e ricostruito, i bordi e i punti di controllo.
-/// Questi metodi sono stati portati senza modifiche dal componente Grasshopper 1
-/// Airfoil_Component: la forma delle curve, e quindi il curvature graph, resta identica.
-/// L'orchestrazione e la validazione stanno nell'altra meta della classe, in
-/// RicostruttoreProfilo.cs.
+/// Input: i rami estradosso e intradosso del profilo importato, con tagli, bulge,
+/// tolleranza e modalita di chiusura scelti dall'utente.
+/// Output: curva aperta e chiusa del profilo, misure di qualita, punti per l'export .dat.
+/// Metodo (scelto con Luca, dic 2026): si tolgono k punti vicino al bordo d'entrata su ogni
+/// ramo, ogni ramo diventa una cubica ai minimi quadrati con pochi punti di controllo (ApprossimazioneMinimiQuadrati,
+/// Piegl-Tiller) e il naso si disegna con due mezze Bezier G3, una per lato, che si
+/// incontrano nel punto del bordo d'entrata del file con la curvatura del cerchio del
+/// bordo d'entrata (stimato dai punti) e la derivata della curvatura nulla: il picco di
+/// curvatura sta esattamente al LE, il naso e tondo e non puo rientrare. E lo stesso
+/// gesto che si fa modellando a mano: il bordo d'entrata, dove i punti del file sono fitti
+/// e la curvatura enorme, lo disegna il raccordo e non il fit.
 /// </remarks>
 public static partial class RicostruttoreProfilo
 {
+    #region Costanti degli algoritmi
+
+    /// <summary>Ascissa normalizzata sotto la quale un punto appartiene alla zona del bordo d'entrata.</summary>
+    private const double AscissaZonaBordoEntrata = 0.05;
+
+    /// <summary>Punti di controllo minimi e massimi per ogni ramo nel fit.</summary>
+    private const int PuntiControlloMinimiRamo = 5;
+    private const int PuntiControlloMassimiRamo = 30;
+
+    /// <summary>Campioni lungo la curva per contare le ondulazioni della curvatura.</summary>
+    private const int CampioniOndulazioni = 2000;
+
+    #endregion
+
+    #region Tipi di appoggio
 
     /// <summary>
-    /// Aggiunge una riga al log della pipeline se il log e attivo.
+    /// I due rami del profilo in coordinate Rhino.
+    /// </summary>
+    /// <param name="Estradosso">Dal bordo d'uscita al bordo d'entrata (incluso).</param>
+    /// <param name="Intradosso">Dal bordo d'entrata (incluso) al bordo d'uscita.</param>
+    private sealed record RamiProfilo(List<Point3d> Estradosso, List<Point3d> Intradosso);
+
+    /// <summary>Un punto del file trasformato in sezione, con la sua ascissa normalizzata x/c.</summary>
+    private readonly record struct PuntoDiControllo(Point3d Punto, double AscissaNormalizzata);
+
+
+    #endregion
+
+    #region Utilita
+
+    /// <summary>Aggiunge una riga al diario se il diario e attivo (null nelle prove automatiche).</summary>
+    private static void RegistraLog(List<string>? diario, string messaggio) => diario?.Add(messaggio);
+
+    /// <summary>Formatta un numero per il diario con cultura invariante.</summary>
+    private static string FormattaNumero(double valore) => valore.ToString("0.#####", CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// Porta un punto del profilo nel piano YZ di Rhino.
     /// </summary>
     /// <remarks>
-    /// Input: log di destinazione (null nelle valutazioni intermedie che non devono produrre righe) e messaggio. Output: riga aggiunta in coda al log.
+    /// Terna di Rhino di AirCoDe (scelta di Luca, dic 2026), costruita perche le viste
+    /// standard mostrino il velivolo: Right = vista laterale, Top = pianta, Front = vista
+    /// frontale con il muso verso chi guarda. Quindi:
+    ///   X verso la sinistra del pilota (semiala sinistra), Y verso coda, Z verso l'alto.
+    /// La x del profilo (dal LE al TE) va su Y, la y del profilo (dorso) va su Z; il LE
+    /// sta nell'origine. L'incidenza e una rotazione attorno a -X, cioe attorno alla Y
+    /// della terna corpo (verso la destra del pilota): positiva cabra.
     /// </remarks>
-    private static void RegistraLog(List<string> log, string messaggio)
+    private static Point3d ConvertiPuntoRhino(Punto2D punto) => new(0.0, punto.X, punto.Y);
+
+    private static List<Point3d> ConvertiPuntiRhino(IEnumerable<Punto2D> punti) => [.. punti.Select(ConvertiPuntoRhino)];
+
+    /// <summary>Punto della corda alla posizione normalizzata indicata (0 = LE, 1 = TE).</summary>
+    private static Point3d PuntoSuCorda(Point3d bordoEntrata, Point3d bordoUscita, double posizioneNormalizzata)
+        => bordoEntrata + (bordoUscita - bordoEntrata) * posizioneNormalizzata;
+
+    /// <summary>Aggiunge i punti saltando quelli che coincidono con il precedente.</summary>
+    private static void AggiungiSenzaDuplicati(List<Point3d> destinazione, IEnumerable<Point3d> sorgente)
     {
-        log?.Add(messaggio);
+        foreach (Point3d punto in sorgente)
+        {
+            if (destinazione.Count == 0 || destinazione[^1].DistanceTo(punto) > RhinoMath.ZeroTolerance)
+                destinazione.Add(punto);
+        }
     }
+
+    #endregion
+
+    #region Rami e curva originale
 
     /// <summary>
-    /// Formatta un numero per il log con cultura invariante.
-    /// </summary>
-    private static string FormattaNumero(double valore)
-    {
-        return valore.ToString("0.#####", CultureInfo.InvariantCulture);
-    }
-
-    private static bool EstensioneProfiloSupportata(string percorsoFile)
-    {
-        string estensione = Path.GetExtension(percorsoFile);
-        return estensione.Equals(".dat", StringComparison.OrdinalIgnoreCase)
-            || estensione.Equals(".af", StringComparison.OrdinalIgnoreCase);
-    }
-
-    private static List<Point3d> ConvertiPuntiRhino(IEnumerable<Punto2D> punti)
-    {
-        return punti.Select(ConvertiPuntoRhino).ToList();
-    }
-
-    private static Point3d ConvertiPuntoRhino(Punto2D punto)
-    {
-        return new Point3d(punto.X, punto.Y, 0.0);
-    }
-
-    /// <summary>
-    /// Raccoglie i due rami del profilo trasformati in coordinate Rhino.
+    /// Separa il profilo nei due rami, gia trasformati in sezione (corda, incidenza).
     /// </summary>
     /// <remarks>
-    /// Input: profilo aeronautico normalizzato e trasformazione di sezione. Output: ramo estradosso TE-LE e ramo intradosso LE-TE.
+    /// Input: profilo normalizzato e sezione. Output: estradosso TE->LE e intradosso LE->TE,
+    /// che condividono il punto del bordo d'entrata. E l'ordine dei file Selig.
     /// </remarks>
-    private static RamiProfilo CostruisciRamiProfilo(
-        ProfiloAerodinamico profilo,
-        SezioneProfiloAerodinamico sezione)
+    private static RamiProfilo CostruisciRamiProfilo(ProfiloAerodinamico profilo, SezioneProfiloAerodinamico sezione)
     {
         Point3d bordoEntrata = ConvertiPuntoRhino(sezione.TrasformaPunto(profilo.BordoEntrata));
 
-        List<Point3d> estradosso = ConvertiPuntiRhino(profilo.EstradossoNormalizzato.Select(sezione.TrasformaPunto));
-        estradosso.Reverse();
-        List<Point3d> puntiEstradosso = new List<Point3d>();
-        AggiungiPuntiSenzaDuplicati(puntiEstradosso, estradosso);
-        AggiungiPuntoSeDistinto(puntiEstradosso, bordoEntrata);
+        // L'estradosso normalizzato e ordinato LE->TE: lo si rovescia.
+        List<Point3d> estradosso = [];
+        AggiungiSenzaDuplicati(estradosso, Enumerable.Reverse(profilo.EstradossoNormalizzato).Select(p => ConvertiPuntoRhino(sezione.TrasformaPunto(p))));
+        AggiungiSenzaDuplicati(estradosso, [bordoEntrata]);
 
-        List<Point3d> intradosso = ConvertiPuntiRhino(profilo.IntradossoNormalizzato.Select(sezione.TrasformaPunto));
-        if (intradosso.Count > 0 && intradosso[0].DistanceTo(bordoEntrata) <= RhinoMath.ZeroTolerance)
-            intradosso.RemoveAt(0);
+        List<Point3d> intradosso = [bordoEntrata];
+        AggiungiSenzaDuplicati(intradosso, profilo.IntradossoNormalizzato.Select(p => ConvertiPuntoRhino(sezione.TrasformaPunto(p))));
 
-        List<Point3d> puntiIntradosso = new List<Point3d> { bordoEntrata };
-        AggiungiPuntiSenzaDuplicati(puntiIntradosso, intradosso);
-        AllineaBordoUscitaComune(puntiEstradosso, puntiIntradosso);
-
-        return new RamiProfilo(puntiEstradosso, puntiIntradosso);
+        return new RamiProfilo(estradosso, intradosso);
     }
 
-    /// <summary>
-    /// Garantisce che il profilo inizi e finisca sullo stesso punto del bordo d'uscita.
-    /// </summary>
-    /// <remarks>
-    /// Input: ramo estradosso TE-LE e ramo intradosso LE-TE. Output: intradosso aggiornato con il TE dell'estradosso se i due TE hanno ascissa diversa.
-    /// </remarks>
-    private static void AllineaBordoUscitaComune(List<Point3d> puntiEstradosso, List<Point3d> puntiIntradosso)
+    /// <summary>Unisce i rami nella sequenza TE->LE->TE senza ripetere il bordo d'entrata.</summary>
+    private static List<Point3d> UnisciPuntiRami(RamiProfilo rami)
     {
-        if (puntiEstradosso == null || puntiEstradosso.Count == 0 || puntiIntradosso == null || puntiIntradosso.Count == 0)
-            return;
-
-        Point3d bordoUscitaEstradosso = puntiEstradosso[0];
-        Point3d bordoUscitaIntradosso = puntiIntradosso[puntiIntradosso.Count - 1];
-        bool ascissaDiversa = !BordiUscitaQuasiAllineatiVerticalmente(bordoUscitaEstradosso, bordoUscitaIntradosso);
-        bool puntoMancante = bordoUscitaEstradosso.DistanceTo(bordoUscitaIntradosso) > RhinoMath.ZeroTolerance;
-
-        if (ascissaDiversa && puntoMancante)
-            puntiIntradosso.Add(bordoUscitaEstradosso);
-    }
-
-    /// <summary>
-    /// Verifica se due punti del bordo d'uscita sono quasi allineati verticalmente.
-    /// </summary>
-    /// <remarks>
-    /// Input: punto TE superiore e punto TE inferiore. Output: true se la differenza di ascissa e piccola rispetto alla distanza fra i due punti.
-    /// </remarks>
-    private static bool BordiUscitaQuasiAllineatiVerticalmente(Point3d primoPunto, Point3d secondoPunto)
-    {
-        double aperturaVerticale = Math.Abs(primoPunto.Y - secondoPunto.Y);
-        double tolleranzaAscissa = Math.Max(10.0 * RhinoMath.ZeroTolerance, 0.02 * aperturaVerticale);
-        return Math.Abs(primoPunto.X - secondoPunto.X) <= tolleranzaAscissa;
-    }
-
-    /// <summary>
-    /// Unisce i punti dei due rami nella sequenza DAT usata dalla curva originale.
-    /// </summary>
-    /// <remarks>
-    /// Input: punti estradosso TE-LE e intradosso LE-TE. Output: lista continua TE-LE-TE senza duplicare il bordo d'entrata.
-    /// </remarks>
-    private static List<Point3d> UnisciPuntiRami(RamiProfilo ramiProfilo)
-    {
-        List<Point3d> punti = new List<Point3d>();
-        AggiungiPuntiSenzaDuplicati(punti, ramiProfilo.PuntiEstradosso);
-        AggiungiPuntiSenzaDuplicati(punti, ramiProfilo.PuntiIntradosso.Skip(1));
+        List<Point3d> punti = [];
+        AggiungiSenzaDuplicati(punti, rami.Estradosso);
+        AggiungiSenzaDuplicati(punti, rami.Intradosso);
         return punti;
     }
 
     /// <summary>
-    /// Costruisce una curva Rhino interpolata sui punti originali del profilo.
+    /// Cubica che passa per tutti i punti del file: serve come riferimento visivo
+    /// ("Original Curve") e come curva di partenza del fit di ogni ramo.
     /// </summary>
-    /// <remarks>
-    /// Input: punti ordinati e grado richiesto. Output: curva interpolante; se Rhino non riesce a interpolare, restituisce una polilinea sugli stessi punti.
-    /// </remarks>
-    private static Curve CostruisciCurvaInterpolata(List<Point3d> punti, int grado)
+    private static Curve? CostruisciCurvaInterpolata(List<Point3d> punti)
     {
-        if (punti == null || punti.Count < 2)
+        if (punti.Count < 2)
             return null;
 
-        if (punti.Count == 2)
-            return new LineCurve(punti[0], punti[1]);
-
-        int gradoEffettivo = Math.Clamp(grado, 1, punti.Count - 1);
-        Curve curvaInterpolata = Curve.CreateInterpolatedCurve(punti, gradoEffettivo);
-        if (curvaInterpolata == null || !curvaInterpolata.IsValid)
+        if (punti.Count < 4)
             return new PolylineCurve(punti);
 
-        return curvaInterpolata;
+        return Curve.CreateInterpolatedCurve(punti, 3);
     }
 
     /// <summary>
-    /// Ricostruisce il profilo aperto separando estradosso e intradosso e raccordandoli al bordo d'entrata.
+    /// Punti del file in sezione, ciascuno con la sua x/c: sono il metro delle misure.
     /// </summary>
-    /// <remarks>
-    /// Input: rami del profilo, grado richiesto, punti da togliere vicino a LE e TE gia risolti dal chiamante e tolleranza fair. Output: curva aperta TE-LE-TE dopo il fair; la chiusura al bordo d'uscita la applica <see cref="ApplicaChiusuraRichiesta"/>.
-    /// </remarks>
-    private static Curve RicostruisciProfilo(
-        RamiProfilo ramiProfilo,
-        Curve curvaProfiloOriginale,
-        int grado,
-        int puntiDaTogliereBordoEntrata,
-        int puntiDaTogliereBordoUscita,
-        double tolleranzaFairAssoluta,
-        double bulgeBordoEntrataA,
-        double bulgeBordoEntrataB,
-        int puntiControlloRicostruzione,
-        List<string> log)
-    {
-        Curve profiloAperto = CostruisciProfiloAperto(
-            ramiProfilo,
-            curvaProfiloOriginale,
-            grado,
-            puntiDaTogliereBordoEntrata,
-            puntiDaTogliereBordoUscita,
-            bulgeBordoEntrataA,
-            bulgeBordoEntrataB,
-            puntiControlloRicostruzione,
-            log);
-        if (profiloAperto == null || !profiloAperto.IsValid)
-        {
-            RegistraLog(log, "Ricostruzione fallita: uso l'interpolazione dei punti originali come profilo");
-            return CostruisciCurvaInterpolata(UnisciPuntiRami(ramiProfilo), grado);
-        }
+    private static List<PuntoDiControllo> CostruisciPuntiMisura(ProfiloAerodinamico profilo, SezioneProfiloAerodinamico sezione)
+        => [.. profilo.PuntiNormalizzati.Select(p => new PuntoDiControllo(ConvertiPuntoRhino(sezione.TrasformaPunto(p)), p.X))];
 
-        profiloAperto = ApplicaFairProfilo(profiloAperto, curvaProfiloOriginale, 5, tolleranzaFairAssoluta, "Fair profilo ricostruito", log);
-        if (BordoUscitaCoincidente(profiloAperto))
-        {
-            RegistraLog(log, "Bordo uscita gia coincidente dopo la ricostruzione: curva chiusa direttamente");
-            return ChiudiCurvaCoincidente(profiloAperto);
-        }
+    #endregion
 
-        return profiloAperto;
-    }
+    #region Ricostruzione del profilo aperto
+
+    /// <summary>I due rami gia approssimati, prima del raccordo al bordo d'entrata.</summary>
+    private sealed record RamiFittati(NurbsCurve Estradosso, NurbsCurve Intradosso);
 
     /// <summary>
-    /// Costruisce il profilo aperto con estradosso, raccordo del bordo d'entrata e intradosso.
+    /// Toglie i punti richiesti e approssima i due rami.
     /// </summary>
     /// <remarks>
-    /// Input: rami del profilo, curva originale, grado, tagli LE/TE e bulge del raccordo LE richiesti dall'utente. Output: curva aperta TE-LE-TE senza chiusura al bordo d'uscita.
+    /// Input: rami, punti da togliere al bordo d'entrata (k) e al bordo d'uscita (m) su ogni
+    /// ramo, tolleranza in unita modello, diario (null nelle prove).
+    /// Output: i due rami come cubiche, oppure null se un ramo resta con meno di 4 punti
+    /// o il fit non riesce.
     /// </remarks>
-    private static Curve CostruisciProfiloAperto(
-        RamiProfilo ramiProfilo,
-        Curve curvaProfiloOriginale,
-        int grado,
-        int puntiDaTogliereBordoEntrata,
-        int puntiDaTogliereBordoUscita,
-        double bulgeBordoEntrataA,
-        double bulgeBordoEntrataB,
-        int puntiControlloRicostruzione,
-        List<string> log)
+    private static RamiFittati? FitRami(RamiProfilo rami, int taglioEntrata, int taglioUscita, double tolleranzaAssoluta, List<string>? diario)
     {
-        Curve estradosso = RicostruisciRamoBezier(
-            ramiProfilo.PuntiEstradosso,
-            grado,
-            puntiDaTogliereBordoUscita,
-            puntiDaTogliereBordoEntrata,
-            curvaProfiloOriginale,
-            puntiControlloRicostruzione,
-            "estradosso",
-            log);
-        Curve intradosso = RicostruisciRamoBezier(
-            ramiProfilo.PuntiIntradosso,
-            grado,
-            puntiDaTogliereBordoEntrata,
-            puntiDaTogliereBordoUscita,
-            curvaProfiloOriginale,
-            puntiControlloRicostruzione,
-            "intradosso",
-            log);
-        if (estradosso == null || intradosso == null)
-        {
-            RegistraLog(log, "Ricostruzione dei rami fallita: uso l'interpolazione dei punti originali");
-            return CostruisciCurvaInterpolata(UnisciPuntiRami(ramiProfilo), grado);
-        }
+        // Il punto del bordo d'uscita resta SEMPRE: tutti i profili finiscono alla stessa x (= corda).
+        // Il taglio al bordo d'uscita toglie solo i punti interni subito prima di lui.
+        // Estradosso TE->LE: [TE] + punti dopo i taglioUscita tolti, fino al taglio del LE.
+        int restantiEstradosso = rami.Estradosso.Count - 1 - taglioUscita - taglioEntrata;
+        // Intradosso LE->TE: dal taglio del LE fino ai taglioUscita tolti, poi [TE].
+        int restantiIntradosso = rami.Intradosso.Count - 1 - taglioUscita - taglioEntrata;
 
-        Curve raccordoBordoEntrata = CreaRaccordoBordoEntrata(estradosso, intradosso, curvaProfiloOriginale, bulgeBordoEntrataA, bulgeBordoEntrataB, log);
-        if (raccordoBordoEntrata == null || !raccordoBordoEntrata.IsValid)
-        {
-            RegistraLog(log, "Raccordo bordo entrata fallito: uso l'interpolazione dei punti originali");
-            return CostruisciCurvaInterpolata(UnisciPuntiRami(ramiProfilo), grado);
-        }
-
-        return CreaCurvaUnitaProfilo(new List<Curve>
-        {
-            estradosso,
-            raccordoBordoEntrata,
-            intradosso
-        });
-    }
-
-    /// <summary>
-    /// Unisce le parti del profilo e restituisce una NURBS unica quando Rhino riesce a convertirla.
-    /// </summary>
-    /// <remarks>
-    /// Input: rami ricostruiti e raccordi. Output: curva finale unita, preferibilmente come NurbsCurve invece che come PolyCurve.
-    /// </remarks>
-    private static Curve CreaCurvaUnitaProfilo(IEnumerable<Curve> partiProfilo)
-    {
-        Curve[] curveUnite = Curve.JoinCurves(partiProfilo, RhinoMath.ZeroTolerance);
-        if (curveUnite.Length == 0 || curveUnite[0] == null || !curveUnite[0].IsValid)
+        if (restantiEstradosso + 1 < PuntiMinimiRamo || restantiIntradosso + 1 < PuntiMinimiRamo)
             return null;
 
-        NurbsCurve curvaNurbs = curveUnite[0].ToNurbsCurve();
-        return curvaNurbs != null && curvaNurbs.IsValid
-            ? curvaNurbs
-            : curveUnite[0];
+        List<Point3d> puntiEstradosso = [rami.Estradosso[0], .. rami.Estradosso.GetRange(1 + taglioUscita, restantiEstradosso)];
+        List<Point3d> puntiIntradosso = [.. rami.Intradosso.GetRange(taglioEntrata, restantiIntradosso), rami.Intradosso[^1]];
+
+        NurbsCurve? estradosso = FitRamo(puntiEstradosso, tolleranzaAssoluta, "Estradosso", diario);
+        NurbsCurve? intradosso = FitRamo(puntiIntradosso, tolleranzaAssoluta, "Intradosso", diario);
+
+        return estradosso is null || intradosso is null ? null : new RamiFittati(estradosso, intradosso);
     }
 
     /// <summary>
-    /// Sceglie automaticamente quanti punti togliere vicino al bordo d'entrata.
+    /// Il naso scelto: taglio, le due meta del naso, il profilo aperto che ne risulta.
+    /// </summary>
+    /// <param name="Taglio">Punti tolti su ogni ramo vicino al bordo d'entrata.</param>
+    /// <param name="Superiore">Meta del naso dall'estradosso al LE; null se si e usato il ripiego.</param>
+    /// <param name="Inferiore">Meta del naso dal LE all'intradosso; null se si e usato il ripiego.</param>
+    /// <param name="ScostamentoPercento">Scostamento dai punti del file nella zona del bordo d'entrata, in %c.</param>
+    /// <param name="ProfiloAperto">Curva unica TE -> estradosso -> LE -> intradosso -> TE.</param>
+    /// <param name="RaggioBordoEntrata">Raggio del cerchio del bordo d'entrata stimato dai punti del file.</param>
+    /// <param name="BulgeManualeScartato">Vero se un bulge scelto dall'utente dava un naso non valido ed e stato sostituito dall'automatico.</param>
+    /// <param name="RigheDiario">Righe del fit dei rami per il taglio scelto, da copiare nel diario.</param>
+    /// <param name="BulgeRipiegoEstradosso">Solo per il ripiego: bulge del raccordo unico, lato estradosso.</param>
+    /// <param name="BulgeRipiegoIntradosso">Solo per il ripiego: bulge del raccordo unico, lato intradosso.</param>
+    private sealed record SceltaBordoEntrata(
+        int Taglio,
+        MezzoNaso? Superiore,
+        MezzoNaso? Inferiore,
+        double ScostamentoPercento,
+        Curve ProfiloAperto,
+        double RaggioBordoEntrata,
+        bool BulgeManualeScartato,
+        List<string> RigheDiario,
+        double BulgeRipiegoEstradosso = 0.0,
+        double BulgeRipiegoIntradosso = 0.0)
+    {
+        /// <summary>Vero se il naso tondo non e riuscito e si e usato il raccordo unico fra i rami.</summary>
+        public bool Ripiego => Superiore is null || Inferiore is null;
+    }
+
+    /// <summary>
+    /// Sceglie il naso del profilo: taglio e bulge richiesti, oppure i migliori se l'utente lascia 0.
     /// </summary>
     /// <remarks>
-    /// Input: rami del profilo, curva originale, grado e taglio TE. Output: numero di punti LE con miglior compromesso fra distanza e curvatura.
+    /// Input: rami, taglio e bulge richiesti (0 = automatico, ciascuno per conto suo),
+    /// taglio al bordo d'uscita, tolleranza, punti del file, corda.
+    /// Output: il naso con il minimo scostamento dai punti del file nella zona del bordo
+    /// d'entrata (x/c sotto <see cref="AscissaZonaBordoEntrata"/>). Se nessun taglio da un
+    /// naso tondo valido si usa il RIPIEGO, il raccordo unico fra i rami
+    /// (<see cref="ScegliRaccordoUnico"/>); null solo se fallisce anche quello.
+    ///
+    /// Quando serve il ripiego: il naso tondo impone al LE la tangente e la curvatura del
+    /// cerchio stimato dai punti. Con pochi punti vicino al naso (2032c, clarky, e387) il
+    /// cerchio e incerto e il vincolo diventa troppo rigido: ogni coppia di bulge da un flesso.
+    ///
+    /// Passi:
+    ///   1. cerchio del bordo d'entrata stimato dai punti del file (una volta sola);
+    ///   2. per ogni taglio k (2..5 se automatico) i rami si approssimano una volta sola;
+    ///   3. per ogni meta si sceglie il miglior mezzo naso (<see cref="ScegliMezzoNaso"/>);
+    ///      se un bulge manuale non da un mezzo naso valido, si ripiega sull'automatico;
+    ///   4. si uniscono i quattro pezzi e si misura lo scostamento al bordo d'entrata;
+    ///      vince il k con lo scostamento minore (a parita il piu piccolo).
     /// </remarks>
-    private static int ScegliPuntiDaTogliereBordoEntrata(
-        RamiProfilo ramiProfilo,
-        Curve curvaProfiloOriginale,
-        int grado,
-        int puntiDaTogliereBordoUscita,
-        double bulgeBordoEntrataA,
-        double bulgeBordoEntrataB,
-        int puntiControlloRicostruzione)
+    private static SceltaBordoEntrata? ScegliBordoEntrata(
+        RamiProfilo rami,
+        int taglioRichiesto,
+        double bulgeEstradossoRichiesto,
+        double bulgeIntradossoRichiesto,
+        int taglioUscita,
+        double tolleranzaAssoluta,
+        List<PuntoDiControllo> puntiMisura,
+        double corda,
+        CancellationToken annullamento)
     {
-        int sceltaMigliore = 2;
-        double punteggioMigliore = double.MaxValue;
-        double scalaProfilo = Math.Max(curvaProfiloOriginale?.GetLength() ?? 1.0, RhinoMath.ZeroTolerance);
+        // Decisione di Luca (dic 2026): niente naso tondo, raccordo G3 fra i rami che segue
+        // il naso del file. Il codice del naso tondo resta sotto, non usato, finche Luca non
+        // conferma il nuovo raccordo; poi si puo togliere.
+        if (UsaRaccordoFraRami)
+            return ScegliRaccordoUnico(
+                rami, taglioRichiesto, bulgeEstradossoRichiesto, bulgeIntradossoRichiesto,
+                taglioUscita, tolleranzaAssoluta, puntiMisura, corda, annullamento);
 
-        for (int puntiDaTogliere = 1; puntiDaTogliere <= 5; puntiDaTogliere++)
+        // 1. Il cerchio dipende solo dai punti del file, non dal taglio.
+        CerchioBordoEntrata? cerchio = StimaCerchioBordoEntrata(rami);
+        if (cerchio is null)
+            return ScegliRaccordoUnico(
+                rami, taglioRichiesto, bulgeEstradossoRichiesto, bulgeIntradossoRichiesto,
+                taglioUscita, tolleranzaAssoluta, puntiMisura, corda, annullamento);
+
+        int[] tagli = taglioRichiesto > 0
+            ? [taglioRichiesto]
+            : [.. Enumerable.Range(TaglioBordoEntrataMinimoAutomatico, TaglioBordoEntrataMassimoAutomatico - TaglioBordoEntrataMinimoAutomatico + 1)];
+
+        SceltaBordoEntrata? migliore = null;
+
+        foreach (int taglio in tagli)
         {
-            Curve profiloAperto = CostruisciProfiloAperto(
-                ramiProfilo,
-                curvaProfiloOriginale,
-                grado,
-                puntiDaTogliere,
-                puntiDaTogliereBordoUscita,
-                bulgeBordoEntrataA,
-                bulgeBordoEntrataB,
-                puntiControlloRicostruzione,
-                null);
+            annullamento.ThrowIfCancellationRequested();
 
-            if (profiloAperto == null || !profiloAperto.IsValid)
+            // 2. Fit dei rami, con un diario proprio: si tiene solo quello del taglio vincente.
+            List<string> righeDiario = [];
+            RamiFittati? fit = FitRami(rami, taglio, taglioUscita, tolleranzaAssoluta, righeDiario);
+            if (fit is null)
                 continue;
 
-            double punteggio = CalcolaPunteggioTaglioBordoEntrata(profiloAperto, curvaProfiloOriginale, scalaProfilo);
-            if (punteggio < punteggioMigliore)
+            // Punti tolti fra la fine del ramo e il bordo d'entrata (esclusi entrambi):
+            // sono quelli che il naso deve avvicinare.
+            List<Point3d> toltiEstradosso = rami.Estradosso.GetRange(rami.Estradosso.Count - taglio, taglio - 1);
+            List<Point3d> toltiIntradosso = rami.Intradosso.GetRange(1, taglio - 1);
+
+            // 3. Meta superiore: dalla fine dell'estradosso al LE, nel verso di percorrenza.
+            Vector3d[] derivateEstradosso = fit.Estradosso.DerivativeAt(fit.Estradosso.Domain.T1, 3);
+            // Meta inferiore costruita AL CONTRARIO, dall'inizio dell'intradosso verso il LE:
+            // percorrere una curva all'indietro cambia segno alle derivate dispari (1a e 3a).
+            Vector3d[] derivateIntradosso = fit.Intradosso.DerivativeAt(fit.Intradosso.Domain.T0, 3);
+            if (derivateEstradosso is not { Length: >= 4 } || derivateIntradosso is not { Length: >= 4 })
+                continue;
+
+            bool manualeScartato = false;
+            MezzoNaso? superiore = ScegliMezzoNasoConRipiego(
+                fit.Estradosso.PointAtEnd, derivateEstradosso[1], derivateEstradosso[2], derivateEstradosso[3],
+                cerchio.Value, cerchio.Value.Tangente, toltiEstradosso, bulgeEstradossoRichiesto, ref manualeScartato);
+            MezzoNaso? inferiore = ScegliMezzoNasoConRipiego(
+                fit.Intradosso.PointAtStart, -derivateIntradosso[1], derivateIntradosso[2], -derivateIntradosso[3],
+                cerchio.Value, -cerchio.Value.Tangente, toltiIntradosso, bulgeIntradossoRichiesto, ref manualeScartato);
+            if (superiore is null || inferiore is null)
+                continue;
+
+            // La meta inferiore e stata costruita intradosso -> LE: la giriamo LE -> intradosso.
+            NurbsCurve nasoInferiore = inferiore.Value.Curva.DuplicateCurve() as NurbsCurve ?? inferiore.Value.Curva;
+            nasoInferiore.Reverse();
+
+            // 4. Profilo aperto e scostamento al bordo d'entrata.
+            Curve[] unite = Curve.JoinCurves(
+                [fit.Estradosso, superiore.Value.Curva, nasoInferiore, fit.Intradosso], TolleranzaUnione(tolleranzaAssoluta));
+            if (unite.Length != 1)
+                continue;
+
+            Curve profiloAperto = unite[0].ToNurbsCurve();
+            double scostamento = MisuraScostamenti(profiloAperto, puntiMisura, corda).BordoEntrata;
+            if (scostamento < (migliore?.ScostamentoPercento ?? double.MaxValue))
             {
-                punteggioMigliore = punteggio;
-                sceltaMigliore = puntiDaTogliere;
+                migliore = new SceltaBordoEntrata(
+                    taglio, superiore.Value, inferiore.Value with { Curva = nasoInferiore }, scostamento,
+                    profiloAperto, cerchio.Value.Raggio, manualeScartato, righeDiario);
             }
         }
 
-        return sceltaMigliore;
+        // Nessun naso tondo valido: ripiego sul raccordo unico fra i rami.
+        return migliore ?? ScegliRaccordoUnico(
+            rami, taglioRichiesto, bulgeEstradossoRichiesto, bulgeIntradossoRichiesto,
+            taglioUscita, tolleranzaAssoluta, puntiMisura, corda, annullamento);
     }
 
     /// <summary>
-    /// Calcola il punteggio usato per scegliere automaticamente il taglio del bordo d'entrata.
+    /// Ricostruisce un ramo con una cubica ai minimi quadrati: pochi punti di controllo, niente ondulazioni.
     /// </summary>
     /// <remarks>
-    /// Input: profilo aperto candidato, curva originale e scala del profilo. Output: punteggio; valori piu bassi indicano distanza minore e curvatura piu regolare.
+    /// Input: punti ordinati del ramo, tolleranza in unita modello, nome del ramo per il diario.
+    /// Output: NURBS cubica con gli estremi esatti.
+    /// Perche: l'interpolazione passa per ogni punto del file e ne copia il rumore (le
+    /// coordinate hanno 5 decimali), e il grafico di curvatura ondeggia. Prima si faceva
+    /// CreateNurbsCurveFit sull'interpolata: restituiva di nuovo l'interpolata (scarto 0),
+    /// quindi il ramo non veniva davvero ricostruito.
+    /// Passi: per n = 5..30 punti di controllo si calcola la cubica ai minimi quadrati
+    /// (<see cref="ApprossimazioneMinimiQuadrati"/>) e il suo scostamento dai punti del file.
+    /// Si sceglie la prima n in tolleranza senza ondulazioni di curvatura; se nessuna e
+    /// liscia, la prima in tolleranza; se nessuna sta in tolleranza, la piu vicina ai punti.
     /// </remarks>
-    private static double CalcolaPunteggioTaglioBordoEntrata(Curve profiloAperto, Curve curvaProfiloOriginale, double scalaProfilo)
+    private static NurbsCurve? FitRamo(List<Point3d> punti, double tolleranzaAssoluta, string nomeRamo, List<string>? diario)
     {
-        double distanza = CalcolaDistanzaMassimaDaCurva(profiloAperto, curvaProfiloOriginale);
-        int discontinuitaCurvatura = ContaDiscontinuitaCurvatura(profiloAperto);
-        double variazioneCurvatura = CalcolaVariazioneCurvaturaVicinoAlBordoEntrata(profiloAperto, scalaProfilo);
+        NurbsCurve? sceltaLiscia = null, sceltaInTolleranza = null, sceltaMigliore = null;
+        double scartoLiscia = 0, scartoInTolleranza = 0, scartoMigliore = double.MaxValue;
+        int massimo = Math.Min(PuntiControlloMassimiRamo, punti.Count - 1);
 
-        return distanza
-            + discontinuitaCurvatura * 0.05 * scalaProfilo
-            + variazioneCurvatura * 0.002 * scalaProfilo;
-    }
-
-    /// <summary>
-    /// Sceglie se usare il profilo ricostruito o mantenere la curva originale quando la ricostruzione peggiora il bordo d'entrata o si allontana troppo.
-    /// </summary>
-    /// <remarks>
-    /// Input: curva originale, curva ricostruita, tolleranza di ricostruzione come frazione della corda (0 = controllo distanza disattivato) e lunghezza della corda. Output: curva ricostruita se resta fedele e migliora la curvatura, altrimenti curva sui punti originali.
-    /// </remarks>
-    private static Curve ScegliProfiloFinale(
-        Curve curvaProfiloOriginale,
-        Curve curvaProfiloOriginaleCostruttiva,
-        Curve curvaProfiloRicostruita,
-        int modalitaChiusura,
-        double bulgeBordoUscitaA,
-        double bulgeBordoUscitaB,
-        double tolleranzaRicostruzione,
-        double lunghezzaCorda,
-        List<string> log,
-        out string messaggioScelta)
-    {
-        double scalaProfilo = Math.Max(curvaProfiloOriginale.GetLength(), RhinoMath.ZeroTolerance);
-        PunteggioCurvatura punteggioOriginale = CalcolaPunteggioCurvaturaBordoEntrata(curvaProfiloOriginale, scalaProfilo);
-        PunteggioCurvatura punteggioRicostruito = CalcolaPunteggioCurvaturaBordoEntrata(curvaProfiloRicostruita, scalaProfilo);
-        bool costruttivaValida = curvaProfiloOriginaleCostruttiva != null && curvaProfiloOriginaleCostruttiva.IsValid;
-        double corda = Math.Max(lunghezzaCorda, RhinoMath.ZeroTolerance);
-        double distanzaRicostruita = CalcolaDistanzaMassimaDaCurva(curvaProfiloRicostruita, curvaProfiloOriginale);
-        bool ricostruzioneTroppoLontana = tolleranzaRicostruzione > 0.0 && distanzaRicostruita > tolleranzaRicostruzione * corda;
-        bool usaOriginale = costruttivaValida
-            && (ricostruzioneTroppoLontana || punteggioOriginale.CompareTo(punteggioRicostruito) < 0);
-
-        RegistraLog(log, $"Confronto curvatura bordo entrata: originale {punteggioOriginale.CambiConcavita} cambi di concavita, ricostruita {punteggioRicostruito.CambiConcavita}");
-        RegistraLog(log, string.Format(
-            CultureInfo.InvariantCulture,
-            "Distanza ricostruita dall'originale: {0:0.###}% corda (soglia {1:0.###}%{2})",
-            100.0 * distanzaRicostruita / corda,
-            100.0 * tolleranzaRicostruzione,
-            tolleranzaRicostruzione > 0.0 ? string.Empty : ", controllo disattivato"));
-        RegistraLog(log, usaOriginale
-            ? ricostruzioneTroppoLontana
-                ? "Scelta: curva sui punti originali (ricostruzione oltre tolleranza)"
-                : "Scelta: curva sui punti originali (curvatura migliore al bordo entrata)"
-            : "Scelta: curva ricostruita");
-
-        messaggioScelta = usaOriginale
-            ? ricostruzioneTroppoLontana
-                ? string.Format(CultureInfo.InvariantCulture, "Orig Dist {0:0.###}%c", 100.0 * distanzaRicostruita / corda)
-                : $"Orig Curv {punteggioOriginale.CambiConcavita}/{punteggioRicostruito.CambiConcavita}"
-            : $"Rebuild Curv {punteggioRicostruito.CambiConcavita}/{punteggioOriginale.CambiConcavita}";
-
-        Curve curvaScelta = usaOriginale
-            ? curvaProfiloOriginaleCostruttiva
-            : curvaProfiloRicostruita;
-
-        return ApplicaChiusuraRichiesta(curvaScelta, modalitaChiusura, curvaProfiloOriginale, bulgeBordoUscitaA, bulgeBordoUscitaB, log);
-    }
-
-    /// <summary>
-    /// Costruisce una candidata basata sui punti originali ma con i tagli richiesti ai bordi.
-    /// </summary>
-    /// <remarks>
-    /// Input: rami originali, curva originale, grado, punti da togliere a LE/TE e tolleranza fair. Output: curva aperta che conserva la curvatura originale e rispetta i tagli costruttivi.
-    /// </remarks>
-    private static Curve CostruisciProfiloOriginaleCostruttivo(
-        RamiProfilo ramiProfilo,
-        Curve curvaProfiloOriginale,
-        int grado,
-        int puntiDaTogliereBordoEntrata,
-        int puntiDaTogliereBordoUscita,
-        double tolleranzaFairAssoluta,
-        List<string> log)
-    {
-        List<Point3d> estradosso = TagliaEstremiRamo(ramiProfilo.PuntiEstradosso, puntiDaTogliereBordoUscita, puntiDaTogliereBordoEntrata);
-        List<Point3d> intradosso = TagliaEstremiRamo(ramiProfilo.PuntiIntradosso, puntiDaTogliereBordoEntrata, puntiDaTogliereBordoUscita);
-        List<Point3d> punti = new List<Point3d>();
-        AggiungiPuntiSenzaDuplicati(punti, estradosso);
-        AggiungiPuntiSenzaDuplicati(punti, intradosso.Skip(1));
-
-        Curve curva = CostruisciCurvaInterpolata(punti, grado);
-        return curva != null && curva.IsValid
-            ? ApplicaFairProfilo(curva, curvaProfiloOriginale, 5, tolleranzaFairAssoluta, "Fair curva sui punti originali", log)
-            : null;
-    }
-
-    /// <summary>
-    /// Applica la chiusura richiesta dall'utente alla curva scelta dal confronto di curvatura.
-    /// </summary>
-    /// <remarks>
-    /// Input: curva scelta, modalita di chiusura e curva originale di riferimento. Output: curva aperta, chiusa con linea, blend di tangenza o blend di curvatura.
-    /// </remarks>
-    private static Curve ApplicaChiusuraRichiesta(Curve curvaScelta, int modalitaChiusura, Curve curvaProfiloOriginale, double bulgeBordoUscitaA, double bulgeBordoUscitaB, List<string> log)
-    {
-        if (curvaScelta == null || !curvaScelta.IsValid)
-            return curvaScelta;
-
-        if (BordoUscitaCoincidente(curvaScelta))
+        for (int numeroPuntiControllo = PuntiControlloMinimiRamo; numeroPuntiControllo <= massimo; numeroPuntiControllo++)
         {
-            RegistraLog(log, "Chiusura: estremi del bordo uscita gia coincidenti, curva chiusa senza raccordo");
-            return ChiudiCurvaCoincidente(curvaScelta);
-        }
-
-        if (modalitaChiusura == 0)
-        {
-            RegistraLog(log, "Chiusura: nessuna (modalita 0), curva lasciata aperta");
-            return curvaScelta;
-        }
-
-        if (modalitaChiusura >= 2)
-            curvaScelta = PreservaTangenzeBordoUscita(curvaScelta, curvaProfiloOriginale, log);
-
-        Curve raccordoBordoUscita = CreaChiusuraBordoUscita(curvaScelta, modalitaChiusura, curvaProfiloOriginale, bulgeBordoUscitaA, bulgeBordoUscitaB, log);
-        if (raccordoBordoUscita == null || !raccordoBordoUscita.IsValid)
-        {
-            RegistraLog(log, "Chiusura fallita: curva lasciata aperta");
-            return curvaScelta;
-        }
-
-        Curve curvaChiusa = CreaCurvaUnitaProfilo(new[] { curvaScelta, raccordoBordoUscita });
-        if (curvaChiusa != null && curvaChiusa.IsValid)
-        {
-            RegistraLog(log, $"Chiusura completata: modalita {modalitaChiusura} ({(modalitaChiusura == 1 ? "linea" : modalitaChiusura == 2 ? "tangenza" : "curvatura")})");
-            return curvaChiusa;
-        }
-
-        RegistraLog(log, "Unione della chiusura fallita: curva lasciata aperta");
-        return curvaScelta;
-    }
-
-    /// <summary>
-    /// Riporta le tangenze del bordo d'uscita della curva scelta a quelle del profilo originale.
-    /// </summary>
-    /// <remarks>
-    /// Input: curva aperta TE-LE-TE e curva originale di riferimento. Output: curva con tangenza iniziale e finale riallineate ai dati, cosi il blend di chiusura al TE aggancia le direzioni vere del profilo e non quelle alterate dalla ricostruzione.
-    /// </remarks>
-    private static Curve PreservaTangenzeBordoUscita(Curve curvaScelta, Curve curvaProfiloOriginale, List<string> log)
-    {
-        if (curvaScelta == null || !curvaScelta.IsValid || curvaProfiloOriginale == null || !curvaProfiloOriginale.IsValid)
-            return curvaScelta;
-
-        NurbsCurve curvaNurbs = curvaScelta.ToNurbsCurve();
-        if (curvaNurbs == null || !curvaNurbs.IsValid)
-            return curvaScelta;
-
-        bool inizioAllineato = AllineaTangenteEstremo(curvaNurbs, curvaProfiloOriginale, impostaFine: false);
-        bool fineAllineata = AllineaTangenteEstremo(curvaNurbs, curvaProfiloOriginale, impostaFine: true);
-        RegistraLog(log, $"Tangenze bordo uscita riallineate all'originale prima della chiusura: inizio {(inizioAllineato ? "si" : "no")}, fine {(fineAllineata ? "si" : "no")}");
-
-        return (inizioAllineato || fineAllineata) && curvaNurbs.IsValid
-            ? curvaNurbs
-            : curvaScelta;
-    }
-
-    /// <summary>
-    /// Impone su un estremo della curva la tangente letta dal profilo originale nello stesso punto.
-    /// </summary>
-    /// <remarks>
-    /// Input: curva NURBS da correggere, curva originale di riferimento e scelta inizio/fine. Output: true se la tangente e stata imposta senza spostare il punto estremo.
-    /// </remarks>
-    private static bool AllineaTangenteEstremo(NurbsCurve curva, Curve curvaProfiloOriginale, bool impostaFine)
-    {
-        Point3d puntoEstremo = impostaFine ? curva.PointAtEnd : curva.PointAtStart;
-        if (!curvaProfiloOriginale.ClosestPoint(puntoEstremo, out double parametroOriginale))
-            return false;
-
-        Vector3d tangenteOriginale = curvaProfiloOriginale.TangentAt(parametroOriginale);
-        Vector3d tangenteAttuale = impostaFine ? curva.TangentAtEnd : curva.TangentAtStart;
-        if (!tangenteOriginale.Unitize() || !tangenteAttuale.Unitize())
-            return false;
-
-        if (tangenteOriginale * tangenteAttuale < 0.0)
-            tangenteOriginale.Reverse();
-
-        return curva.SetEndCondition(
-            impostaFine,
-            NurbsCurve.NurbsCurveEndConditionType.Tangency,
-            puntoEstremo,
-            tangenteOriginale);
-    }
-
-    /// <summary>
-    /// Calcola il punteggio della curva di curvatura nella zona del bordo d'entrata.
-    /// </summary>
-    /// <remarks>
-    /// Input: curva del profilo e scala del profilo. Output: numero cambi di concavita e rugosita della curva di curvatura.
-    /// </remarks>
-    private static PunteggioCurvatura CalcolaPunteggioCurvaturaBordoEntrata(Curve curva, double scalaProfilo)
-    {
-        List<Point3d> curvaAnalisi = EstraiCurvaAnalisiCurvaturaVicinoAlBordoEntrata(curva, scalaProfilo);
-        if (curvaAnalisi.Count < 3)
-            return new PunteggioCurvatura(int.MaxValue, double.MaxValue);
-
-        int cambiConcavita = ContaCambiConcavitaPolilinea(curvaAnalisi);
-        double rugosita = CalcolaRugositaPolilinea(curvaAnalisi, scalaProfilo);
-        return new PunteggioCurvatura(cambiConcavita, rugosita);
-    }
-
-    /// <summary>
-    /// Estrae una polilinea equivalente alla curva di analisi della curvatura vicino al bordo d'entrata.
-    /// </summary>
-    /// <remarks>
-    /// Input: curva del profilo e scala geometrica. Output: punti finali dei vettori di curvatura, usati come curva di analisi.
-    /// </remarks>
-    private static List<Point3d> EstraiCurvaAnalisiCurvaturaVicinoAlBordoEntrata(Curve curva, double scalaProfilo)
-    {
-        double[] parametri = EstraiParametriCampionamento(curva, 81);
-        List<Point3d> punti = parametri.Select(curva.PointAt).ToList();
-        List<Point3d> curvaAnalisi = new List<Point3d>();
-        if (punti.Count < 5)
-            return curvaAnalisi;
-
-        int indiceBordoEntrata = TrovaIndiceAscissaMinima(punti);
-        int inizio = Math.Max(0, indiceBordoEntrata - 12);
-        int fine = Math.Min(punti.Count - 1, indiceBordoEntrata + 12);
-        double scalaCurvatura = scalaProfilo * scalaProfilo * 0.025;
-
-        for (int i = inizio; i <= fine; i++)
-            curvaAnalisi.Add(punti[i] + curva.CurvatureAt(parametri[i]) * scalaCurvatura);
-
-        return curvaAnalisi;
-    }
-
-    /// <summary>
-    /// Conta i cambi di concavita sulla polilinea di analisi della curvatura.
-    /// </summary>
-    /// <remarks>
-    /// Input: punti della curva di analisi. Output: numero di inversioni del segno della curvatura discreta.
-    /// </remarks>
-    private static int ContaCambiConcavitaPolilinea(List<Point3d> punti)
-    {
-        int cambi = 0;
-        int segnoPrecedente = 0;
-
-        for (int i = 1; i < punti.Count - 1; i++)
-        {
-            Vector3d prima = punti[i] - punti[i - 1];
-            Vector3d seconda = punti[i + 1] - punti[i];
-            double prodottoVettoriale = prima.X * seconda.Y - prima.Y * seconda.X;
-            int segno = SegnoConTolleranza(prodottoVettoriale, prima.Length * seconda.Length);
-            if (segno == 0)
+            NurbsCurve? candidata = ApprossimazioneMinimiQuadrati.Approssima(punti, numeroPuntiControllo);
+            if (candidata is null)
                 continue;
 
-            if (segnoPrecedente != 0 && segno != segnoPrecedente)
-                cambi++;
+            double scarto = ScartoDaiPunti(candidata, punti);
+            if (scarto < scartoMigliore)
+                (sceltaMigliore, scartoMigliore) = (candidata, scarto);
 
-            segnoPrecedente = segno;
-        }
-
-        return cambi;
-    }
-
-    /// <summary>
-    /// Calcola la rugosita della curva di analisi della curvatura.
-    /// </summary>
-    /// <remarks>
-    /// Input: punti della curva di analisi e scala del profilo. Output: somma normalizzata delle variazioni angolari.
-    /// </remarks>
-    private static double CalcolaRugositaPolilinea(List<Point3d> punti, double scalaProfilo)
-    {
-        double rugosita = 0.0;
-        for (int i = 1; i < punti.Count - 1; i++)
-        {
-            Vector3d prima = punti[i] - punti[i - 1];
-            Vector3d seconda = punti[i + 1] - punti[i];
-            if (!prima.Unitize() || !seconda.Unitize())
+            if (scarto > tolleranzaAssoluta)
                 continue;
 
-            rugosita += 1.0 - Math.Clamp(prima * seconda, -1.0, 1.0);
-        }
+            if (sceltaInTolleranza is null)
+                (sceltaInTolleranza, scartoInTolleranza) = (candidata, scarto);
 
-        return rugosita;
-    }
-
-    /// <summary>
-    /// Conta le discontinuita di curvatura rilevate da Rhino sulla curva aperta candidata.
-    /// </summary>
-    /// <remarks>
-    /// Input: curva del profilo aperto. Output: numero di punti in cui Rhino rileva perdita di continuita G2.
-    /// </remarks>
-    private static int ContaDiscontinuitaCurvatura(Curve curva)
-    {
-        int conteggio = 0;
-        double parametro = curva.Domain.T0;
-        double fine = curva.Domain.T1;
-        double passo = curva.Domain.Length * 1e-8;
-
-        while (curva.GetNextDiscontinuity(Continuity.G2_continuous, parametro, fine, out double parametroDiscontinuita))
-        {
-            if (parametroDiscontinuita > curva.Domain.T0 + passo && parametroDiscontinuita < curva.Domain.T1 - passo)
-                conteggio++;
-
-            parametro = parametroDiscontinuita + passo;
-            if (parametro >= fine)
-                break;
-        }
-
-        return conteggio;
-    }
-
-    /// <summary>
-    /// Misura quanto varia la curvatura nella zona del bordo d'entrata.
-    /// </summary>
-    /// <remarks>
-    /// Input: curva candidata e scala del profilo. Output: somma normalizzata dei salti di curvatura attorno al punto di ascissa minima.
-    /// </remarks>
-    private static double CalcolaVariazioneCurvaturaVicinoAlBordoEntrata(Curve curva, double scalaProfilo)
-    {
-        double[] parametri = EstraiParametriCampionamento(curva, 81);
-        List<Point3d> punti = parametri.Select(curva.PointAt).ToList();
-        if (punti.Count < 5)
-            return double.MaxValue;
-
-        int indiceBordoEntrata = TrovaIndiceAscissaMinima(punti);
-        int inizio = Math.Max(0, indiceBordoEntrata - 8);
-        int fine = Math.Min(punti.Count - 1, indiceBordoEntrata + 8);
-        Vector3d curvaturaPrecedente = Vector3d.Unset;
-        double variazione = 0.0;
-
-        for (int i = inizio; i <= fine; i++)
-        {
-            Vector3d curvatura = curva.CurvatureAt(parametri[i]);
-            if (curvaturaPrecedente.IsValid)
-                variazione += (curvatura - curvaturaPrecedente).Length * scalaProfilo;
-
-            curvaturaPrecedente = curvatura;
-        }
-
-        return variazione;
-    }
-
-    /// <summary>
-    /// Applica il fair di Rhino piu volte alla curva finale senza accettare deformazioni eccessive.
-    /// </summary>
-    /// <remarks>
-    /// Input: profilo ricostruito, curva originale di riferimento, numero di passate fair e tolleranza in unita modello con lo stesso significato del comando Fair di Rhino. Output: curva fair se resta entro tolleranza dall'originale, altrimenti la curva di partenza; con tolleranza zero il fair e disattivato.
-    /// </remarks>
-    private static Curve ApplicaFairProfilo(Curve curvaProfilo, Curve curvaProfiloOriginale, int numeroPassate, double tolleranzaDistanza, string etichetta, List<string> log)
-    {
-        if (curvaProfilo == null || !curvaProfilo.IsValid || numeroPassate <= 0 || tolleranzaDistanza <= 0.0)
-        {
-            if (tolleranzaDistanza <= 0.0)
-                RegistraLog(log, $"{etichetta}: disattivato (tolleranza 0)");
-
-            return curvaProfilo;
-        }
-
-        Curve curvaFair = curvaProfilo;
-        double tolleranzaAngolo = RhinoMath.ToRadians(1.0);
-        int passateAccettate = 0;
-
-        for (int i = 0; i < numeroPassate; i++)
-        {
-            Curve candidata = curvaFair.Fair(
-                tolleranzaDistanza,
-                tolleranzaAngolo,
-                1,
-                1,
-                10);
-
-            if (candidata == null || !candidata.IsValid)
-                break;
-
-            if (CalcolaDistanzaMassimaDaCurva(candidata, curvaProfiloOriginale) > tolleranzaDistanza)
-                break;
-
-            curvaFair = candidata;
-            passateAccettate++;
-        }
-
-        RegistraLog(log, $"{etichetta}: {passateAccettate} passate accettate su {numeroPassate}, scostamento dall'originale {FormattaNumero(CalcolaDistanzaMassimaDaCurva(curvaFair, curvaProfiloOriginale))}");
-
-        return curvaFair;
-    }
-
-    /// <summary>
-    /// Ricostruisce un ramo con il numero di punti di controllo richiesto e sceglie la soluzione piu vicina al profilo originale.
-    /// </summary>
-    /// <remarks>
-    /// Input: punti del ramo ordinati, grado richiesto, punti da togliere a inizio/fine ramo, curva originale e punti di controllo della ricostruzione. Output: curva ricostruita del ramo, oppure null se non ci sono abbastanza punti. Con 9 punti di controllo si ottiene la Bezier singola storica.
-    /// </remarks>
-    private static Curve RicostruisciRamoBezier(
-        List<Point3d> puntiRamo,
-        int grado,
-        int puntiDaTogliereInizio,
-        int puntiDaTogliereFine,
-        Curve curvaProfiloOriginale,
-        int puntiControlloRicostruzione,
-        string nomeRamo,
-        List<string> log)
-    {
-        List<Point3d> puntiTagliati = TagliaEstremiRamo(puntiRamo, puntiDaTogliereInizio, puntiDaTogliereFine);
-        Curve curvaRamo = CostruisciCurvaInterpolata(puntiTagliati, grado);
-        if (curvaRamo == null || !curvaRamo.IsValid)
-        {
-            RegistraLog(log, $"Ramo {nomeRamo}: interpolazione fallita");
-            return null;
-        }
-
-        int puntiControllo = Math.Max(4, puntiControlloRicostruzione);
-        int gradoRicostruzione = Math.Min(8, puntiControllo - 1);
-
-        List<Curve> candidate = new List<Curve>();
-        Curve curvaRicostruita = curvaRamo.Rebuild(puntiControllo, gradoRicostruzione, preserveTangents: true);
-        if (curvaRicostruita != null && curvaRicostruita.IsValid)
-            candidate.Add(curvaRicostruita);
-
-        Curve curvaRicostruitaSenzaTangenti = curvaRamo.Rebuild(puntiControllo, gradoRicostruzione, preserveTangents: false);
-        if (curvaRicostruitaSenzaTangenti != null && curvaRicostruitaSenzaTangenti.IsValid)
-            candidate.Add(curvaRicostruitaSenzaTangenti);
-
-        List<Point3d> puntiBezier = CampionaPuntiEquidistanti(curvaRamo, puntiControllo);
-        Curve curvaBezier = NurbsCurve.Create(false, gradoRicostruzione, puntiBezier);
-        if (curvaBezier != null && curvaBezier.IsValid)
-            candidate.Add(curvaBezier);
-
-        Curve curvaScelta = ScegliCurvaPiuVicina(candidate, curvaProfiloOriginale);
-        if (curvaScelta == null)
-        {
-            RegistraLog(log, $"Ramo {nomeRamo}: nessuna candidata valida");
-            return null;
-        }
-
-        string tipoCandidata = curvaScelta == curvaRicostruita
-            ? "rebuild con tangenti"
-            : curvaScelta == curvaRicostruitaSenzaTangenti
-                ? "rebuild senza tangenti"
-                : "campionata per punti di controllo";
-        RegistraLog(log, $"Ramo {nomeRamo}: {puntiTagliati.Count} punti -> {puntiControllo} punti di controllo grado {gradoRicostruzione}, candidata: {tipoCandidata}, scostamento {FormattaNumero(CalcolaDistanzaMassimaDaCurva(curvaScelta, curvaProfiloOriginale))}");
-
-        return curvaScelta;
-    }
-
-    /// <summary>
-    /// Crea il raccordo al bordo d'entrata usando il verso corretto richiesto da RhinoCommon.
-    /// </summary>
-    /// <remarks>
-    /// Input: estradosso TE-LE, intradosso LE-TE e bulge richiesti dall'utente (0 = automatico). Output: raccordo G2 fra fine estradosso e inizio intradosso.
-    /// </remarks>
-    private static Curve CreaRaccordoBordoEntrata(
-        Curve estradosso,
-        Curve intradosso,
-        Curve curvaProfiloOriginale,
-        double bulgeRichiestoA,
-        double bulgeRichiestoB,
-        List<string> log)
-    {
-        return CreaBlendPiuVicinoAllaCurvaOriginale(
-            estradosso,
-            intradosso,
-            BlendContinuity.Curvature,
-            curvaProfiloOriginale,
-            bulgeRichiestoA,
-            bulgeRichiestoB,
-            "Raccordo bordo entrata",
-            log);
-    }
-
-    /// <summary>
-    /// Toglie il numero richiesto di punti all'inizio e alla fine del ramo.
-    /// </summary>
-    /// <remarks>
-    /// Input: punti del ramo e numero di punti da togliere a inizio/fine. Output: lista tagliata; se il ramo e troppo corto restituisce la lista originale.
-    /// </remarks>
-    private static List<Point3d> TagliaEstremiRamo(
-        List<Point3d> puntiRamo,
-        int puntiDaTogliereInizio,
-        int puntiDaTogliereFine)
-    {
-        if (puntiRamo == null || puntiDaTogliereInizio + puntiDaTogliereFine <= 0)
-            return puntiRamo;
-
-        int puntiTotaliDaTogliere = puntiDaTogliereInizio + puntiDaTogliereFine;
-        if (puntiRamo.Count <= puntiTotaliDaTogliere)
-            return puntiRamo;
-
-        return puntiRamo
-            .Skip(puntiDaTogliereInizio)
-            .Take(puntiRamo.Count - puntiTotaliDaTogliere)
-            .ToList();
-    }
-
-    /// <summary>
-    /// Campiona punti equidistanti lungo una curva.
-    /// </summary>
-    /// <remarks>
-    /// Input: curva e numero di punti richiesti. Output: punti sulla curva distribuiti per lunghezza.
-    /// </remarks>
-    private static List<Point3d> CampionaPuntiEquidistanti(Curve curva, int numeroPunti)
-    {
-        double[] parametri = curva.DivideByCount(numeroPunti - 1, includeEnds: true);
-        if (parametri != null && parametri.Length == numeroPunti)
-            return parametri.Select(curva.PointAt).ToList();
-
-        return EstraiPuntiPassantiSuCurva(curva, numeroPunti);
-    }
-
-    /// <summary>
-    /// Crea la chiusura al bordo d'uscita secondo l'input dell'utente.
-    /// </summary>
-    /// <remarks>
-    /// Input: profilo aperto TE-LE-TE, modalita di chiusura e bulge richiesti dall'utente (0 = automatico). Output: nessuna chiusura, segmento, blend di tangenza o blend di curvatura.
-    /// </remarks>
-    private static Curve CreaChiusuraBordoUscita(
-        Curve profiloAperto,
-        int modalitaChiusura,
-        Curve curvaProfiloOriginale,
-        double bulgeRichiestoA,
-        double bulgeRichiestoB,
-        List<string> log)
-    {
-        if (modalitaChiusura <= 0)
-            return null;
-
-        if (modalitaChiusura == 1)
-        {
-            RegistraLog(log, "Chiusura bordo uscita: segmento lineare");
-            return new LineCurve(profiloAperto.PointAtEnd, profiloAperto.PointAtStart);
-        }
-
-        BlendContinuity continuita = modalitaChiusura == 2
-            ? BlendContinuity.Tangency
-            : BlendContinuity.Curvature;
-
-        if (BordoUscitaStessaAscissa(profiloAperto))
-        {
-            double bulgeA = bulgeRichiestoA > 0.0 ? bulgeRichiestoA : 1.0;
-            double bulgeB = bulgeRichiestoB > 0.0 ? bulgeRichiestoB : 1.0;
-            RegistraLog(log, $"Chiusura bordo uscita: blend diretto (estremi allineati verticalmente), bulge A {FormattaNumero(bulgeA)}, bulge B {FormattaNumero(bulgeB)}");
-            return Curve.CreateBlendCurve(
-                profiloAperto,
-                profiloAperto,
-                continuita,
-                bulgeA,
-                bulgeB);
-        }
-
-        return CreaBlendBordoUscitaPiuStabile(
-            profiloAperto,
-            continuita,
-            curvaProfiloOriginale,
-            bulgeRichiestoA,
-            bulgeRichiestoB,
-            log);
-    }
-
-    /// <summary>
-    /// Verifica se i due estremi del bordo d'uscita coincidono geometricamente.
-    /// </summary>
-    /// <remarks>
-    /// Input: profilo aperto. Output: true se inizio e fine curva sono lo stesso punto entro tolleranza Rhino.
-    /// </remarks>
-    private static bool BordoUscitaCoincidente(Curve profiloAperto)
-    {
-        return profiloAperto.PointAtStart.DistanceTo(profiloAperto.PointAtEnd) <= RhinoMath.ZeroTolerance;
-    }
-
-    /// <summary>
-    /// Chiude una curva i cui estremi coincidono senza aggiungere raccordi o segmenti.
-    /// </summary>
-    /// <remarks>
-    /// Input: profilo aperto con estremi coincidenti. Output: copia chiusa geometricamente se Rhino riesce, altrimenti curva originale.
-    /// </remarks>
-    private static Curve ChiudiCurvaCoincidente(Curve profiloAperto)
-    {
-        Curve profiloChiuso = profiloAperto.DuplicateCurve();
-        return profiloChiuso.MakeClosed(RhinoMath.ZeroTolerance)
-            ? profiloChiuso
-            : profiloAperto;
-    }
-
-    /// <summary>
-    /// Verifica se i due estremi del bordo d'uscita hanno la stessa ascissa senza coincidere.
-    /// </summary>
-    /// <remarks>
-    /// Input: profilo aperto. Output: true se start/end hanno stessa X ma punto diverso.
-    /// </remarks>
-    private static bool BordoUscitaStessaAscissa(Curve profiloAperto)
-    {
-        bool quasiAllineatiVerticalmente = BordiUscitaQuasiAllineatiVerticalmente(
-            profiloAperto.PointAtStart,
-            profiloAperto.PointAtEnd);
-
-        return quasiAllineatiVerticalmente && !BordoUscitaCoincidente(profiloAperto);
-    }
-
-    /// <summary>
-    /// Crea il raccordo al bordo d'uscita evitando rigonfiamenti fuori dal corridoio verticale dei due estremi TE.
-    /// </summary>
-    /// <remarks>
-    /// Input: profilo aperto, continuita richiesta, curva originale e bulge richiesti dall'utente (0 = ricerca automatica su quel lato). Output: raccordo TE piu vicino all'originale senza pancette verticali.
-    /// </remarks>
-    private static Curve CreaBlendBordoUscitaPiuStabile(
-        Curve profiloAperto,
-        BlendContinuity continuita,
-        Curve curvaProfiloOriginale,
-        double bulgeRichiestoA,
-        double bulgeRichiestoB,
-        List<string> log)
-    {
-        double[] valoriBulgeA = ValoriBulgeCandidati(bulgeRichiestoA);
-        double[] valoriBulgeB = ValoriBulgeCandidati(bulgeRichiestoB);
-        Curve raccordoMigliore = null;
-        double punteggioMigliore = double.MaxValue;
-        double bulgeMiglioreA = 0.0;
-        double bulgeMiglioreB = 0.0;
-        double scalaProfilo = Math.Max(curvaProfiloOriginale?.GetLength() ?? 1.0, RhinoMath.ZeroTolerance);
-
-        foreach (double bulgeA in valoriBulgeA)
-        {
-            foreach (double bulgeB in valoriBulgeB)
+            if (ContaOndulazioni(candidata) == 0)
             {
-                Curve raccordo = Curve.CreateBlendCurve(
-                    profiloAperto,
-                    profiloAperto,
-                    continuita,
-                    bulgeA,
-                    bulgeB);
+                (sceltaLiscia, scartoLiscia) = (candidata, scarto);
+                break;
+            }
+        }
 
-                if (raccordo == null || !raccordo.IsValid)
+        (NurbsCurve? scelta, double scartoScelto, string nota) =
+            sceltaLiscia is not null ? (sceltaLiscia, scartoLiscia, "liscia")
+            : sceltaInTolleranza is not null ? (sceltaInTolleranza, scartoInTolleranza, "in tolleranza ma con ondulazioni")
+            : (sceltaMigliore, scartoMigliore, "fuori tolleranza, la piu vicina");
+
+        if (scelta is null)
+        {
+            RegistraLog(diario, $"{nomeRamo}: minimi quadrati non riusciti, uso l'interpolazione dei {punti.Count} punti");
+            return Curve.CreateInterpolatedCurve(punti, 3)?.ToNurbsCurve();
+        }
+
+        RegistraLog(diario,
+            $"{nomeRamo}: {punti.Count} punti -> cubica ai minimi quadrati con {scelta.Points.Count} punti di controllo ({nota}), scarto massimo {FormattaNumero(scartoScelto)}");
+        return scelta;
+    }
+
+    /// <summary>Distanza massima fra i punti del ramo e la curva.</summary>
+    private static double ScartoDaiPunti(Curve curva, List<Point3d> punti) =>
+        punti.Max(punto => curva.ClosestPoint(punto, out double parametro) ? punto.DistanceTo(curva.PointAt(parametro)) : double.MaxValue);
+
+    /// <summary>Tolleranza per unire i pezzi: molto piu stretta del fit, cosi l'unione non sposta nulla.</summary>
+    private static double TolleranzaUnione(double tolleranzaAssoluta) => Math.Max(RhinoMath.SqrtEpsilon, 1e-3 * tolleranzaAssoluta);
+
+    #endregion
+
+    #region Raccordo al bordo d'entrata
+
+    /// <summary>Vero: il naso e il raccordo G3 fra i rami (metodo attuale). Falso: naso tondo (vecchio).</summary>
+    private const bool UsaRaccordoFraRami = true;
+
+    /// <summary>Bulge provati per ogni lato del raccordo (velocita all'estremo = bulge x distanza fra gli estremi).</summary>
+    private static readonly double[] BulgeRaccordo = [0.2, 0.3, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0];
+
+    /// <summary>Pesi della liscezza rispetto alla vicinanza ai punti tolti: dal piu fedele al piu liscio.</summary>
+    private static readonly double[] PesiLiscezza = [0.03, 0.1, 0.3, 1.0];
+
+    /// <summary>
+    /// Controlli di forma del raccordo, dal piu severo al piu permissivo.
+    /// </summary>
+    /// <remarks>
+    /// CurvaturaMinima: la curvatura nel raccordo non scende sotto questa frazione della minore
+    /// delle curvature agli estremi (niente tratti piatti, niente flessi).
+    /// PiccoMassimo: la curvatura non supera questo multiplo della maggiore delle due agli estremi.
+    /// Si usa il primo livello che da almeno un raccordo valido: i profili con il naso molto
+    /// aguzzo e pochi punti (2032c, e387) passano solo dal terzo. Non c'e un livello "accetta
+    /// tutto": con flessi o cappi (es. nacam12, file con pochi punti e un punto sbagliato)
+    /// il ricostruttore usa la curva sui punti del file, come faceva AirCoDe GH1.
+    /// </remarks>
+    private static readonly (double CurvaturaMinima, double PiccoMassimo)[] LivelliForma =
+        [(0.9, 4.0), (0.5, 8.0), (1e-4, double.PositiveInfinity)];
+
+    /// <summary>Quanti dei primi livelli di forma valgono per i valori manuali: quelli che danno un naso buono.</summary>
+    private const int LivelliSevere = 2;
+
+    /// <summary>Quanto il raccordo puo superare il bordo d'entrata del file, in frazione di corda.</summary>
+    private const double SporgenzaMassimaBordoEntrata = 3e-4;
+
+    /// <summary>Campioni lungo il raccordo per le misure e per proiettare i punti tolti.</summary>
+    private const int CampioniRaccordo = 300;
+
+    /// <summary>Volte in cui si ricalcolano i parametri dei punti tolti sul raccordo.</summary>
+    private const int IterazioniParametri = 4;
+
+    /// <summary>
+    /// Derivate di un estremo del raccordo: punto e derivate 1a, 2a, 3a del ramo nel verso di percorrenza.
+    /// </summary>
+    private readonly record struct EstremoRaccordo(Point3d Punto, Vector3d D1, Vector3d D2, Vector3d D3);
+
+    /// <summary>Un raccordo candidato con le sue misure.</summary>
+    private readonly record struct CandidatoRaccordo(NurbsCurve Curva, double Scarto, double BulgeEstradosso, double BulgeIntradosso);
+
+    /// <summary>
+    /// Raccordo G3 dalla fine dell'estradosso all'inizio dell'intradosso, che segue il naso del file.
+    /// </summary>
+    /// <remarks>
+    /// Input: rami, taglio e bulge richiesti (0 = automatico), taglio al bordo d'uscita,
+    /// tolleranza, punti del file, corda. Output: il profilo aperto con il raccordo scelto.
+    ///
+    /// Passi:
+    ///   1. per ogni taglio k (1..5 se automatico) si approssimano i rami e si prendono i
+    ///      punti tolti al naso (compreso il LE): sono la forma che il raccordo deve seguire;
+    ///   2. per ogni coppia di bulge e ogni peso di liscezza si costruisce il raccordo
+    ///      (<see cref="CreaRaccordo"/>) e si scartano quelli che non passano i controlli di
+    ///      forma (<see cref="FormaAccettabile"/>);
+    ///   3. per ogni taglio vince il raccordo piu vicino ai punti tolti; fra i tagli vince
+    ///      quello con lo scostamento minore nella zona del bordo d'entrata.
+    /// Se un bulge manuale non da nessun raccordo valido, si ripete con i bulge automatici
+    /// e lo si segnala (BulgeManualeScartato).
+    /// </remarks>
+    private static SceltaBordoEntrata? ScegliRaccordoUnico(
+        RamiProfilo rami,
+        int taglioRichiesto,
+        double bulgeEstradossoRichiesto,
+        double bulgeIntradossoRichiesto,
+        int taglioUscita,
+        double tolleranzaAssoluta,
+        List<PuntoDiControllo> puntiMisura,
+        double corda,
+        CancellationToken annullamento)
+    {
+        int[] tuttiTagli = [.. Enumerable.Range(1, TaglioBordoEntrataMassimoAutomatico)];
+        bool manuale = taglioRichiesto > 0 || bulgeEstradossoRichiesto > 0.0 || bulgeIntradossoRichiesto > 0.0;
+
+        // Prima i valori dell'utente, ma solo se danno un naso buono (livelli di forma severi).
+        SceltaBordoEntrata? scelta = ScegliRaccordoConBulge(
+            rami, taglioRichiesto > 0 ? [taglioRichiesto] : tuttiTagli, bulgeEstradossoRichiesto, bulgeIntradossoRichiesto,
+            taglioUscita, tolleranzaAssoluta, puntiMisura, corda, annullamento, soloLivelliSevere: manuale);
+
+        // Altrimenti tutto automatico (taglio e bulge), e lo si segnala.
+        if (scelta is null && manuale)
+        {
+            scelta = ScegliRaccordoConBulge(
+                rami, tuttiTagli, 0.0, 0.0, taglioUscita, tolleranzaAssoluta, puntiMisura, corda, annullamento, soloLivelliSevere: false);
+            if (scelta is not null)
+                scelta = scelta with { BulgeManualeScartato = true };
+        }
+
+        return scelta;
+    }
+
+    /// <summary>
+    /// Cerca il raccordo migliore con i bulge dati (0 = tutti i candidati), livello di forma per livello.
+    /// </summary>
+    /// <param name="soloLivelliSevere">Vero con taglio o bulge manuali: si provano solo i primi
+    /// <see cref="LivelliSevere"/> livelli, cosi un valore che darebbe un naso storto o
+    /// appiattito passa all'automatico.</param>
+    private static SceltaBordoEntrata? ScegliRaccordoConBulge(
+        RamiProfilo rami,
+        int[] tagli,
+        double bulgeEstradossoRichiesto,
+        double bulgeIntradossoRichiesto,
+        int taglioUscita,
+        double tolleranzaAssoluta,
+        List<PuntoDiControllo> puntiMisura,
+        double corda,
+        CancellationToken annullamento,
+        bool soloLivelliSevere)
+    {
+        double[] candidatiEstradosso = bulgeEstradossoRichiesto > 0.0 ? [bulgeEstradossoRichiesto] : BulgeRaccordo;
+        double[] candidatiIntradosso = bulgeIntradossoRichiesto > 0.0 ? [bulgeIntradossoRichiesto] : BulgeRaccordo;
+
+        // Bordo d'entrata e direzione della corda: servono a vedere se il raccordo sporge davanti al LE.
+        Point3d bordoEntrata = rami.Estradosso[^1];
+        Vector3d direzioneCorda = rami.Estradosso[0] - bordoEntrata;
+        if (!direzioneCorda.Unitize())
+            return null;
+
+        int livelli = soloLivelliSevere ? LivelliSevere : LivelliForma.Length;
+        for (int livello = 0; livello < livelli; livello++)
+        {
+            SceltaBordoEntrata? migliore = null;
+
+            foreach (int taglio in tagli)
+            {
+                annullamento.ThrowIfCancellationRequested();
+
+                List<string> righeDiario = [];
+                RamiFittati? fit = FitRami(rami, taglio, taglioUscita, tolleranzaAssoluta, righeDiario);
+                if (fit is null)
                     continue;
 
-                double distanza = CalcolaDistanzaMassimaDaCurva(raccordo, curvaProfiloOriginale);
-                double erroreContinuita = CalcolaErroreContinuitaRaccordo(profiloAperto, raccordo, profiloAperto, continuita, scalaProfilo);
-                double uscitaVerticale = CalcolaUscitaVerticaleBordoUscita(raccordo, profiloAperto);
-                double variazioneCurvatura = CalcolaVariazioneCurvatura(raccordo, scalaProfilo);
-                int cambiConcavita = ContaCambiConcavita(raccordo);
-                double punteggio = distanza
-                    + erroreContinuita * scalaProfilo
-                    + uscitaVerticale * 25.0
-                    + variazioneCurvatura * 0.002 * scalaProfilo
-                    + cambiConcavita * 0.02 * scalaProfilo;
+                // Punti tolti al naso, dalla fine dell'estradosso (escluso) all'inizio dell'intradosso
+                // (escluso), LE compreso: e la forma che il raccordo deve seguire.
+                List<Point3d> tolti = [.. rami.Estradosso.GetRange(rami.Estradosso.Count - taglio, taglio), .. rami.Intradosso.GetRange(1, taglio - 1)];
 
-                if (punteggio < punteggioMigliore)
+                Vector3d[] derivateA = fit.Estradosso.DerivativeAt(fit.Estradosso.Domain.T1, 3);
+                Vector3d[] derivateB = fit.Intradosso.DerivativeAt(fit.Intradosso.Domain.T0, 3);
+                if (derivateA is not { Length: >= 4 } || derivateB is not { Length: >= 4 })
+                    continue;
+
+                EstremoRaccordo inizio = new(fit.Estradosso.PointAtEnd, derivateA[1], derivateA[2], derivateA[3]);
+                EstremoRaccordo fine = new(fit.Intradosso.PointAtStart, derivateB[1], derivateB[2], derivateB[3]);
+
+                // Verso di rotazione del profilo (lungo X: il profilo sta nel piano YZ).
+                double segno = Math.Sign(Vector3d.CrossProduct(inizio.D1, inizio.D2).X);
+                if (segno == 0.0)
+                    continue;
+
+                CandidatoRaccordo? candidato = null;
+                foreach (double bulgeEstradosso in candidatiEstradosso)
                 {
-                    punteggioMigliore = punteggio;
-                    raccordoMigliore = raccordo;
-                    bulgeMiglioreA = bulgeA;
-                    bulgeMiglioreB = bulgeB;
+                    foreach (double bulgeIntradosso in candidatiIntradosso)
+                    {
+                        foreach (double peso in PesiLiscezza)
+                        {
+                            NurbsCurve? raccordo = CreaRaccordo(inizio, fine, bulgeEstradosso, bulgeIntradosso, tolti, peso);
+                            if (raccordo is null)
+                                continue;
+
+                            if (!FormaAccettabile(raccordo, segno, LivelliForma[livello], bordoEntrata, direzioneCorda, corda))
+                                continue;
+
+                            double scarto = ScartoDaiPunti(raccordo, tolti);
+                            if (scarto < (candidato?.Scarto ?? double.MaxValue))
+                                candidato = new CandidatoRaccordo(raccordo, scarto, bulgeEstradosso, bulgeIntradosso);
+                        }
+                    }
                 }
+
+                if (candidato is not CandidatoRaccordo vincitore)
+                    continue;
+
+                Curve[] unite = Curve.JoinCurves([fit.Estradosso, vincitore.Curva, fit.Intradosso], TolleranzaUnione(tolleranzaAssoluta));
+                if (unite.Length != 1)
+                    continue;
+
+                Curve profiloAperto = unite[0].ToNurbsCurve();
+                double scostamento = MisuraScostamenti(profiloAperto, puntiMisura, corda).BordoEntrata;
+                if (scostamento < (migliore?.ScostamentoPercento ?? double.MaxValue))
+                {
+                    migliore = new SceltaBordoEntrata(
+                        taglio, null, null, scostamento, profiloAperto, double.NaN, false, righeDiario,
+                        vincitore.BulgeEstradosso, vincitore.BulgeIntradosso);
+                }
+            }
+
+            if (migliore is not null)
+                return migliore;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Raccordo G3 (Bezier di grado 7) che segue i punti tolti al naso.
+    /// </summary>
+    /// <remarks>
+    /// Input: estremi con le derivate dei rami, bulge dei due lati, punti tolti, peso della liscezza.
+    /// Output: la Bezier, oppure null.
+    ///
+    /// Idea. G3 non vuol dire "derivate uguali", ma "uguali a meno di cambiare il passo del
+    /// parametro". Se il parametro del ramo u diventa u(t), le derivate del raccordo devono essere:
+    ///   C1 = l D1
+    ///   C2 = l^2 D2 + a D1
+    ///   C3 = l^3 D3 + 3 l a D2 + b D1
+    /// con l &gt; 0 (velocita, dal bulge) e a, b LIBERI: tangente, curvatura e derivata della
+    /// curvatura restano quelle del ramo qualunque siano a e b. Prima si usava a = b = 0:
+    /// il raccordo era obbligato a una sola forma e al naso faceva la S.
+    /// Qui a e b (due per lato, quattro in tutto) si scelgono ai MINIMI QUADRATI perche il
+    /// raccordo passi vicino ai punti tolti, con un termine di liscezza (differenze terze del
+    /// poligono di controllo) pesato da <paramref name="pesoLiscezza"/>.
+    /// I punti di controllo dipendono in modo lineare da (a, b): il problema e lineare, ma il
+    /// parametro t di ogni punto tolto si conosce solo dopo, quindi si ripete qualche volta
+    /// (prima t dalle distanze lungo la spezzata, poi t del punto piu vicino sul raccordo).
+    /// </remarks>
+    private static NurbsCurve? CreaRaccordo(
+        EstremoRaccordo inizio,
+        EstremoRaccordo fine,
+        double bulgeEstradosso,
+        double bulgeIntradosso,
+        List<Point3d> tolti,
+        double pesoLiscezza)
+    {
+        double distanza = inizio.Punto.DistanceTo(fine.Punto);
+        double velocitaA = inizio.D1.Length;
+        double velocitaB = fine.D1.Length;
+        if (distanza <= RhinoMath.ZeroTolerance || velocitaA <= RhinoMath.ZeroTolerance || velocitaB <= RhinoMath.ZeroTolerance)
+            return null;
+
+        double la = bulgeEstradosso * distanza / velocitaA;
+        double lb = bulgeIntradosso * distanza / velocitaB;
+
+        // Poligono di base (a = b = 0) e come si sposta per ogni incognita: P(x) = P0 + somma x_j G_j.
+        Point3d[] base_ = PoligonoRaccordo(inizio, fine, la, lb, 0.0, 0.0, 0.0, 0.0);
+        Vector3d[][] direzioni = new Vector3d[4][];
+        for (int j = 0; j < 4; j++)
+        {
+            Point3d[] spostato = PoligonoRaccordo(inizio, fine, la, lb, j == 0 ? 1.0 : 0.0, j == 1 ? 1.0 : 0.0, j == 2 ? 1.0 : 0.0, j == 3 ? 1.0 : 0.0);
+            direzioni[j] = [.. spostato.Select((p, i) => p - base_[i])];
+        }
+
+        // Parametri iniziali dei punti tolti: distanze lungo la spezzata estremo -> tolti -> estremo.
+        double[] parametri = ParametriSpezzata(inizio.Punto, tolti, fine.Punto);
+
+        Point3d[] poligono = base_;
+        for (int iterazione = 0; iterazione < IterazioniParametri; iterazione++)
+        {
+            double[]? incognite = RisolviMinimiQuadratiRaccordo(base_, direzioni, tolti, parametri, pesoLiscezza);
+            if (incognite is null)
+                return null;
+
+            poligono = [.. base_.Select((p, i) => p + incognite[0] * direzioni[0][i] + incognite[1] * direzioni[1][i] + incognite[2] * direzioni[2][i] + incognite[3] * direzioni[3][i])];
+            parametri = [.. tolti.Select(q => ParametroPiuVicino(poligono, q))];
+        }
+
+        NurbsCurve? bezier = NurbsCurve.Create(false, GradoRaccordo, poligono);
+        return bezier is not null && bezier.IsValid ? bezier : null;
+    }
+
+    /// <summary>
+    /// Poligono di controllo della Bezier G3 per velocita (la, lb) e liberta (aA, bA, aB, bB).
+    /// </summary>
+    private static Point3d[] PoligonoRaccordo(
+        EstremoRaccordo inizio, EstremoRaccordo fine, double la, double lb,
+        double aA, double bA, double aB, double bB)
+    {
+        Vector3d c1 = la * inizio.D1;
+        Vector3d c2 = la * la * inizio.D2 + aA * inizio.D1;
+        Vector3d c3 = la * la * la * inizio.D3 + 3.0 * la * aA * inizio.D2 + bA * inizio.D1;
+
+        Vector3d e1 = lb * fine.D1;
+        Vector3d e2 = lb * lb * fine.D2 + aB * fine.D1;
+        Vector3d e3 = lb * lb * lb * fine.D3 + 3.0 * lb * aB * fine.D2 + bB * fine.D1;
+
+        return PoligonoBezierG3(inizio.Punto, c1, c2, c3, fine.Punto, e1, e2, e3);
+    }
+
+    /// <summary>
+    /// Minimi quadrati per le 4 liberta del raccordo: vicinanza ai punti tolti + liscezza.
+    /// </summary>
+    /// <remarks>
+    /// Righe del sistema: per ogni punto tolto q con parametro t, B(t) P(x) = q (tre coordinate);
+    /// per la liscezza, peso x differenze terze dei punti di controllo = 0.
+    /// Si risolvono le equazioni normali (A^T A) x = A^T r, un sistema 4 x 4.
+    /// </remarks>
+    private static double[]? RisolviMinimiQuadratiRaccordo(
+        Point3d[] base_, Vector3d[][] direzioni, List<Point3d> tolti, double[] parametri, double pesoLiscezza)
+    {
+        List<double[]> righe = [];
+        List<double> termini = [];
+
+        // Vicinanza ai punti tolti.
+        for (int i = 0; i < tolti.Count; i++)
+        {
+            double[] b = Bernstein(GradoRaccordo, parametri[i]);
+            Point3d puntoBase = Combina(b, base_);
+            Vector3d[] colonne = [.. direzioni.Select(g => CombinaVettori(b, g))];
+            Vector3d residuo = tolti[i] - puntoBase;
+            for (int c = 0; c < 3; c++)
+            {
+                righe.Add([colonne[0][c], colonne[1][c], colonne[2][c], colonne[3][c]]);
+                termini.Add(residuo[c]);
             }
         }
 
-        RegistraLog(log, raccordoMigliore != null
-            ? $"Chiusura bordo uscita: bulge A {FormattaNumero(bulgeMiglioreA)}{(bulgeRichiestoA > 0.0 ? " (fisso)" : string.Empty)}, bulge B {FormattaNumero(bulgeMiglioreB)}{(bulgeRichiestoB > 0.0 ? " (fisso)" : string.Empty)}"
-            : "Chiusura bordo uscita: nessun raccordo valido");
-
-        return raccordoMigliore;
-    }
-
-    /// <summary>
-    /// Restituisce i valori di bulge da provare per un lato del blend.
-    /// </summary>
-    /// <remarks>
-    /// Input: bulge richiesto dall'utente. Output: solo quel valore se maggiore di zero, altrimenti la griglia della ricerca automatica.
-    /// </remarks>
-    private static double[] ValoriBulgeCandidati(double bulgeRichiesto)
-    {
-        return bulgeRichiesto > 0.0
-            ? new[] { bulgeRichiesto }
-            : new[] { 0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 2.0 };
-    }
-
-    /// <summary>
-    /// Misura la variazione complessiva della curvatura lungo una curva.
-    /// </summary>
-    /// <remarks>
-    /// Input: curva da analizzare e scala del profilo. Output: somma normalizzata delle variazioni di curvatura fra campioni consecutivi.
-    /// </remarks>
-    private static double CalcolaVariazioneCurvatura(Curve curva, double scalaProfilo)
-    {
-        if (curva == null || !curva.IsValid)
-            return double.MaxValue;
-
-        Vector3d curvaturaPrecedente = Vector3d.Unset;
-        double variazione = 0.0;
-        const int campioni = 32;
-
-        for (int i = 0; i <= campioni; i++)
+        // Liscezza: differenze terze del poligono, P[i+3] - 3 P[i+2] + 3 P[i+1] - P[i].
+        for (int i = 0; i + 3 < base_.Length; i++)
         {
-            double parametro = curva.Domain.ParameterAt(i / (double)campioni);
-            Vector3d curvatura = curva.CurvatureAt(parametro);
-
-            if (curvaturaPrecedente.IsValid)
-                variazione += (curvatura - curvaturaPrecedente).Length * scalaProfilo;
-
-            curvaturaPrecedente = curvatura;
+            Vector3d differenzaBase = DifferenzaTerza(base_[i], base_[i + 1], base_[i + 2], base_[i + 3]);
+            Vector3d[] colonne = [.. direzioni.Select(g => g[i + 3] - 3.0 * g[i + 2] + 3.0 * g[i + 1] - g[i])];
+            for (int c = 0; c < 3; c++)
+            {
+                righe.Add([pesoLiscezza * colonne[0][c], pesoLiscezza * colonne[1][c], pesoLiscezza * colonne[2][c], pesoLiscezza * colonne[3][c]]);
+                termini.Add(-pesoLiscezza * differenzaBase[c]);
+            }
         }
 
-        return variazione;
+        double[,] normale = new double[4, 4];
+        double[] noto = new double[4];
+        for (int r = 0; r < righe.Count; r++)
+        {
+            for (int j = 0; j < 4; j++)
+            {
+                noto[j] += righe[r][j] * termini[r];
+                for (int k = 0; k < 4; k++)
+                    normale[j, k] += righe[r][j] * righe[r][k];
+            }
+        }
+
+        return RisolviSistemaLineare(normale, noto);
     }
 
     /// <summary>
-    /// Conta i cambi di concavita usando il segno della curvatura planare.
+    /// Controlli di forma: curvatura sempre dello stesso verso, senza tratti piatti ne picchi,
+    /// e raccordo che non sporge davanti al bordo d'entrata.
+    /// </summary>
+    private static bool FormaAccettabile(
+        NurbsCurve raccordo, double segno, (double CurvaturaMinima, double PiccoMassimo) limiti,
+        Point3d bordoEntrata, Vector3d direzioneCorda, double corda)
+    {
+        double[] curvature = new double[CampioniRaccordo + 1];
+        double sporgenza = double.MaxValue;
+        double giro = 0.0;
+        Vector3d tangentePrecedente = Vector3d.Unset;
+        for (int i = 0; i <= CampioniRaccordo; i++)
+        {
+            double t = raccordo.Domain.ParameterAt((double)i / CampioniRaccordo);
+            Vector3d[] derivate = raccordo.DerivativeAt(t, 2);
+            double velocita = derivate[1].Length;
+            if (velocita <= RhinoMath.ZeroTolerance)
+                return false;
+            curvature[i] = segno * Vector3d.CrossProduct(derivate[1], derivate[2]).X / (velocita * velocita * velocita);
+            sporgenza = Math.Min(sporgenza, (new Point3d(derivate[0]) - bordoEntrata) * direzioneCorda);
+
+            // Angolo di cui gira la tangente fra un campione e il successivo, con segno.
+            Vector3d tangente = derivate[1] / velocita;
+            if (tangentePrecedente.IsValid)
+                giro += segno * Math.Atan2(Vector3d.CrossProduct(tangentePrecedente, tangente).X, tangentePrecedente * tangente);
+            tangentePrecedente = tangente;
+        }
+
+        if (sporgenza < -SporgenzaMassimaBordoEntrata * corda)
+            return false;
+
+        // CAPPIO: un ricciolo fa girare la tangente di un giro in piu (360 gradi) rispetto
+        // all'angolo fra le tangenti dei due rami. Il naso gira solo di quell'angolo.
+        if (Math.Abs(giro - AngoloFraTangenti(raccordo, segno)) > GiroMassimoInPiu)
+            return false;
+
+        // Ultimo livello: basta che non ci siano cappi ne sporgenze, cosi un raccordo c'e quasi sempre.
+        if (double.IsNegativeInfinity(limiti.CurvaturaMinima))
+            return true;
+
+        double curvaturaEstremi = Math.Min(curvature[0], curvature[^1]);
+        double curvaturaMassimaEstremi = Math.Max(curvature[0], curvature[^1]);
+        return curvature.Min() >= limiti.CurvaturaMinima * curvaturaEstremi
+            && curvature.Max() <= limiti.PiccoMassimo * curvaturaMassimaEstremi;
+    }
+
+    /// <summary>Di quanto il giro della tangente puo superare l'angolo fra i rami (radianti): ben sotto un giro.</summary>
+    private const double GiroMassimoInPiu = 0.5;
+
+    /// <summary>
+    /// Angolo, nel verso del profilo, dalla tangente all'inizio del raccordo a quella alla fine (0..2 pi).
+    /// </summary>
+    private static double AngoloFraTangenti(NurbsCurve raccordo, double segno)
+    {
+        Vector3d inizio = raccordo.TangentAtStart;
+        Vector3d fine = raccordo.TangentAtEnd;
+        double angolo = segno * Math.Atan2(Vector3d.CrossProduct(inizio, fine).X, inizio * fine);
+        return angolo < 0.0 ? angolo + 2.0 * Math.PI : angolo;
+    }
+
+    #region Utilita della Bezier
+
+    /// <summary>Polinomi di Bernstein di grado n in t: i pesi dei punti di controllo.</summary>
+    private static double[] Bernstein(int n, double t)
+    {
+        double[] b = new double[n + 1];
+        for (int i = 0; i <= n; i++)
+            b[i] = Binomiale(n, i) * Math.Pow(1.0 - t, n - i) * Math.Pow(t, i);
+        return b;
+    }
+
+    private static double Binomiale(int n, int k)
+    {
+        double risultato = 1.0;
+        for (int i = 1; i <= k; i++)
+            risultato = risultato * (n - k + i) / i;
+        return risultato;
+    }
+
+    private static Point3d Combina(double[] pesi, Point3d[] punti)
+    {
+        Point3d somma = Point3d.Origin;
+        for (int i = 0; i < pesi.Length; i++)
+            somma += pesi[i] * punti[i];
+        return somma;
+    }
+
+    private static Vector3d CombinaVettori(double[] pesi, Vector3d[] vettori)
+    {
+        Vector3d somma = Vector3d.Zero;
+        for (int i = 0; i < pesi.Length; i++)
+            somma += pesi[i] * vettori[i];
+        return somma;
+    }
+
+    private static Vector3d DifferenzaTerza(Point3d p0, Point3d p1, Point3d p2, Point3d p3) =>
+        (p3 - p0) + 3.0 * (p1 - p2);
+
+    /// <summary>Parametri in [0, 1] dei punti tolti, proporzionali alla lunghezza lungo la spezzata.</summary>
+    private static double[] ParametriSpezzata(Point3d inizio, List<Point3d> tolti, Point3d fine)
+    {
+        List<Point3d> spezzata = [inizio, .. tolti, fine];
+        double[] lunghezze = new double[spezzata.Count];
+        for (int i = 1; i < spezzata.Count; i++)
+            lunghezze[i] = lunghezze[i - 1] + spezzata[i].DistanceTo(spezzata[i - 1]);
+
+        double totale = lunghezze[^1];
+        return [.. Enumerable.Range(1, tolti.Count).Select(i => totale > 0.0 ? lunghezze[i] / totale : 0.5)];
+    }
+
+    /// <summary>Parametro del campione del raccordo piu vicino al punto (ricerca su campioni).</summary>
+    private static double ParametroPiuVicino(Point3d[] poligono, Point3d punto)
+    {
+        double migliore = 0.0, distanzaMinima = double.MaxValue;
+        for (int i = 0; i <= CampioniRaccordo; i++)
+        {
+            double t = (double)i / CampioniRaccordo;
+            double distanza = Combina(Bernstein(GradoRaccordo, t), poligono).DistanceToSquared(punto);
+            if (distanza < distanzaMinima)
+            {
+                distanzaMinima = distanza;
+                migliore = t;
+            }
+        }
+        return migliore;
+    }
+
+    /// <summary>Sistema lineare quadrato con l'eliminazione di Gauss e pivot parziale; null se singolare.</summary>
+    private static double[]? RisolviSistemaLineare(double[,] matrice, double[] noto)
+    {
+        int n = noto.Length;
+        double[,] a = (double[,])matrice.Clone();
+        double[] b = (double[])noto.Clone();
+
+        double scala = 0.0;
+        for (int i = 0; i < n; i++)
+            scala = Math.Max(scala, Math.Abs(a[i, i]));
+        if (scala <= 0.0)
+            return null;
+
+        for (int colonna = 0; colonna < n; colonna++)
+        {
+            int pivot = colonna;
+            for (int r = colonna + 1; r < n; r++)
+                if (Math.Abs(a[r, colonna]) > Math.Abs(a[pivot, colonna]))
+                    pivot = r;
+            if (Math.Abs(a[pivot, colonna]) <= 1e-14 * scala)
+                return null;
+
+            if (pivot != colonna)
+            {
+                for (int k = 0; k < n; k++)
+                    (a[colonna, k], a[pivot, k]) = (a[pivot, k], a[colonna, k]);
+                (b[colonna], b[pivot]) = (b[pivot], b[colonna]);
+            }
+
+            for (int r = colonna + 1; r < n; r++)
+            {
+                double fattore = a[r, colonna] / a[colonna, colonna];
+                for (int k = colonna; k < n; k++)
+                    a[r, k] -= fattore * a[colonna, k];
+                b[r] -= fattore * b[colonna];
+            }
+        }
+
+        double[] x = new double[n];
+        for (int r = n - 1; r >= 0; r--)
+        {
+            double somma = b[r];
+            for (int k = r + 1; k < n; k++)
+                somma -= a[r, k] * x[k];
+            x[r] = somma / a[r, r];
+        }
+        return x;
+    }
+
+    #endregion
+
+    #endregion
+
+    #region Naso al bordo d'entrata
+
+    /// <summary>Grado delle Bezier del naso: 8 punti di controllo, 4 per estremo.</summary>
+    private const int GradoRaccordo = 7;
+
+    /// <summary>
+    /// Taglio minimo provato in automatico. Con k = 1 non si toglie nessun punto oltre al
+    /// LE: non resta nulla che dica dove passa il naso, e la ricerca premierebbe nasi a punta.
+    /// </summary>
+    private const int TaglioBordoEntrataMinimoAutomatico = 2;
+
+    /// <summary>
+    /// Curvatura massima ammessa nel naso, come multiplo di quella del cerchio del bordo d'entrata.
+    /// Un naso tondo ha il picco di curvatura AL bordo d'entrata; un picco piu alto vuol dire
+    /// uno spigolo nascosto (con bulge piccoli il prototipo dava picchi 7 volte la curvatura del LE).
+    /// </summary>
+    private const double PiccoCurvaturaMassimoRelativo = 1.5;
+
+    /// <summary>Campioni lungo ogni mezzo naso per controllare segno e picco della curvatura.</summary>
+    private const int CampioniMezzoNaso = 200;
+
+    /// <summary>Valori provati per i due bulge di ogni mezzo naso (lato ramo e lato LE).</summary>
+    private static readonly double[] BulgeCandidati = [0.3, 0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 2.5, 3.0];
+
+    /// <summary>
+    /// Il cerchio osculatore stimato al bordo d'entrata.
+    /// </summary>
+    /// <param name="BordoEntrata">Punto del bordo d'entrata del file (il naso ci passa esattamente).</param>
+    /// <param name="Raggio">Raggio del cerchio: la curvatura del naso al LE vale 1/Raggio.</param>
+    /// <param name="Tangente">Tangente unitaria al LE, nel verso estradosso -> intradosso.</param>
+    /// <param name="Normale">Normale unitaria al LE, dal LE verso il centro del cerchio.</param>
+    private readonly record struct CerchioBordoEntrata(Point3d BordoEntrata, double Raggio, Vector3d Tangente, Vector3d Normale)
+    {
+        public double Curvatura => 1.0 / Raggio;
+    }
+
+    /// <summary>
+    /// Un mezzo naso: Bezier di grado 7 dalla fine di un ramo al bordo d'entrata.
+    /// </summary>
+    /// <param name="Curva">La Bezier, percorsa dal ramo verso il LE.</param>
+    /// <param name="BulgeRamo">Bulge lato ramo: lunghezza della prima maniglia, in multipli della distanza ramo-LE.</param>
+    /// <param name="BulgeNaso">Bulge lato LE: velocita di arrivo al LE, in multipli della stessa distanza.</param>
+    /// <param name="Scarto">Distanza massima dai punti tolti, in unita modello.</param>
+    /// <param name="PiccoRelativo">Curvatura massima del mezzo naso divisa per quella del LE.</param>
+    private readonly record struct MezzoNaso(NurbsCurve Curva, double BulgeRamo, double BulgeNaso, double Scarto, double PiccoRelativo);
+
+    /// <summary>
+    /// Stima il cerchio del bordo d'entrata dai punti del file.
     /// </summary>
     /// <remarks>
-    /// Input: curva da analizzare. Output: numero di cambi di segno della curvatura nel piano XY.
+    /// Input: rami del profilo. Output: cerchio, oppure null se i punti sono degeneri.
+    /// Punti usati: il LE e i due punti piu vicini su ogni ramo (5 in tutto).
+    /// Metodo di Kasa (minimi quadrati algebrici): un cerchio di centro (a, b) e raggio r
+    /// soddisfa y^2 + z^2 = 2 a y + 2 b z + c, con c = r^2 - a^2 - b^2. E LINEARE nelle
+    /// incognite a, b, c: bastano le equazioni normali 3x3, niente iterazioni.
+    /// Il profilo sta nel piano YZ di Rhino, quindi si lavora con le coordinate Y e Z.
     /// </remarks>
-    private static int ContaCambiConcavita(Curve curva)
+    private static CerchioBordoEntrata? StimaCerchioBordoEntrata(RamiProfilo rami)
     {
-        if (curva == null || !curva.IsValid)
-            return int.MaxValue;
+        if (rami.Estradosso.Count < 3 || rami.Intradosso.Count < 3)
+            return null;
+
+        Point3d bordoEntrata = rami.Intradosso[0];
+        Point3d[] punti = [rami.Estradosso[^3], rami.Estradosso[^2], bordoEntrata, rami.Intradosso[1], rami.Intradosso[2]];
+
+        // Equazioni normali: (A^T A) [a b c]^T = A^T t, con riga di A = [2y, 2z, 1] e t = y^2 + z^2.
+        double[,] matrice = new double[3, 3];
+        double[] termini = new double[3];
+        foreach (Point3d punto in punti)
+        {
+            double[] riga = [2.0 * punto.Y, 2.0 * punto.Z, 1.0];
+            double noto = punto.Y * punto.Y + punto.Z * punto.Z;
+            for (int i = 0; i < 3; i++)
+            {
+                termini[i] += riga[i] * noto;
+                for (int j = 0; j < 3; j++)
+                    matrice[i, j] += riga[i] * riga[j];
+            }
+        }
+
+        if (!RisolviSistema3x3(matrice, termini, out double a, out double b, out double c))
+            return null;
+
+        double raggioQuadro = c + a * a + b * b;
+        if (!(raggioQuadro > 0.0))
+            return null;
+
+        Point3d centro = new(bordoEntrata.X, a, b);
+        Vector3d normale = centro - bordoEntrata;
+        if (!normale.Unitize())
+            return null;
+
+        // Tangente perpendicolare alla normale nel piano YZ (asse X = normale del piano),
+        // orientata dall'estradosso verso l'intradosso.
+        Vector3d tangente = Vector3d.CrossProduct(Vector3d.XAxis, normale);
+        if (tangente * (rami.Intradosso[1] - rami.Estradosso[^2]) < 0.0)
+            tangente = -tangente;
+
+        return new CerchioBordoEntrata(bordoEntrata, Math.Sqrt(raggioQuadro), tangente, normale);
+    }
+
+    /// <summary>Risolve un sistema 3x3 con la regola di Cramer. Falso se la matrice e singolare.</summary>
+    private static bool RisolviSistema3x3(double[,] m, double[] t, out double x, out double y, out double z)
+    {
+        static double Determinante(double a, double b, double c, double d, double e, double f, double g, double h, double i) =>
+            a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g);
+
+        double det = Determinante(m[0, 0], m[0, 1], m[0, 2], m[1, 0], m[1, 1], m[1, 2], m[2, 0], m[2, 1], m[2, 2]);
+        x = y = z = 0.0;
+        if (Math.Abs(det) <= RhinoMath.ZeroTolerance)
+            return false;
+
+        // Cramer: ogni incognita e il determinante con la sua colonna sostituita dai termini noti, diviso det.
+        x = Determinante(t[0], m[0, 1], m[0, 2], t[1], m[1, 1], m[1, 2], t[2], m[2, 1], m[2, 2]) / det;
+        y = Determinante(m[0, 0], t[0], m[0, 2], m[1, 0], t[1], m[1, 2], m[2, 0], t[2], m[2, 2]) / det;
+        z = Determinante(m[0, 0], m[0, 1], t[0], m[1, 0], m[1, 1], t[1], m[2, 0], m[2, 1], t[2]) / det;
+        return true;
+    }
+
+    /// <summary>
+    /// Come <see cref="ScegliMezzoNaso"/>, ma se il bulge manuale non da un naso valido ripiega sull'automatico.
+    /// </summary>
+    /// <remarks>Mette <paramref name="manualeScartato"/> a vero quando ripiega, per l'avviso all'utente.</remarks>
+    private static MezzoNaso? ScegliMezzoNasoConRipiego(
+        Point3d inizio, Vector3d d1, Vector3d d2, Vector3d d3,
+        CerchioBordoEntrata cerchio, Vector3d tangenteArrivo, List<Point3d> puntiTolti,
+        double bulgeRichiesto, ref bool manualeScartato)
+    {
+        MezzoNaso? mezzo = ScegliMezzoNaso(inizio, d1, d2, d3, cerchio, tangenteArrivo, puntiTolti, bulgeRichiesto);
+        if (mezzo is not null || bulgeRichiesto <= 0.0)
+            return mezzo;
+
+        manualeScartato = true;
+        return ScegliMezzoNaso(inizio, d1, d2, d3, cerchio, tangenteArrivo, puntiTolti, 0.0);
+    }
+
+    /// <summary>
+    /// Sceglie i due bulge di un mezzo naso: il piu vicino ai punti tolti fra quelli validi.
+    /// </summary>
+    /// <remarks>
+    /// Input: fine del ramo con le derivate 1a, 2a, 3a nel verso ramo -> LE, cerchio del LE,
+    /// tangente di arrivo al LE, punti tolti, bulge lato ramo richiesto (0 = automatico).
+    /// Output: mezzo naso, oppure null se nessuna coppia di bulge e valida.
+    /// Valido vuol dire: la curvatura non cambia mai segno (niente flessi, il naso non
+    /// "rientra") e non supera <see cref="PiccoCurvaturaMassimoRelativo"/> volte quella del LE.
+    /// Fra i validi vince lo scarto minore dai punti tolti; a parita, il picco piu basso.
+    /// </remarks>
+    private static MezzoNaso? ScegliMezzoNaso(
+        Point3d inizio, Vector3d d1, Vector3d d2, Vector3d d3,
+        CerchioBordoEntrata cerchio, Vector3d tangenteArrivo, List<Point3d> puntiTolti, double bulgeRamoRichiesto)
+    {
+        double distanza = inizio.DistanceTo(cerchio.BordoEntrata);
+        double velocitaRamo = d1.Length;
+        if (distanza <= RhinoMath.ZeroTolerance || velocitaRamo <= RhinoMath.ZeroTolerance)
+            return null;
+
+        // Segno atteso della curvatura: quello del cerchio al LE, percorso con questa tangente.
+        int segnoAtteso = Math.Sign(Vector3d.CrossProduct(tangenteArrivo, cerchio.Normale).X);
+        double[] candidatiRamo = bulgeRamoRichiesto > 0.0 ? [bulgeRamoRichiesto] : BulgeCandidati;
+
+        MezzoNaso? migliore = null;
+        foreach (double bulgeRamo in candidatiRamo)
+        {
+            foreach (double bulgeNaso in BulgeCandidati)
+            {
+                // lambda e mu sono le scale delle riparametrizzazioni ai due estremi: la
+                // velocita all'inizio vale bulgeRamo * d, quella all'arrivo bulgeNaso * d.
+                double lambda = bulgeRamo * distanza / velocitaRamo;
+                double mu = bulgeNaso * distanza;
+                double kappa = cerchio.Curvatura;
+
+                // Derivate all'arrivo di una curva che passa per il LE con velocita mu,
+                // curvatura kappa e curvatura stazionaria (dk/ds = 0, il picco del naso):
+                //   C'   = mu T
+                //   C''  = mu^2 kappa N
+                //   C''' = -mu^3 kappa^2 T
+                NurbsCurve? curva = CreaBezierG3(
+                    inizio, lambda * d1, lambda * lambda * d2, lambda * lambda * lambda * d3,
+                    cerchio.BordoEntrata,
+                    mu * tangenteArrivo,
+                    mu * mu * kappa * cerchio.Normale,
+                    -mu * mu * mu * kappa * kappa * tangenteArrivo);
+                if (curva is null)
+                    continue;
+
+                double? picco = PiccoCurvaturaSenzaFlessi(curva, segnoAtteso);
+                if (picco is null || picco.Value > PiccoCurvaturaMassimoRelativo * kappa)
+                    continue;
+
+                double scarto = puntiTolti.Count == 0 ? 0.0 : ScartoDaiPunti(curva, puntiTolti);
+                MezzoNaso candidato = new(curva, bulgeRamo, bulgeNaso, scarto, picco.Value / kappa);
+                if (migliore is null || Migliore(candidato, migliore.Value))
+                    migliore = candidato;
+            }
+        }
+
+        return migliore;
+
+        // Scarto piu piccolo; a parita (entro un millesimo di tolleranza numerica) il picco piu basso.
+        static bool Migliore(MezzoNaso nuovo, MezzoNaso attuale) =>
+            nuovo.Scarto < attuale.Scarto - RhinoMath.SqrtEpsilon
+            || (Math.Abs(nuovo.Scarto - attuale.Scarto) <= RhinoMath.SqrtEpsilon && nuovo.PiccoRelativo < attuale.PiccoRelativo);
+    }
+
+    /// <summary>
+    /// Curvatura massima della curva, oppure null se la curvatura cambia segno.
+    /// </summary>
+    /// <remarks>
+    /// La curvatura con segno nel piano YZ: (tangente x vettore curvatura) e lungo X, il suo
+    /// segno dice da che parte gira la curva. Valori quasi nulli (sotto un milionesimo del
+    /// massimo) non contano: all'estremo del ramo la curvatura puo essere quasi zero.
+    /// </remarks>
+    private static double? PiccoCurvaturaSenzaFlessi(Curve curva, int segnoAtteso)
+    {
+        double[] curvature = new double[CampioniMezzoNaso + 1];
+        for (int i = 0; i <= CampioniMezzoNaso; i++)
+        {
+            double t = curva.Domain.ParameterAt((double)i / CampioniMezzoNaso);
+            Vector3d vettoreCurvatura = curva.CurvatureAt(t);
+            double segno = Math.Sign(Vector3d.CrossProduct(curva.TangentAt(t), vettoreCurvatura).X);
+            curvature[i] = segno * vettoreCurvatura.Length;
+        }
+
+        double picco = curvature.Max(k => Math.Abs(k));
+        double sogliaZero = 1e-6 * picco;
+        bool senzaFlessi = curvature.All(k => Math.Abs(k) <= sogliaZero || Math.Sign(k) == segnoAtteso);
+        return senzaFlessi ? picco : null;
+    }
+
+    /// <summary>
+    /// Bezier di grado 7 con posizione e derivate 1a, 2a, 3a imposte ai due estremi.
+    /// </summary>
+    /// <remarks>
+    /// Input: punto iniziale P0 con derivate C1, C2, C3; punto finale P7 con derivate E1, E2, E3
+    /// (tutte nel verso di percorrenza). Output: la Bezier, oppure null se non valida.
+    ///
+    /// Idea: in una Bezier i primi 4 punti di controllo (P0..P3) decidono posizione e
+    /// derivate fino alla terza all'inizio, gli ultimi 4 (P4..P7) le stesse cose alla fine.
+    /// Formule (Bezier di grado n = 7, Farin cap. 5), all'inizio:
+    ///   C1 = 7 (P1 - P0)                      -> P1 = P0 + C1/7
+    ///   C2 = 42 (P2 - 2 P1 + P0)              -> P2 = 2 P1 - P0 + C2/42
+    ///   C3 = 210 (P3 - 3 P2 + 3 P1 - P0)      -> P3 = 3 P2 - 3 P1 + P0 + C3/210
+    /// alla fine le stesse, lette all'indietro:
+    ///   E1 = 7 (P7 - P6)                      -> P6 = P7 - E1/7
+    ///   E2 = 42 (P7 - 2 P6 + P5)              -> P5 = E2/42 - P7 + 2 P6
+    ///   E3 = 210 (P7 - 3 P6 + 3 P5 - P4)      -> P4 = P7 - 3 P6 + 3 P5 - E3/210
+    /// Derivate uguali (a meno di una riparametrizzazione) vogliono dire continuita G3:
+    /// punto, tangente, curvatura e derivata della curvatura.
+    /// </remarks>
+    private static NurbsCurve? CreaBezierG3(
+        Point3d inizio, Vector3d c1, Vector3d c2, Vector3d c3,
+        Point3d fine, Vector3d e1, Vector3d e2, Vector3d e3)
+    {
+        NurbsCurve? bezier = NurbsCurve.Create(false, GradoRaccordo, PoligonoBezierG3(inizio, c1, c2, c3, fine, e1, e2, e3));
+        return bezier is not null && bezier.IsValid ? bezier : null;
+    }
+
+    /// <summary>I punti di controllo P0..P7 della Bezier G3 (vedi <see cref="CreaBezierG3"/>).</summary>
+    private static Point3d[] PoligonoBezierG3(
+        Point3d inizio, Vector3d c1, Vector3d c2, Vector3d c3,
+        Point3d fine, Vector3d e1, Vector3d e2, Vector3d e3)
+    {
+        const int n = GradoRaccordo;
+        const double k1 = n, k2 = n * (n - 1), k3 = n * (n - 1) * (n - 2);
+
+        Point3d p0 = inizio;
+        Point3d p1 = p0 + c1 / k1;
+        Point3d p2 = p1 + (p1 - p0) + c2 / k2;
+        Point3d p3 = p0 + 3.0 * (p2 - p1) + c3 / k3;
+
+        Point3d p7 = fine;
+        Point3d p6 = p7 - e1 / k1;
+        Point3d p5 = p6 + (p6 - p7) + e2 / k2;
+        Point3d p4 = p7 + 3.0 * (p5 - p6) - e3 / k3;
+
+        return [p0, p1, p2, p3, p4, p5, p6, p7];
+    }
+
+    #endregion
+
+    #region Chiusura del bordo d'uscita
+
+    /// <summary>
+    /// Chiude il profilo al bordo d'uscita secondo la modalita scelta.
+    /// </summary>
+    /// <remarks>
+    /// Input: profilo aperto TE->LE->TE, modalita, bulge del blend sui due lati, corda, diario.
+    /// Output: curva finale. Con un bordo d'uscita gia chiuso (due estremi coincidenti,
+    /// bordo d'uscita aguzzo) non c'e niente da raccordare e la curva resta com'e.
+    /// Il blend va dalla fine della curva (intradosso) al suo inizio (estradosso).
+    /// </remarks>
+    private static Curve ChiudiBordoUscita(
+        Curve profiloAperto,
+        ModalitaChiusuraProfilo modalita,
+        double bulgeEstradosso,
+        double bulgeIntradosso,
+        double corda,
+        List<string> diario)
+    {
+        if (modalita == ModalitaChiusuraProfilo.None)
+        {
+            RegistraLog(diario, "Bordo d'uscita: lasciato aperto");
+            return profiloAperto;
+        }
+
+        double spessoreBordoUscita = profiloAperto.PointAtStart.DistanceTo(profiloAperto.PointAtEnd);
+        double tolleranza = TolleranzaUnione(1e-6 * corda);
+
+        if (spessoreBordoUscita <= tolleranza)
+        {
+            RegistraLog(diario, "Bordo d'uscita: gia chiuso (aguzzo), nessun tratto aggiunto");
+            return profiloAperto;
+        }
+
+        Curve? chiusura = modalita switch
+        {
+            ModalitaChiusuraProfilo.Line => new LineCurve(profiloAperto.PointAtEnd, profiloAperto.PointAtStart),
+            ModalitaChiusuraProfilo.Tangency => Curve.CreateBlendCurve(profiloAperto, profiloAperto, BlendContinuity.Tangency, bulgeIntradosso, bulgeEstradosso),
+            _ => Curve.CreateBlendCurve(profiloAperto, profiloAperto, BlendContinuity.Curvature, bulgeIntradosso, bulgeEstradosso),
+        };
+
+        if (chiusura is null)
+        {
+            RegistraLog(diario, "Bordo d'uscita: chiusura non riuscita, profilo lasciato aperto");
+            return profiloAperto;
+        }
+
+        Curve[] unite = Curve.JoinCurves([profiloAperto, chiusura], tolleranza);
+        if (unite.Length != 1)
+        {
+            RegistraLog(diario, "Bordo d'uscita: unione non riuscita, profilo lasciato aperto");
+            return profiloAperto;
+        }
+
+        RegistraLog(diario, $"Bordo d'uscita: chiuso ({modalita}), spessore {FormattaNumero(spessoreBordoUscita)}");
+        return unite[0].ToNurbsCurve();
+    }
+
+    #endregion
+
+    #region Misure di qualita
+
+    /// <summary>
+    /// Punto della curva piu lontano da un punto dato: il bordo d'entrata, se il punto e il TE.
+    /// </summary>
+    /// <remarks>
+    /// Definizione classica del bordo d'entrata: il punto del contorno piu lontano dal bordo
+    /// d'uscita; la corda e il segmento che li unisce. Passi: campioni lungo tutta la curva per
+    /// trovare la zona, poi sezione aurea fra i due campioni vicini per la precisione.
+    /// </remarks>
+    private static Point3d PuntoPiuLontano(Curve curva, Point3d riferimento)
+    {
+        const int campioni = 2000;
+        int migliore = 0;
+        double distanzaMassima = double.MinValue;
+        for (int i = 0; i <= campioni; i++)
+        {
+            double distanza = curva.PointAt(curva.Domain.ParameterAt((double)i / campioni)).DistanceToSquared(riferimento);
+            if (distanza > distanzaMassima)
+            {
+                distanzaMassima = distanza;
+                migliore = i;
+            }
+        }
+
+        // Sezione aurea: restringe l'intervallo tenendo la parte con il punto piu lontano.
+        double a = curva.Domain.ParameterAt(Math.Max(0, migliore - 1) / (double)campioni);
+        double b = curva.Domain.ParameterAt(Math.Min(campioni, migliore + 1) / (double)campioni);
+        double rapporto = (Math.Sqrt(5.0) - 1.0) / 2.0;
+        for (int iterazione = 0; iterazione < 60; iterazione++)
+        {
+            double c = b - rapporto * (b - a);
+            double d = a + rapporto * (b - a);
+            if (curva.PointAt(c).DistanceToSquared(riferimento) > curva.PointAt(d).DistanceToSquared(riferimento))
+                b = d;
+            else
+                a = c;
+        }
+        return curva.PointAt(0.5 * (a + b));
+    }
+
+    /// <summary>
+    /// Scostamento massimo dei punti del file dalla curva, in percento di corda.
+    /// </summary>
+    /// <remarks>
+    /// Input: curva, punti del file con la loro x/c, corda.
+    /// Output: scostamento su tutti i punti e solo sui punti con x/c sotto
+    /// <see cref="AscissaZonaBordoEntrata"/>. Per ogni punto si prende la distanza dal punto
+    /// piu vicino della curva.
+    /// </remarks>
+    private static (double Massimo, double BordoEntrata) MisuraScostamenti(Curve curva, List<PuntoDiControllo> puntiMisura, double corda)
+    {
+        double massimo = 0.0;
+        double bordoEntrata = 0.0;
+
+        foreach (PuntoDiControllo punto in puntiMisura)
+        {
+            if (!curva.ClosestPoint(punto.Punto, out double parametro))
+                continue;
+
+            double distanza = punto.Punto.DistanceTo(curva.PointAt(parametro));
+            massimo = Math.Max(massimo, distanza);
+            if (punto.AscissaNormalizzata < AscissaZonaBordoEntrata)
+                bordoEntrata = Math.Max(bordoEntrata, distanza);
+        }
+
+        return (100.0 * massimo / corda, 100.0 * bordoEntrata / corda);
+    }
+
+    /// <summary>
+    /// Conta le ondulazioni: quante volte la derivata della curvatura cambia segno.
+    /// </summary>
+    /// <remarks>
+    /// Input: curva (si usa il profilo aperto, senza la chiusura del bordo d'uscita).
+    /// Output: numero di cambi di segno di dk/ds. Un profilo liscio ne ha pochi: la curvatura
+    /// sale verso il bordo d'entrata, ha il picco e riscende. Ogni coppia di cambi in piu e
+    /// una gobba nel grafico di curvatura. La curvatura e con segno (positiva se la curva
+    /// gira in senso antiorario nella vista del profilo) e campionata a lunghezza d'arco costante. Le variazioni
+    /// sotto un millesimo della piu grande non contano, per non contare il rumore numerico.
+    /// </remarks>
+    private static int ContaOndulazioni(Curve curva)
+    {
+        double[]? parametri = curva.DivideByCount(CampioniOndulazioni, true);
+        if (parametri is null || parametri.Length < 3)
+            return 0;
+
+        double[] curvatura = [.. parametri.Select(t =>
+        {
+            Vector3d vettoreCurvatura = curva.CurvatureAt(t);
+            // Il profilo sta nel piano YZ: il prodotto vettoriale tangente x curvatura e
+            // lungo X. La curvatura e positiva quando la curva gira in senso antiorario
+            // guardando il profilo con il LE a sinistra e il dorso in alto (la mappa
+            // x -> Y, y -> Z porta la normale del disegno, x per y, su +X).
+            double segno = Math.Sign(Vector3d.CrossProduct(curva.TangentAt(t), vettoreCurvatura).X);
+            return segno * vettoreCurvatura.Length;
+        })];
+
+        double[] variazioni = [.. curvatura.Zip(curvatura.Skip(1), (prima, dopo) => dopo - prima)];
+        double soglia = 1e-3 * variazioni.Max(v => Math.Abs(v));
 
         int cambi = 0;
         int segnoPrecedente = 0;
-        const int campioni = 32;
-
-        for (int i = 0; i <= campioni; i++)
+        foreach (double variazione in variazioni)
         {
-            double parametro = curva.Domain.ParameterAt(i / (double)campioni);
-            Vector3d tangente = curva.TangentAt(parametro);
-            Vector3d curvatura = curva.CurvatureAt(parametro);
-            double curvaturaPlanare = tangente.X * curvatura.Y - tangente.Y * curvatura.X;
-            int segno = SegnoConTolleranza(curvaturaPlanare, tangente.Length * curvatura.Length);
-
-            if (segno == 0)
+            if (Math.Abs(variazione) <= soglia)
                 continue;
 
+            int segno = Math.Sign(variazione);
             if (segnoPrecedente != 0 && segno != segnoPrecedente)
                 cambi++;
-
             segnoPrecedente = segno;
         }
 
         return cambi;
     }
 
-    /// <summary>
-    /// Restituisce il segno di un valore ignorando il rumore numerico.
-    /// </summary>
-    /// <remarks>
-    /// Input: valore scalare e grandezza di riferimento nella stessa unita. Output: -1, 0 o 1 con tolleranza relativa al riferimento, cosi il conteggio non dipende dalla corda.
-    /// </remarks>
-    private static int SegnoConTolleranza(double valore, double grandezzaRiferimento)
-    {
-        double tolleranza = Math.Max(1e-12, 1e-6 * Math.Abs(grandezzaRiferimento));
-        if (valore > tolleranza)
-            return 1;
+    #endregion
 
-        if (valore < -tolleranza)
-            return -1;
-
-        return 0;
-    }
+    #region Esportazione .dat
 
     /// <summary>
-    /// Misura quanto una curva esce sopra o sotto il corridoio verticale definito dagli estremi del bordo d'uscita.
+    /// Punti sulla curva ricostruita, in ordine Selig (TE -> estradosso -> LE -> intradosso -> TE),
+    /// pronti per scrivere un nuovo file .dat.
     /// </summary>
     /// <remarks>
-    /// Input: curva da controllare e profilo aperto con estremi TE. Output: massima uscita verticale oltre i due estremi TE.
+    /// Input: profilo aperto, bordo d'entrata, numero totale di punti.
+    /// Output: punti in coordinate di sezione (corda e incidenza applicate). La curva si
+    /// divide al bordo d'entrata e ogni meta si campiona con <see cref="CampionaRamo"/>; il
+    /// punto del bordo d'entrata compare una sola volta.
     /// </remarks>
-    private static double CalcolaUscitaVerticaleBordoUscita(Curve curva, Curve profiloAperto)
+    private static List<Point3d> CampionaPerDat(Curve profiloAperto, Point3d bordoEntrata, int numeroPunti)
     {
-        if (curva == null || !curva.IsValid || profiloAperto == null || !profiloAperto.IsValid)
-            return double.MaxValue;
+        profiloAperto.ClosestPoint(bordoEntrata, out double parametroBordoEntrata);
+        Curve[]? meta = profiloAperto.Split(parametroBordoEntrata);
 
-        double yMinima = Math.Min(profiloAperto.PointAtStart.Y, profiloAperto.PointAtEnd.Y);
-        double yMassima = Math.Max(profiloAperto.PointAtStart.Y, profiloAperto.PointAtEnd.Y);
-        double margine = Math.Max(profiloAperto.PointAtStart.DistanceTo(profiloAperto.PointAtEnd) * 0.05, RhinoMath.ZeroTolerance);
-        double uscitaMassima = 0.0;
-
-        foreach (Point3d punto in EstraiPuntiPassantiSuCurva(curva, 40))
+        if (meta is null || meta.Length != 2)
         {
-            double uscitaSopra = punto.Y - yMassima - margine;
-            double uscitaSotto = yMinima - punto.Y - margine;
-            uscitaMassima = Math.Max(uscitaMassima, Math.Max(uscitaSopra, uscitaSotto));
+            // Ripiego: campionamento uniforme di tutta la curva.
+            double[]? parametri = profiloAperto.DivideByCount(numeroPunti - 1, true);
+            return parametri is null ? [] : [.. parametri.Select(profiloAperto.PointAt)];
         }
 
-        return Math.Max(0.0, uscitaMassima);
+        int puntiEstradosso = (numeroPunti + 1) / 2;
+        int puntiIntradosso = numeroPunti - puntiEstradosso + 1;
+
+        List<Point3d> punti = CampionaRamo(meta[0], puntiEstradosso);
+        punti.AddRange(CampionaRamo(meta[1], puntiIntradosso).Skip(1));
+        return punti;
     }
 
     /// <summary>
-    /// Crea piu raccordi Rhino variando i bulge e sceglie quello piu vicino alla curva originale.
+    /// Campiona un ramo dal suo inizio alla sua fine.
     /// </summary>
     /// <remarks>
-    /// Input: curve da raccordare, continuita richiesta, curva originale di riferimento e bulge richiesti dall'utente (0 = ricerca automatica su quel lato). Output: blend con distanza massima minore dal profilo originale.
+    /// Input: ramo (una meta del profilo) e numero di punti, estremi inclusi.
+    /// Output: punti sul ramo, ordinati.
     /// </remarks>
-    private static Curve CreaBlendPiuVicinoAllaCurvaOriginale(
-        Curve curvaA,
-        Curve curvaB,
-        BlendContinuity continuita,
-        Curve curvaProfiloOriginale,
-        double bulgeRichiestoA,
-        double bulgeRichiestoB,
-        string etichetta,
-        List<string> log)
+    private static List<Point3d> CampionaRamo(Curve ramo, int numeroPunti)
     {
-        double[] valoriBulgeA = ValoriBulgeCandidati(bulgeRichiestoA);
-        double[] valoriBulgeB = ValoriBulgeCandidati(bulgeRichiestoB);
-        Curve raccordoMigliore = null;
-        double punteggioMigliore = double.MaxValue;
-        double bulgeMiglioreA = 0.0;
-        double bulgeMiglioreB = 0.0;
-        double scalaProfilo = Math.Max(curvaProfiloOriginale?.GetLength() ?? 1.0, RhinoMath.ZeroTolerance);
+        double lunghezza = ramo.GetLength();
+        List<Point3d> punti = new(numeroPunti);
 
-        foreach (double bulgeA in valoriBulgeA)
+        for (int i = 0; i < numeroPunti; i++)
         {
-            foreach (double bulgeB in valoriBulgeB)
-            {
-                Curve raccordo = Curve.CreateBlendCurve(
-                    curvaA,
-                    curvaB,
-                    continuita,
-                    bulgeA,
-                    bulgeB);
+            // ESERCIZIO (Luca): oggi i punti sono equidistanti lungo l'arco.
+            // Trasformalo in campionamento a coseno, che infittisce i punti ai due estremi
+            // del ramo (bordo d'entrata e bordo d'uscita), dove la curvatura cambia di piu:
+            //     s = L * (1 - cos(pi * i / (n - 1))) / 2
+            // Suggerimenti: Math.Cos, Math.PI; attenzione alla divisione fra interi.
+            double frazione = (double)i / (numeroPunti - 1);
+            double ascissaCurvilinea = lunghezza * frazione;
 
-                if (raccordo != null && raccordo.IsValid)
-                {
-                    double distanza = CalcolaDistanzaMassimaDaCurva(raccordo, curvaProfiloOriginale);
-                    double erroreContinuita = CalcolaErroreContinuitaRaccordo(curvaA, raccordo, curvaB, continuita, scalaProfilo);
-                    double punteggio = distanza + erroreContinuita * scalaProfilo;
-
-                    if (punteggio < punteggioMigliore)
-                    {
-                        punteggioMigliore = punteggio;
-                        raccordoMigliore = raccordo;
-                        bulgeMiglioreA = bulgeA;
-                        bulgeMiglioreB = bulgeB;
-                    }
-                }
-            }
+            if (ramo.LengthParameter(ascissaCurvilinea, out double parametro))
+                punti.Add(ramo.PointAt(parametro));
         }
 
-        RegistraLog(log, raccordoMigliore != null
-            ? $"{etichetta}: bulge A {FormattaNumero(bulgeMiglioreA)}{(bulgeRichiestoA > 0.0 ? " (fisso)" : string.Empty)}, bulge B {FormattaNumero(bulgeMiglioreB)}{(bulgeRichiestoB > 0.0 ? " (fisso)" : string.Empty)}"
-            : $"{etichetta}: nessun raccordo valido");
-
-        return raccordoMigliore;
+        return punti;
     }
 
-    /// <summary>
-    /// Misura se un raccordo rispetta tangente e curvatura rispetto ai due rami collegati.
-    /// </summary>
-    /// <remarks>
-    /// Input: curva di ingresso, raccordo, curva di uscita, continuita richiesta e scala del profilo. Output: errore adimensionale; zero indica continuita ideale agli attacchi.
-    /// L'errore di curvatura ha dimensione uno su lunghezza e viene moltiplicato per la scala, cosi il punteggio non dipende dalla corda.
-    /// </remarks>
-    private static double CalcolaErroreContinuitaRaccordo(
-        Curve curvaIngresso,
-        Curve raccordo,
-        Curve curvaUscita,
-        BlendContinuity continuita,
-        double scalaProfilo)
-    {
-        double erroreTangente = CalcolaErroreTangente(curvaIngresso, curvaIngresso.Domain.T1, raccordo, raccordo.Domain.T0)
-            + CalcolaErroreTangente(raccordo, raccordo.Domain.T1, curvaUscita, curvaUscita.Domain.T0);
-
-        if (continuita == BlendContinuity.Tangency)
-            return erroreTangente;
-
-        double erroreCurvatura = CalcolaErroreCurvatura(curvaIngresso, curvaIngresso.Domain.T1, raccordo, raccordo.Domain.T0)
-            + CalcolaErroreCurvatura(raccordo, raccordo.Domain.T1, curvaUscita, curvaUscita.Domain.T0);
-
-        return erroreTangente + erroreCurvatura * scalaProfilo;
-    }
-
-    /// <summary>
-    /// Calcola la differenza di direzione tangente fra due curve in due parametri.
-    /// </summary>
-    /// <remarks>
-    /// Input: due curve e i rispettivi parametri. Output: errore angolare normalizzato fra 0 e 2.
-    /// </remarks>
-    private static double CalcolaErroreTangente(Curve primaCurva, double parametroPrima, Curve secondaCurva, double parametroSeconda)
-    {
-        Vector3d primaTangente = primaCurva.TangentAt(parametroPrima);
-        Vector3d secondaTangente = secondaCurva.TangentAt(parametroSeconda);
-        if (!primaTangente.Unitize() || !secondaTangente.Unitize())
-            return double.MaxValue;
-
-        return 1.0 - Math.Clamp(primaTangente * secondaTangente, -1.0, 1.0);
-    }
-
-    /// <summary>
-    /// Calcola la differenza di curvatura fra due curve in due parametri.
-    /// </summary>
-    /// <remarks>
-    /// Input: due curve e i rispettivi parametri. Output: norma della differenza fra i vettori curvatura.
-    /// </remarks>
-    private static double CalcolaErroreCurvatura(Curve primaCurva, double parametroPrima, Curve secondaCurva, double parametroSeconda)
-    {
-        Vector3d primaCurvatura = primaCurva.CurvatureAt(parametroPrima);
-        Vector3d secondaCurvatura = secondaCurva.CurvatureAt(parametroSeconda);
-        return (primaCurvatura - secondaCurvatura).Length;
-    }
-
-    /// <summary>
-    /// Sceglie la curva candidata con distanza massima minore dalla curva originale.
-    /// </summary>
-    /// <remarks>
-    /// Input: curve candidate e curva originale di riferimento. Output: curva con scostamento massimo minore, oppure null se nessuna candidata e valida.
-    /// </remarks>
-    private static Curve ScegliCurvaPiuVicina(IEnumerable<Curve> curveCandidate, Curve curvaOriginale)
-    {
-        Curve curvaMigliore = null;
-        double distanzaMigliore = double.MaxValue;
-
-        foreach (Curve curvaCandidata in curveCandidate)
-        {
-            if (curvaCandidata == null || !curvaCandidata.IsValid)
-                continue;
-
-            double distanza = CalcolaDistanzaMassimaDaCurva(curvaCandidata, curvaOriginale);
-            if (distanza < distanzaMigliore)
-            {
-                distanzaMigliore = distanza;
-                curvaMigliore = curvaCandidata;
-            }
-        }
-
-        return curvaMigliore;
-    }
-
-    /// <summary>
-    /// Calcola la distanza massima fra una curva candidata e la curva originale.
-    /// </summary>
-    /// <remarks>
-    /// Input: curva candidata e curva originale. Output: massima distanza dei punti campionati dalla candidata alla curva originale.
-    /// </remarks>
-    private static double CalcolaDistanzaMassimaDaCurva(Curve curvaCandidata, Curve curvaOriginale)
-    {
-        if (curvaCandidata == null || !curvaCandidata.IsValid || curvaOriginale == null || !curvaOriginale.IsValid)
-            return double.MaxValue;
-
-        List<Point3d> puntiCampione = EstraiPuntiPassantiSuCurva(curvaCandidata, 80);
-        double distanzaMassima = 0.0;
-
-        foreach (Point3d punto in puntiCampione)
-        {
-            if (!curvaOriginale.ClosestPoint(punto, out double parametro))
-                return double.MaxValue;
-
-            distanzaMassima = Math.Max(distanzaMassima, punto.DistanceTo(curvaOriginale.PointAt(parametro)));
-        }
-
-        return distanzaMassima;
-    }
-
-    /// <summary>
-    /// Estrae i parametri di campionamento distribuiti lungo la lunghezza della curva.
-    /// </summary>
-    /// <remarks>
-    /// Input: curva e numero di punti richiesto. Output: parametri sulla curva per lunghezza, con ripiego uniforme sul dominio se la divisione fallisce.
-    /// </remarks>
-    private static double[] EstraiParametriCampionamento(Curve curva, int numeroPunti)
-    {
-        int numeroPuntiEffettivo = Math.Max(2, numeroPunti);
-        double[] parametriDivisione = curva.DivideByCount(numeroPuntiEffettivo - 1, includeEnds: true);
-        if (parametriDivisione != null && parametriDivisione.Length > 0)
-            return parametriDivisione;
-
-        double[] parametriUniformi = new double[numeroPuntiEffettivo];
-        for (int i = 0; i < numeroPuntiEffettivo; i++)
-            parametriUniformi[i] = curva.Domain.ParameterAt(i / (double)(numeroPuntiEffettivo - 1));
-
-        return parametriUniformi;
-    }
-
-    /// <summary>
-    /// Estrae punti passanti sulla curva finale del profilo.
-    /// </summary>
-    /// <remarks>
-    /// Input: curva ricostruita finale e numero di punti richiesto. Output: punti appartenenti alla curva, distribuiti lungo la sua lunghezza.
-    /// </remarks>
-    private static List<Point3d> EstraiPuntiPassantiSuCurva(Curve curva, int numeroPunti)
-    {
-        return EstraiParametriCampionamento(curva, numeroPunti).Select(curva.PointAt).ToList();
-    }
-
-    /// <summary>
-    /// Trova bordo d'entrata e bordo d'uscita direttamente sulla curva Rhino finale.
-    /// </summary>
-    /// <remarks>
-    /// Input: curva del profilo. Output: punto di ascissa minima come bordo d'entrata e punto di ascissa massima come bordo d'uscita.
-    /// </remarks>
-    private static (Point3d BordoEntrata, Point3d BordoUscita) TrovaBordiSuCurva(Curve curva)
-    {
-        int campioni = 2000;
-        double parametroMinimo = curva.Domain.T0;
-        double parametroMassimo = curva.Domain.T0;
-        double xMinima = double.MaxValue;
-        double xMassima = double.MinValue;
-
-        for (int i = 0; i <= campioni; i++)
-        {
-            double parametro = curva.Domain.ParameterAt(i / (double)campioni);
-            double x = curva.PointAt(parametro).X;
-
-            if (x < xMinima)
-            {
-                xMinima = x;
-                parametroMinimo = parametro;
-            }
-
-            if (x > xMassima)
-            {
-                xMassima = x;
-                parametroMassimo = parametro;
-            }
-        }
-
-        parametroMinimo = RifinisciEstremoAscissa(curva, parametroMinimo, cercaMassimo: false);
-        parametroMassimo = RifinisciEstremoAscissa(curva, parametroMassimo, cercaMassimo: true);
-
-        return (curva.PointAt(parametroMinimo), curva.PointAt(parametroMassimo));
-    }
-
-    /// <summary>
-    /// Raffina il parametro del punto con ascissa estrema usando una ricerca locale.
-    /// </summary>
-    /// <remarks>
-    /// Input: curva, parametro iniziale e scelta minimo/massimo. Output: parametro piu vicino all'estremo di ascissa sulla curva.
-    /// </remarks>
-    private static double RifinisciEstremoAscissa(Curve curva, double parametroIniziale, bool cercaMassimo)
-    {
-        double ampiezza = curva.Domain.Length / 2000.0;
-        double sinistra = Math.Max(curva.Domain.T0, parametroIniziale - ampiezza);
-        double destra = Math.Min(curva.Domain.T1, parametroIniziale + ampiezza);
-
-        for (int i = 0; i < 32; i++)
-        {
-            double internoSinistra = sinistra + (destra - sinistra) / 3.0;
-            double internoDestra = destra - (destra - sinistra) / 3.0;
-            double valoreSinistra = curva.PointAt(internoSinistra).X;
-            double valoreDestra = curva.PointAt(internoDestra).X;
-
-            bool tieniDestra = cercaMassimo
-                ? valoreSinistra < valoreDestra
-                : valoreSinistra > valoreDestra;
-
-            if (tieniDestra)
-                sinistra = internoSinistra;
-            else
-                destra = internoDestra;
-        }
-
-        return 0.5 * (sinistra + destra);
-    }
-
-    /// <summary>
-    /// Calcola un punto parametrico sulla corda aggiornata.
-    /// </summary>
-    /// <remarks>
-    /// Input: bordo d'entrata, bordo d'uscita e posizione normalizzata. Output: punto Rhino sulla corda corretta.
-    /// </remarks>
-    private static Point3d PuntoSuCorda(Point3d bordoEntrata, Point3d bordoUscita, double posizioneNormalizzata)
-    {
-        return bordoEntrata + posizioneNormalizzata * (bordoUscita - bordoEntrata);
-    }
-
-    private static void AggiungiPuntiSenzaDuplicati(List<Point3d> destinazione, IEnumerable<Point3d> sorgente, double? tolleranza = null)
-    {
-        foreach (Point3d punto in sorgente)
-            AggiungiPuntoSeDistinto(destinazione, punto, tolleranza);
-    }
-
-    private static void AggiungiPuntoSeDistinto(List<Point3d> punti, Point3d punto, double? tolleranza = null)
-    {
-        double tolleranzaEffettiva = tolleranza ?? RhinoMath.ZeroTolerance;
-        if (punti.Count == 0 || punti[ punti.Count - 1 ].DistanceTo(punto) > tolleranzaEffettiva)
-            punti.Add(punto);
-    }
-
-    /// <summary>
-    /// Trova l'indice del punto con ascissa minima in una lista di punti.
-    /// </summary>
-    /// <remarks>
-    /// Input: lista di punti campionati sul profilo. Output: indice del punto piu vicino al bordo d'entrata.
-    /// </remarks>
-    private static int TrovaIndiceAscissaMinima(List<Point3d> punti)
-    {
-        int indiceMinimo = 0;
-        for (int i = 1; i < punti.Count; i++)
-        {
-            if (punti[i].X < punti[indiceMinimo].X)
-                indiceMinimo = i;
-        }
-
-        return indiceMinimo;
-    }
-
-    /// <summary>
-    /// Contiene i due rami Rhino del profilo aerodinamico prima della chiusura al bordo d'uscita.
-    /// </summary>
-    /// <remarks>
-    /// Input: lista punti dell'estradosso e lista punti dell'intradosso. Output: dati immutabili usati dal componente per creare curve, raccordo TE e profilo finale.
-    /// </remarks>
-    private sealed class RamiProfilo
-    {
-        public RamiProfilo(List<Point3d> puntiEstradosso, List<Point3d> puntiIntradosso)
-        {
-            PuntiEstradosso = puntiEstradosso;
-            PuntiIntradosso = puntiIntradosso;
-        }
-
-        public List<Point3d> PuntiEstradosso { get; }
-
-        public List<Point3d> PuntiIntradosso { get; }
-    }
-
-    /// <summary>
-    /// Rappresenta la qualita della curva di curvatura in una zona del profilo.
-    /// </summary>
-    /// <remarks>
-    /// Input: numero di cambi di concavita e rugosita della curvatura. Output: ordinamento lessicografico usato per scegliere la curva migliore.
-    /// </remarks>
-    private sealed class PunteggioCurvatura : IComparable<PunteggioCurvatura>
-    {
-        public PunteggioCurvatura(int cambiConcavita, double rugosita)
-        {
-            CambiConcavita = cambiConcavita;
-            Rugosita = rugosita;
-        }
-
-        public int CambiConcavita { get; }
-
-        public double Rugosita { get; }
-
-        public int CompareTo(PunteggioCurvatura altro)
-        {
-            if (altro == null)
-                return -1;
-
-            int confrontoConcavita = CambiConcavita.CompareTo(altro.CambiConcavita);
-            return confrontoConcavita != 0
-                ? confrontoConcavita
-                : Rugosita.CompareTo(altro.Rugosita);
-        }
-    }
+    #endregion
 }

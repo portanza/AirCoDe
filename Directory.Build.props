@@ -17,7 +17,7 @@
 		<!-- Unico posto in cui vive il numero di versione: da qui discendono la versione
 		     dell'assembly, quella del file e quella del pacchetto. Avanza di 0.0.1 a ogni
 		     commit, per mano del gancio pre-commit descritto nel README. -->
-		<Version>2.0.13</Version>
+		<Version>2.0.14</Version>
 		<Authors>Luca Filippone</Authors>
 		<Company>Luca Filippone</Company>
 		<Copyright>Copyright 2026 Luca Filippone</Copyright>

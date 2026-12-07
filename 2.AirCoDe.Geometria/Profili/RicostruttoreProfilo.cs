@@ -7,35 +7,39 @@ using Rhino.Geometry;
 
 namespace AirCoDe.Geometria.Profili;
 
+#region Dati in ingresso e in uscita
+
 /// <summary>
 /// Parametri di ricostruzione di un profilo aerodinamico a partire da un file DAT o AF.
 /// </summary>
 /// <remarks>
-/// Input: cartella dei profili e indice del file, piu i parametri geometrici della sezione
-/// e quelli della ricostruzione delle curve.
+/// Input: cartella dei profili e indice del file, parametri geometrici della sezione
+/// (corda, incidenza, centro di incidenza) e parametri della ricostruzione.
 /// Output: valore immutabile passato a <see cref="RicostruttoreProfilo.Costruisci"/>.
-/// La tolleranza del fair e quella di ricostruzione sono frazioni della corda, non unita
-/// modello, cosi la forma del profilo non cambia al variare della corda.
+/// La tolleranza di fit e una frazione della corda, non una lunghezza in unita modello:
+/// cosi la forma del profilo non cambia al variare della corda.
 /// </remarks>
+/// <param name="PuntiTaglioBordoEntrata">Punti tolti vicino al bordo d'entrata su ogni ramo; 0 = scelta automatica.</param>
+/// <param name="BulgeBordoEntrataEstradosso">Bulge lato ramo della meta superiore del naso; 0 = scelta automatica.</param>
+/// <param name="BulgeBordoEntrataIntradosso">Bulge lato ramo della meta inferiore del naso; 0 = scelta automatica.</param>
+/// <param name="PuntiTaglioBordoUscita">Punti interni tolti subito prima del bordo d'uscita su ogni ramo; il punto del bordo d'uscita resta sempre.</param>
+/// <param name="TolleranzaFitRami">Scostamento ammesso nel fit di ogni ramo, in frazione di corda.</param>
+/// <param name="PuntiEsportazioneDat">Punti campionati sulla curva finale per scrivere un nuovo .dat.</param>
 public sealed record OpzioniProfilo(
     string PercorsoCartella,
     int IndiceProfilo,
-    int RigheDaTagliare,
-    int NumeroPuntiRebuild,
-    int GradoCurva,
     double LunghezzaCorda,
-    double AngoloBeccheggioRadianti,
-    double PosizioneCentroBeccheggio,
+    double AngoloIncidenzaRadianti,
+    double PosizioneCentroIncidenza,
+    int PuntiTaglioBordoEntrata,
+    double BulgeBordoEntrataEstradosso,
+    double BulgeBordoEntrataIntradosso,
+    int PuntiTaglioBordoUscita,
     ModalitaChiusuraProfilo ModalitaChiusura,
-    int PuntiDaTogliereBordoEntrata,
-    int PuntiDaTogliereBordoUscita,
-    double TolleranzaFair,
-    double BulgeBordoUscitaA,
-    double BulgeBordoUscitaB,
-    double BulgeBordoEntrataA,
-    double BulgeBordoEntrataB,
-    double TolleranzaRicostruzione,
-    int PuntiControlloRicostruzione);
+    double BulgeBordoUscitaEstradosso,
+    double BulgeBordoUscitaIntradosso,
+    double TolleranzaFitRami,
+    int PuntiEsportazioneDat);
 
 /// <summary>
 /// Geometria prodotta dalla ricostruzione di un profilo aerodinamico.
@@ -43,8 +47,8 @@ public sealed record OpzioniProfilo(
 /// <remarks>
 /// Input: prodotto da <see cref="RicostruttoreProfilo.Costruisci"/>.
 /// Output: elenco dei profili disponibili, curve originale e ricostruita, punti notevoli
-/// della corda e diario della pipeline. <see cref="Etichetta"/> riassume la scelta fatta
-/// fra profilo ricostruito e profilo costruttivo.
+/// della corda, misure di qualita e diario della pipeline.
+/// Gli scostamenti sono in percento di corda (%c): 0.1 vuol dire 1 mm su 1 m di corda.
 /// </remarks>
 public sealed record RisultatoProfilo(
     IReadOnlyList<string> NomiProfili,
@@ -53,15 +57,20 @@ public sealed record RisultatoProfilo(
     IReadOnlyList<Point3d> PuntiOriginali,
     Curve CurvaOriginale,
     Curve CurvaRicostruita,
-    IReadOnlyList<Point3d> PuntiRicostruzione,
+    IReadOnlyList<Point3d> PuntiEsportazioneDat,
     Curve Corda,
-    Point3d CentroBeccheggio,
+    Point3d CentroIncidenza,
     Point3d QuartoCorda,
     double LunghezzaCorda,
     Point3d BordoEntrata,
     Point3d BordoUscita,
     IReadOnlyList<string> Diario,
-    string Etichetta);
+    string Etichetta,
+    double ScostamentoMassimoPercento,
+    double ScostamentoBordoEntrataPercento,
+    int Ondulazioni);
+
+#endregion
 
 /// <summary>
 /// Importa un profilo aerodinamico da file e ne ricostruisce la geometria Rhino.
@@ -69,45 +78,42 @@ public sealed record RisultatoProfilo(
 /// <remarks>
 /// Input: una <see cref="OpzioniProfilo"/> e un canale di diagnostica.
 /// Output: un <see cref="RisultatoProfilo"/>, oppure null se la ricostruzione non riesce.
-/// Questa meta della classe contiene validazione e sequenza delle operazioni; gli algoritmi
-/// geometrici veri stanno in RicostruttoreProfilo.Algoritmi.cs, portati senza modifiche dal
-/// componente Grasshopper 1 perche la forma delle curve resti identica.
+///
+/// La pipeline, dall'alto:
+///   1. importazione del file (asse x del file conservato se gia a corda unitaria);
+///   2. trasformazione di sezione (corda, incidenza) e separazione dei due rami;
+///   3. taglio di k punti al bordo d'entrata e m punti al bordo d'uscita, su ogni ramo;
+///   4. fit di ogni ramo: cubica ai minimi quadrati, pochi punti di controllo;
+///   5. naso: due mezze Bezier G3 che si incontrano nel LE del file con la curvatura del cerchio del LE;
+///   6. chiusura del bordo d'uscita;
+///   7. misure: scostamento dai punti del file, al bordo d'entrata, ondulazioni della curvatura.
+/// Questa meta della classe contiene validazione e sequenza; gli algoritmi geometrici
+/// stanno in RicostruttoreProfilo.Algoritmi.cs.
 /// </remarks>
 public static partial class RicostruttoreProfilo
 {
-    /// <summary>Tolleranza del fair predefinita, in frazione di corda.</summary>
-    public const double TolleranzaFairPredefinita = 0.01;
+    #region Costanti
 
-    /// <summary>Tolleranza del fair massima accettata, oltre la quale il valore viene dalla vecchia scala in unita modello.</summary>
-    public const double TolleranzaFairMassima = 0.1;
+    /// <summary>Tagli provati al bordo d'entrata quando l'utente sceglie 0 (automatico).</summary>
+    private const int TaglioBordoEntrataMassimoAutomatico = 5;
 
-    /// <summary>
-    /// Elenca i file di profilo presenti in una cartella, in ordine alfabetico.
-    /// </summary>
-    /// <remarks>
-    /// Input: cartella da esplorare, inclusa ogni sottocartella.
-    /// Output: percorsi dei file con estensione .dat o .af, ordinati; array vuoto se la
-    /// cartella non esiste.
-    /// </remarks>
-    public static string[] ElencaFileProfilo(string percorsoCartella)
-    {
-        if (string.IsNullOrWhiteSpace(percorsoCartella) || !Directory.Exists(percorsoCartella))
-            return [];
+    /// <summary>Tolleranza di fit predefinita: 0.001 di corda (0.1 %c, scelta di Luca), cioe 1 mm su 1 m.</summary>
+    public const double TolleranzaFitPredefinita = 1e-3;
 
-        return [.. Directory.GetFiles(percorsoCartella, "*", SearchOption.AllDirectories)
-                            .Where(EstensioneProfiloSupportata)
-                            .OrderBy(percorso => percorso, StringComparer.Ordinal)];
-    }
+    /// <summary>Punti minimi per un ramo: sotto i 4 punti una cubica non ha senso.</summary>
+    private const int PuntiMinimiRamo = 4;
+
+    #endregion
+
+    #region Orchestrazione
 
     /// <summary>
-    /// Importa il profilo selezionato e ne ricostruisce curve e punti notevoli.
+    /// Importa il profilo selezionato e ne ricostruisce curve, punti notevoli e misure.
     /// </summary>
     /// <remarks>
     /// Input: opzioni di ricostruzione e canale di diagnostica su cui finiscono avvisi ed errori.
     /// Output: risultato completo, oppure null se la cartella non e valida, l'indice e fuori
     /// intervallo, il file non e leggibile o le curve prodotte non sono valide.
-    /// I valori fuori intervallo vengono corretti con un avviso, come faceva il componente
-    /// Grasshopper 1.
     /// </remarks>
     public static RisultatoProfilo? Costruisci(
         OpzioniProfilo opzioni,
@@ -115,6 +121,7 @@ public static partial class RicostruttoreProfilo
         IProgress<int>? avanzamento = null,
         CancellationToken annullamento = default)
     {
+        // --- 0. Validazione degli ingressi --------------------------------------------
         OpzioniProfilo valide = Normalizza(opzioni, diagnostica);
 
         if (string.IsNullOrWhiteSpace(valide.PercorsoCartella) || !Directory.Exists(valide.PercorsoCartella))
@@ -129,10 +136,7 @@ public static partial class RicostruttoreProfilo
             return null;
         }
 
-        annullamento.ThrowIfCancellationRequested();
-        avanzamento?.Report(5);
-
-        string[] percorsiFile = ElencaFileProfilo(valide.PercorsoCartella);
+        string[] percorsiFile = CatalogoProfili.Elenca(valide.PercorsoCartella);
 
         if (percorsiFile.Length == 0)
         {
@@ -150,7 +154,7 @@ public static partial class RicostruttoreProfilo
 
         string[] nomiProfili =
         [
-            .. percorsiFile.Select(percorso => Path.GetFileNameWithoutExtension(percorso) ?? Path.GetFileName(percorso))
+            .. percorsiFile.Select(CatalogoProfili.NomeProfilo)
         ];
 
         string percorsoSelezionato = percorsiFile[valide.IndiceProfilo];
@@ -158,20 +162,18 @@ public static partial class RicostruttoreProfilo
 
         List<string> diario = [];
         RegistraLog(diario, $"Profilo selezionato: {nomeSelezionato} (indice {valide.IndiceProfilo} su {percorsiFile.Length} file)");
-        RegistraLog(diario, $"Righe iniziali ignorate: {valide.RigheDaTagliare}");
 
         annullamento.ThrowIfCancellationRequested();
-        avanzamento?.Report(15);
+        avanzamento?.Report(10);
 
+        // --- 1. Importazione -----------------------------------------------------------
+        // L'importatore salta da solo le righe di intestazione non numeriche: per questo
+        // l'ingresso "righe da tagliare" non serve piu.
         ProfiloAerodinamico profilo;
 
         try
         {
-            profilo = new ImportatoreProfiloAerodinamico().ImportaDaFile(
-                percorsoSelezionato,
-                nomeSelezionato,
-                nomeSelezionato,
-                valide.RigheDaTagliare);
+            profilo = new ImportatoreProfiloAerodinamico().ImportaDaFile(percorsoSelezionato, nomeSelezionato, nomeSelezionato);
         }
         catch (Exception eccezione) when (eccezione is IOException or InvalidDataException or ArgumentException)
         {
@@ -180,97 +182,144 @@ public static partial class RicostruttoreProfilo
         }
 
         RegistraLog(diario,
-            $"Punti importati: {profilo.PuntiSorgente.Count()} (estradosso {profilo.EstradossoNormalizzato.Count()}, intradosso {profilo.IntradossoNormalizzato.Count()})");
+            $"Punti importati: {profilo.PuntiSorgente.Count} (estradosso {profilo.EstradossoNormalizzato.Count}, intradosso {profilo.IntradossoNormalizzato.Count})");
+        RegistraLog(diario, profilo.Metadati.RiferimentoDelFile
+            ? "Riferimento: asse x del file conservato come corda (nessuna rotazione)"
+            : "Riferimento: profilo ruotato e scalato con LE in (0,0) e TE in (1,0)");
 
+        // --- 2. Sezione e rami ----------------------------------------------------------
         SezioneProfiloAerodinamico sezione = new(
             corda: valide.LunghezzaCorda,
-            incidenzaRadianti: valide.AngoloBeccheggioRadianti,
-            posizioneCentroSvergolamento: valide.PosizioneCentroBeccheggio);
+            incidenzaRadianti: valide.AngoloIncidenzaRadianti,
+            posizioneCentroSvergolamento: valide.PosizioneCentroIncidenza);
+
+        RegistraLog(diario,
+            $"Sezione: corda {FormattaNumero(valide.LunghezzaCorda)}, incidenza {FormattaNumero(RhinoMath.ToDegrees(valide.AngoloIncidenzaRadianti))} gradi, centro incidenza {FormattaNumero(valide.PosizioneCentroIncidenza)}");
 
         List<Point3d> puntiOriginali = ConvertiPuntiRhino(sezione.TrasformaProfilo(profilo));
-        RegistraLog(diario,
-            $"Sezione: corda {FormattaNumero(valide.LunghezzaCorda)}, beccheggio {FormattaNumero(RhinoMath.ToDegrees(valide.AngoloBeccheggioRadianti))} gradi, centro beccheggio {FormattaNumero(valide.PosizioneCentroBeccheggio)}");
-
-        // Il fair lavora in unita modello: la frazione va riportata alla corda,
-        // cosi il profilo mantiene la stessa forma a qualunque corda.
-        double tolleranzaFairAssoluta = valide.TolleranzaFair * valide.LunghezzaCorda;
-
-        annullamento.ThrowIfCancellationRequested();
-        avanzamento?.Report(30);
-
+        List<PuntoDiControllo> puntiMisura = CostruisciPuntiMisura(profilo, sezione);
         RamiProfilo rami = CostruisciRamiProfilo(profilo, sezione);
-        List<Point3d> puntiCurvaOriginale = UnisciPuntiRami(rami);
 
-        Curve curvaOriginale = CostruisciCurvaInterpolata(puntiCurvaOriginale, valide.GradoCurva);
-
-        if (curvaOriginale == null || !curvaOriginale.IsValid)
+        Curve? curvaOriginale = CostruisciCurvaInterpolata(UnisciPuntiRami(rami));
+        if (curvaOriginale is null || !curvaOriginale.IsValid)
         {
             diagnostica.Errore("Curva originale non valida", "Non e stato possibile interpolare i punti importati.");
             return null;
         }
 
-        RegistraLog(diario, $"Curva originale: interpolazione di {puntiCurvaOriginale.Count} punti, grado {valide.GradoCurva}");
-
         annullamento.ThrowIfCancellationRequested();
-        avanzamento?.Report(45);
+        avanzamento?.Report(30);
 
-        int puntiBordoEntrataEffettivi = valide.PuntiDaTogliereBordoEntrata == 0
-            ? ScegliPuntiDaTogliereBordoEntrata(
-                rami, curvaOriginale, valide.GradoCurva, valide.PuntiDaTogliereBordoUscita,
-                valide.BulgeBordoEntrataA, valide.BulgeBordoEntrataB, valide.PuntiControlloRicostruzione)
-            : valide.PuntiDaTogliereBordoEntrata;
+        // --- 3-5. Taglio, fit dei rami, naso al bordo d'entrata ------------------------------------
+        // Taglio e bulge a 0 vogliono dire "scegli tu": la ricerca prova le combinazioni e
+        // tiene quella che sta piu vicina ai punti del file nella zona del bordo d'entrata.
+        double tolleranzaAssoluta = valide.TolleranzaFitRami * valide.LunghezzaCorda;
 
-        RegistraLog(diario, valide.PuntiDaTogliereBordoEntrata == 0
-            ? $"Taglio bordo entrata: automatico, {puntiBordoEntrataEffettivi} punti per ramo"
-            : $"Taglio bordo entrata: manuale, {puntiBordoEntrataEffettivi} punti per ramo");
-        RegistraLog(diario, $"Taglio bordo uscita: {valide.PuntiDaTogliereBordoUscita} punti per ramo");
+        SceltaBordoEntrata? scelta = ScegliBordoEntrata(
+            rami,
+            valide.PuntiTaglioBordoEntrata,
+            valide.BulgeBordoEntrataEstradosso,
+            valide.BulgeBordoEntrataIntradosso,
+            valide.PuntiTaglioBordoUscita,
+            tolleranzaAssoluta,
+            puntiMisura,
+            valide.LunghezzaCorda,
+            annullamento);
 
-        annullamento.ThrowIfCancellationRequested();
-        avanzamento?.Report(60);
-
-        Curve curvaRicostruita = RicostruisciProfilo(
-            rami, curvaOriginale, valide.GradoCurva,
-            puntiBordoEntrataEffettivi, valide.PuntiDaTogliereBordoUscita,
-            tolleranzaFairAssoluta, valide.BulgeBordoEntrataA, valide.BulgeBordoEntrataB,
-            valide.PuntiControlloRicostruzione, diario);
-
-        if (curvaRicostruita == null || !curvaRicostruita.IsValid)
+        // PARACADUTE (come AirCoDe GH1): se nessun raccordo al naso e accettabile (senza flessi
+        // ne cappi), il profilo aperto e la curva che passa per tutti i punti del file.
+        bool paracadute = scelta is null;
+        if (scelta is null)
         {
-            diagnostica.Errore("Curva finale non valida", "La ricostruzione non ha prodotto una curva utilizzabile.");
-            return null;
+            diagnostica.Avviso(
+                "Naso non ricostruibile: curva sui punti del file",
+                "Nessun raccordo al bordo d'entrata senza flessi o cappi (di solito: pochi punti o un punto sbagliato nel file). E stata usata la curva che passa per tutti i punti del file.");
+            scelta = new SceltaBordoEntrata(
+                0, null, null,
+                MisuraScostamenti(curvaOriginale, puntiMisura, valide.LunghezzaCorda).BordoEntrata,
+                curvaOriginale.ToNurbsCurve(), double.NaN, false, []);
         }
 
-        annullamento.ThrowIfCancellationRequested();
-        avanzamento?.Report(80);
+        Curve profiloAperto = scelta.ProfiloAperto;
+        foreach (string riga in scelta.RigheDiario)
+            RegistraLog(diario, riga);
 
-        curvaRicostruita = ScegliProfiloFinale(
-            curvaOriginale,
-            CostruisciProfiloOriginaleCostruttivo(
-                rami, curvaOriginale, valide.GradoCurva,
-                puntiBordoEntrataEffettivi, valide.PuntiDaTogliereBordoUscita,
-                tolleranzaFairAssoluta, diario),
-            curvaRicostruita,
-            (int)valide.ModalitaChiusura,
-            valide.BulgeBordoUscitaA,
-            valide.BulgeBordoUscitaB,
-            valide.TolleranzaRicostruzione,
+        if (scelta.BulgeManualeScartato)
+        {
+            diagnostica.Avviso(
+                "Bulge al bordo d'entrata sostituito",
+                "Con i bulge (o il taglio) richiesti il raccordo al naso avrebbe un flesso, un tratto piatto, un picco di curvatura o un cappio: sono stati usati quelli automatici. Metti 0 per la scelta automatica.");
+        }
+
+        string Origine(bool automatico) => automatico ? "automatico" : "manuale";
+        string DescriviMezzo(MezzoNaso mezzo) =>
+            $"bulge ramo {FormattaNumero(mezzo.BulgeRamo)}, bulge LE {FormattaNumero(mezzo.BulgeNaso)}, picco di curvatura {FormattaNumero(mezzo.PiccoRelativo)} x quella del LE";
+        RegistraLog(diario,
+            $"Taglio al bordo d'entrata: {scelta.Taglio} punti per ramo ({Origine(valide.PuntiTaglioBordoEntrata == 0 || scelta.Taglio != valide.PuntiTaglioBordoEntrata)})");
+
+        if (scelta.Superiore is MezzoNaso superiore && scelta.Inferiore is MezzoNaso inferiore)
+        {
+            RegistraLog(diario,
+                $"Naso tondo G3: raggio del bordo d'entrata {FormattaNumero(scelta.RaggioBordoEntrata / valide.LunghezzaCorda)} c");
+            RegistraLog(diario, $"  meta estradosso: {DescriviMezzo(superiore)} ({Origine(valide.BulgeBordoEntrataEstradosso == 0.0)})");
+            RegistraLog(diario, $"  meta intradosso: {DescriviMezzo(inferiore)} ({Origine(valide.BulgeBordoEntrataIntradosso == 0.0)})");
+        }
+        else if (paracadute)
+        {
+            RegistraLog(diario, "Naso: curva sui punti del file (nessun raccordo senza flessi o cappi)");
+        }
+        else
+        {
+            RegistraLog(diario,
+                $"Raccordo G3 fra i rami: bulge estradosso {FormattaNumero(scelta.BulgeRipiegoEstradosso)} ({Origine(scelta.BulgeManualeScartato || valide.BulgeBordoEntrataEstradosso == 0.0)}), intradosso {FormattaNumero(scelta.BulgeRipiegoIntradosso)} ({Origine(scelta.BulgeManualeScartato || valide.BulgeBordoEntrataIntradosso == 0.0)})");
+        }
+        RegistraLog(diario, $"Taglio al bordo d'uscita: {valide.PuntiTaglioBordoUscita} punti per ramo");
+
+        annullamento.ThrowIfCancellationRequested();
+        avanzamento?.Report(70);
+
+        // --- 6. Chiusura del bordo d'uscita ---------------------------------------------------
+        Curve curvaRicostruita = ChiudiBordoUscita(
+            profiloAperto,
+            valide.ModalitaChiusura,
+            valide.BulgeBordoUscitaEstradosso,
+            valide.BulgeBordoUscitaIntradosso,
             valide.LunghezzaCorda,
-            diario,
-            out string etichetta);
+            diario);
 
         RegistraLog(diario,
             $"Curva finale: {(curvaRicostruita.IsClosed ? "chiusa" : "aperta")}, lunghezza {FormattaNumero(curvaRicostruita.GetLength())}");
 
-        (Point3d bordoEntrata, Point3d bordoUscita) = TrovaBordiSuCurva(curvaRicostruita);
-        Line lineaCorda = new(bordoEntrata, bordoUscita);
+        avanzamento?.Report(85);
 
-        avanzamento?.Report(95);
+        // --- 7. Misure e punti notevoli ----------------------------------------------------
+        // TE: quello del file trasformato. LE (decisione di Luca, dic 2026): il punto della
+        // curva RICOSTRUITA piu lontano dal TE, cosi corda, c, LE e quarto di corda in uscita
+        // sono quelli del profilo disegnato e non del file (il raccordo al naso non passa
+        // esattamente per il LE del file). Non x minima: con l'incidenza non e piu il LE.
+        Point3d bordoEntrataFile = ConvertiPuntoRhino(sezione.TrasformaPunto(profilo.BordoEntrata));
+        Point3d bordoUscita = ConvertiPuntoRhino(sezione.TrasformaPunto(profilo.BordoUscita));
+        Point3d bordoEntrata = PuntoPiuLontano(profiloAperto, bordoUscita);
+        Line lineaCorda = new(bordoEntrata, bordoUscita);
+        RegistraLog(diario,
+            $"Bordo d'entrata della curva ricostruita: a {FormattaNumero(100.0 * bordoEntrata.DistanceTo(bordoEntrataFile) / valide.LunghezzaCorda)} %c dal LE del file; corda {FormattaNumero(lineaCorda.Length)}");
+
+        (double scostamentoMassimo, double scostamentoBordoEntrata) = MisuraScostamenti(curvaRicostruita, puntiMisura, valide.LunghezzaCorda);
+        int ondulazioni = ContaOndulazioni(profiloAperto);
+
+        RegistraLog(diario, $"Scostamento massimo dai punti del file: {FormattaNumero(scostamentoMassimo)} %c");
+        RegistraLog(diario, $"Scostamento al bordo d'entrata (x < {FormattaNumero(AscissaZonaBordoEntrata)} c): {FormattaNumero(scostamentoBordoEntrata)} %c");
+        RegistraLog(diario, $"Ondulazioni (cambi di segno di dk/ds sul profilo aperto): {ondulazioni}");
+
+        List<Point3d> puntiDat = CampionaPerDat(profiloAperto, bordoEntrata, valide.PuntiEsportazioneDat);
 
         List<string> testoPuntiOriginali =
         [
             .. profilo.PuntiSorgente.Select(punto =>
                 string.Format(CultureInfo.InvariantCulture, "{0:G17} {1:G17}", punto.X, punto.Y))
         ];
+
+        string etichetta = $"{nomeSelezionato} {scostamentoMassimo.ToString("0.###", CultureInfo.InvariantCulture)} %c";
 
         avanzamento?.Report(100);
 
@@ -281,151 +330,112 @@ public static partial class RicostruttoreProfilo
             puntiOriginali,
             curvaOriginale,
             curvaRicostruita,
-            EstraiPuntiPassantiSuCurva(curvaRicostruita, valide.NumeroPuntiRebuild),
+            puntiDat,
             new LineCurve(lineaCorda),
-            PuntoSuCorda(bordoEntrata, bordoUscita, valide.PosizioneCentroBeccheggio),
+            PuntoSuCorda(bordoEntrata, bordoUscita, valide.PosizioneCentroIncidenza),
             PuntoSuCorda(bordoEntrata, bordoUscita, 0.25),
             lineaCorda.Length,
             bordoEntrata,
             bordoUscita,
             diario,
-            etichetta);
+            etichetta,
+            scostamentoMassimo,
+            scostamentoBordoEntrata,
+            ondulazioni);
     }
 
+    #endregion
+
+    #region Validazione
+
     /// <summary>
-    /// Riporta nei loro intervalli i valori fuori scala, segnalando ogni correzione.
+    /// Corregge i valori fuori scala e avvisa l'utente di ogni correzione.
     /// </summary>
     /// <remarks>
     /// Input: opzioni cosi come arrivano dal componente e canale di diagnostica.
-    /// Output: copia delle opzioni con i valori corretti. Riproduce le stesse correzioni e
-    /// gli stessi messaggi del componente Grasshopper 1.
+    /// Output: copia delle opzioni con i valori riportati nei loro intervalli.
+    /// Gli hint dell'interfaccia (UiInteger, UiNumber) limitano solo il pannello: un filo
+    /// da monte puo portare qualunque valore, per questo il controllo vive qui.
     /// </remarks>
     private static OpzioniProfilo Normalizza(OpzioniProfilo opzioni, IDiagnostica diagnostica)
     {
-        int numeroPunti = opzioni.NumeroPuntiRebuild;
-        int grado = opzioni.GradoCurva;
+        int taglioEntrata = opzioni.PuntiTaglioBordoEntrata;
+        int taglioUscita = opzioni.PuntiTaglioBordoUscita;
+        double bulgeEntrataEstradosso = opzioni.BulgeBordoEntrataEstradosso;
+        double bulgeEntrataIntradosso = opzioni.BulgeBordoEntrataIntradosso;
+        double bulgeUscitaEstradosso = opzioni.BulgeBordoUscitaEstradosso;
+        double bulgeUscitaIntradosso = opzioni.BulgeBordoUscitaIntradosso;
+        double tolleranza = opzioni.TolleranzaFitRami;
+        int puntiDat = opzioni.PuntiEsportazioneDat;
         ModalitaChiusuraProfilo chiusura = opzioni.ModalitaChiusura;
-        int tagliaEntrata = opzioni.PuntiDaTogliereBordoEntrata;
-        int tagliaUscita = opzioni.PuntiDaTogliereBordoUscita;
-        double fair = opzioni.TolleranzaFair;
-        double bulgeUscitaA = opzioni.BulgeBordoUscitaA;
-        double bulgeUscitaB = opzioni.BulgeBordoUscitaB;
-        double bulgeEntrataA = opzioni.BulgeBordoEntrataA;
-        double bulgeEntrataB = opzioni.BulgeBordoEntrataB;
-        double tolleranzaRicostruzione = opzioni.TolleranzaRicostruzione;
-        int puntiControllo = opzioni.PuntiControlloRicostruzione;
 
-        if (numeroPunti < 8)
-        {
-            diagnostica.Avviso("Pochi punti estratti", "Il numero di punti estratti era troppo basso ed e stato portato a 8.");
-            numeroPunti = 8;
-        }
-
-        if (grado < 1)
-        {
-            diagnostica.Avviso("Grado troppo basso", "Il grado della curva era troppo basso ed e stato portato a 1.");
-            grado = 1;
-        }
-
-        if (grado > 11)
-        {
-            diagnostica.Avviso("Grado troppo alto", "Il grado della curva era troppo alto ed e stato portato a 11.");
-            grado = 11;
-        }
-
-        if (opzioni.PosizioneCentroBeccheggio < 0.0 || opzioni.PosizioneCentroBeccheggio > 1.0)
+        if (opzioni.PosizioneCentroIncidenza < 0.0 || opzioni.PosizioneCentroIncidenza > 1.0)
         {
             diagnostica.Avviso(
-                "Centro beccheggio fuori corda",
-                "Il centro di beccheggio e fuori dall'intervallo normalizzato [0, 1] della corda.");
+                "Centro incidenza fuori corda",
+                "Il centro di incidenza e fuori dall'intervallo normalizzato [0, 1] della corda.");
+        }
+
+        if (taglioEntrata < 0)
+        {
+            diagnostica.Avviso("Taglio al bordo d'entrata negativo", "Il valore e stato riportato a 0, cioe scelta automatica.");
+            taglioEntrata = 0;
+        }
+
+        if (taglioUscita < 0)
+        {
+            diagnostica.Avviso("Taglio al bordo d'uscita negativo", "Il valore e stato riportato a 0.");
+            taglioUscita = 0;
+        }
+
+        // Bulge al bordo d'entrata: 0 = scelta automatica, un negativo non ha senso.
+        if (bulgeEntrataEstradosso < 0.0 || bulgeEntrataIntradosso < 0.0)
+        {
+            diagnostica.Avviso("Bulge al bordo d'entrata negativo", "Il valore negativo e stato riportato a 0, cioe scelta automatica.");
+            bulgeEntrataEstradosso = Math.Max(0.0, bulgeEntrataEstradosso);
+            bulgeEntrataIntradosso = Math.Max(0.0, bulgeEntrataIntradosso);
+        }
+
+        // Bulge al bordo d'uscita: un valore nullo o negativo schiaccerebbe il raccordo su
+        // un punto, si usa 1, il valore neutro di Rhino.
+        if (bulgeUscitaEstradosso <= 0.0) bulgeUscitaEstradosso = 1.0;
+        if (bulgeUscitaIntradosso <= 0.0) bulgeUscitaIntradosso = 1.0;
+
+        if (tolleranza <= 0.0)
+        {
+            diagnostica.Avviso(
+                "Tolleranza di fit non valida",
+                $"La tolleranza deve essere positiva: impostata a {TolleranzaFitPredefinita.ToString("0.####", CultureInfo.InvariantCulture)} di corda.");
+            tolleranza = TolleranzaFitPredefinita;
+        }
+
+        if (puntiDat < 8)
+        {
+            diagnostica.Avviso("Pochi punti di esportazione", "Il numero di punti per il .dat era troppo basso ed e stato portato a 8.");
+            puntiDat = 8;
         }
 
         if (!Enum.IsDefined(chiusura))
         {
             diagnostica.Avviso(
                 "Modalita di chiusura non valida",
-                $"La modalita di chiusura {(int)chiusura} non esiste. Impostata a {ModalitaChiusuraProfilo.Aperta}.");
-            chiusura = ModalitaChiusuraProfilo.Aperta;
-        }
-
-        if (tagliaEntrata < 0)
-        {
-            diagnostica.Avviso("Taglio bordo entrata negativo", "Il valore e stato riportato a 0, cioe selezione automatica.");
-            tagliaEntrata = 0;
-        }
-
-        if (tagliaUscita < 0)
-        {
-            diagnostica.Avviso("Taglio bordo uscita negativo", "Il valore e stato riportato a 0.");
-            tagliaUscita = 0;
-        }
-
-        if (fair < 0.0)
-        {
-            diagnostica.Avviso("Fair negativo", "La tolleranza del fair era negativa: il fair e stato disattivato.");
-            fair = 0.0;
-        }
-
-        // La tolleranza era espressa in unita modello: un valore alto viene da una
-        // definizione salvata prima del cambio e deformerebbe il profilo.
-        if (fair > TolleranzaFairMassima)
-        {
-            diagnostica.Avviso(
-                "Fair in unita modello",
-                $"La tolleranza del fair ora e una frazione della corda, non unita modello. Il valore {fair.ToString("0.###", CultureInfo.InvariantCulture)} e stato limitato a {TolleranzaFairMassima.ToString("0.###", CultureInfo.InvariantCulture)}. Dividi il vecchio valore per la lunghezza della corda: {TolleranzaFairPredefinita.ToString("0.###", CultureInfo.InvariantCulture)} e l'impostazione abituale.");
-            fair = TolleranzaFairMassima;
-        }
-
-        if (bulgeUscitaA < 0.0)
-        {
-            diagnostica.Avviso("Bulge bordo uscita A negativo", "Il valore e stato riportato a 0, cioe selezione automatica.");
-            bulgeUscitaA = 0.0;
-        }
-
-        if (bulgeUscitaB < 0.0)
-        {
-            diagnostica.Avviso("Bulge bordo uscita B negativo", "Il valore e stato riportato a 0, cioe selezione automatica.");
-            bulgeUscitaB = 0.0;
-        }
-
-        if (bulgeEntrataA < 0.0)
-        {
-            diagnostica.Avviso("Bulge bordo entrata A negativo", "Il valore e stato riportato a 0, cioe selezione automatica.");
-            bulgeEntrataA = 0.0;
-        }
-
-        if (bulgeEntrataB < 0.0)
-        {
-            diagnostica.Avviso("Bulge bordo entrata B negativo", "Il valore e stato riportato a 0, cioe selezione automatica.");
-            bulgeEntrataB = 0.0;
-        }
-
-        if (tolleranzaRicostruzione < 0.0)
-        {
-            diagnostica.Avviso("Tolleranza ricostruzione negativa", "Il controllo di scostamento e stato disattivato.");
-            tolleranzaRicostruzione = 0.0;
-        }
-
-        if (puntiControllo < 4)
-        {
-            diagnostica.Avviso("Pochi punti di controllo", "Il numero di punti di controllo era troppo basso ed e stato portato a 4.");
-            puntiControllo = 4;
+                $"La modalita di chiusura {(int)chiusura} non esiste. Impostata a {ModalitaChiusuraProfilo.None}.");
+            chiusura = ModalitaChiusuraProfilo.None;
         }
 
         return opzioni with
         {
-            NumeroPuntiRebuild = numeroPunti,
-            GradoCurva = grado,
+            PuntiTaglioBordoEntrata = taglioEntrata,
+            PuntiTaglioBordoUscita = taglioUscita,
+            BulgeBordoEntrataEstradosso = bulgeEntrataEstradosso,
+            BulgeBordoEntrataIntradosso = bulgeEntrataIntradosso,
+            BulgeBordoUscitaEstradosso = bulgeUscitaEstradosso,
+            BulgeBordoUscitaIntradosso = bulgeUscitaIntradosso,
+            TolleranzaFitRami = tolleranza,
+            PuntiEsportazioneDat = puntiDat,
             ModalitaChiusura = chiusura,
-            PuntiDaTogliereBordoEntrata = tagliaEntrata,
-            PuntiDaTogliereBordoUscita = tagliaUscita,
-            TolleranzaFair = fair,
-            BulgeBordoUscitaA = bulgeUscitaA,
-            BulgeBordoUscitaB = bulgeUscitaB,
-            BulgeBordoEntrataA = bulgeEntrataA,
-            BulgeBordoEntrataB = bulgeEntrataB,
-            TolleranzaRicostruzione = tolleranzaRicostruzione,
-            PuntiControlloRicostruzione = puntiControllo,
         };
     }
+
+    #endregion
 }
