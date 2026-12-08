@@ -58,6 +58,7 @@ public sealed class OpenVspExport_Component : ComponenteAirCoDe
     {
         /* 0 */ outputs.AddText("Script", "Txt", "Text of the generated script.\n(Testo dello script generato.)");
         /* 1 */ outputs.AddText("Log", "Log", "What was written and what OpenVSP printed.\n(Cosa e stato scritto e cosa ha stampato OpenVSP.)", Access.Twig);
+        /* 2 */ outputs.AddText("VSP3 File", "Vsp3", "Path of the OpenVSP model, once it exists: wire it to OpenVSP Wing Import, which then rereads it after every Run.\n(Percorso del modello OpenVSP, quando esiste: collegalo a OpenVSP Wing Import, che lo rilegge dopo ogni Run.)");
     }
 
     /// <inheritdoc />
@@ -101,5 +102,10 @@ public sealed class OpenVspExport_Component : ComponenteAirCoDe
 
         accesso.SetItem(0, script);
         accesso.SetTwig(1, [.. diario], null, null);
+
+        // Il percorso esce solo se il modello c'e: a valle Import si ricalcola insieme a questo
+        // componente, quindi dopo un Run rilegge il file appena scritto.
+        if (File.Exists(percorsoVsp3))
+            accesso.SetItem(2, percorsoVsp3);
     }
 }
