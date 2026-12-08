@@ -159,6 +159,8 @@ public sealed class Airfoil_Component : ComponenteAirCoDe
         /* 14 */ outputs.AddNumber("Max Deviation", "Dev", "Largest distance of the file points from the rebuilt curve, in % of chord.\n(Scostamento massimo, in % di corda.)");
         /* 15 */ outputs.AddNumber("LE Deviation", "LEDev", "Largest distance near the leading edge (x/c < 0.05), in % of chord.\n(Scostamento al bordo d'entrata, in % di corda.)");
         /* 16 */ outputs.AddInteger("Curvature Wiggles", "Wig", "Sign changes of the curvature derivative: fewer is smoother.\n(Cambi di segno di dk/ds: meno sono, piu la curva e liscia.)");
+        /* 17 */ outputs.AddGeneric("Airfoil", "Af",
+            "The airfoil for a wing section: file, rebuilt curve and chord line on one wire. Connect it to Root Airfoil or Tip Airfoil of Wing Definition.\n(Il profilo per una sezione d'ala: file, curva ricostruita e corda su un solo filo. Collegalo a Root Airfoil o Tip Airfoil di Wing Definition.)");
     }
 
     /// <inheritdoc />
@@ -242,6 +244,11 @@ public sealed class Airfoil_Component : ComponenteAirCoDe
         accesso.SetItem(14, risultato.ScostamentoMassimoPercento);
         accesso.SetItem(15, risultato.ScostamentoBordoEntrataPercento);
         accesso.SetItem(16, risultato.Ondulazioni);
+        accesso.SetItem(17, new ProfiloAla(
+            risultato.NomeSelezionato,
+            risultato.PercorsoFile,
+            risultato.CurvaRicostruita,
+            new Rhino.Geometry.Line(risultato.Corda.PointAtStart, risultato.Corda.PointAtEnd)));
 
         // Anteprima nella finestra, se e aperta. Esegui gira fuori dal thread
         // dell'interfaccia: AsyncInvoke porta la chiamata sul thread giusto, senza aspettare.

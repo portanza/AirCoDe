@@ -68,7 +68,9 @@ public sealed record RisultatoProfilo(
     string Etichetta,
     double ScostamentoMassimoPercento,
     double ScostamentoBordoEntrataPercento,
-    int Ondulazioni);
+    int Ondulazioni,
+    /* Percorso completo del file .dat letto: serve a OpenVSP (ReadFileAirfoil). */
+    string PercorsoFile);
 
 #endregion
 
@@ -341,7 +343,8 @@ public static partial class RicostruttoreProfilo
             etichetta,
             scostamentoMassimo,
             scostamentoBordoEntrata,
-            ondulazioni);
+            ondulazioni,
+            percorsoSelezionato);
     }
 
     #endregion

@@ -1,5 +1,6 @@
 using AirCoDe.Aeronautica.Ali;
 using AirCoDe.Aeronautica.Diagnostica;
+using AirCoDe.Aeronautica.Geometria;
 using AirCoDe.Aeronautica.Riferimenti;
 using Rhino.Geometry;
 
@@ -20,6 +21,7 @@ public sealed record RisultatoAla(
     IReadOnlyList<Line> Corde,
     Curve BordoEntrata,
     Curve BordoUscita,
+    Curve LineaQuartiCorda,
     IReadOnlyList<Brep> Superfici);
 
 /// <summary>
@@ -63,7 +65,7 @@ public static class CostruttoreAla
         if (profili.Count != 1 && profili.Count != sezioni.Count)
         {
             diagnostica.Errore("Numero di profili",
-                $"Servono 1 profilo (uguale per tutte le sezioni) oppure {sezioni.Count} (radice + uno per pannello); ne sono arrivati {profili.Count}.");
+                $"Servono 1 profilo (uguale per tutte le sezioni) oppure {sezioni.Count} (radice + uno per tratto); ne sono arrivati {profili.Count}.");
             return null;
         }
 
@@ -99,9 +101,13 @@ public static class CostruttoreAla
             corde.Add(new Line(pianoSezione.Origin, pianoSezione.Origin + pianoSezione.XAxis * sezioni[i].Corda));
         }
 
-        /* I bordi sono rettilinei su ogni pannello: una polilinea li descrive esattamente. */
+        /* I bordi sono rettilinei su ogni tratto: una polilinea li descrive esattamente. */
         Curve bordoEntrata = new PolylineCurve(corde.Select(corda => corda.From));
         Curve bordoUscita = new PolylineCurve(corde.Select(corda => corda.To));
+
+        /* Linea dei fuochi dei profili: il quarto di corda di ogni sezione (teoria dei profili
+           sottili, subsonico). Anche lei e rettilinea su ogni tratto. */
+        Curve lineaQuartiCorda = new PolylineCurve(corde.Select(corda => corda.PointAt(0.25)));
 
         List<Curve> profiliSinistra = simmetrica ? [.. profiliDestra.Select(Specchia)] : [];
 
@@ -109,7 +115,7 @@ public static class CostruttoreAla
             ? CostruisciSuperfici(profiliDestra, profiliSinistra, diagnostica)
             : [];
 
-        return new RisultatoAla(profiliDestra, profiliSinistra, piani, corde, bordoEntrata, bordoUscita, superfici);
+        return new RisultatoAla(profiliDestra, profiliSinistra, piani, corde, bordoEntrata, bordoUscita, lineaQuartiCorda, superfici);
     }
 
     #endregion
@@ -159,6 +165,18 @@ public static class CostruttoreAla
             TerneVelivolo.DaVspARhino(sezione.DirezioneCorda).AlVettore3d(),
             TerneVelivolo.DaVspARhino(sezione.DirezioneSpessore).AlVettore3d());
 
+    /// <summary>
+    /// Corda media aerodinamica come segmento nella terna di Rhino, dal bordo d'entrata al bordo d'uscita.
+    /// </summary>
+    /// <remarks>Input: MAC calcolata nel dominio (terna OpenVSP). Output: linea in metri, terna Rhino.</remarks>
+    public static Line LineaCordaMedia(CordaMediaAerodinamica mac)
+        => new(
+            TerneVelivolo.DaVspARhino(mac.BordoEntrata).AlPunto3d(),
+            TerneVelivolo.DaVspARhino(mac.BordoUscita).AlPunto3d());
+
+    /// <summary>Un punto del dominio (terna OpenVSP) come punto della terna di Rhino.</summary>
+    public static Point3d PuntoRhino(Punto3D puntoVsp) => TerneVelivolo.DaVspARhino(puntoVsp).AlPunto3d();
+
     #endregion
 
     #region Simmetria e superficie
@@ -181,7 +199,7 @@ public static class CostruttoreAla
     /// </summary>
     /// <remarks>
     /// Loft "Straight": fra due sezioni consecutive la superficie e rigata, cioe varia in
-    /// modo lineare come un pannello trapezio di OpenVSP. Serve da controllo: per la
+    /// modo lineare come un tratto trapezio di OpenVSP. Serve da controllo: per la
     /// superficie di dettaglio si usano i profili in uscita con i propri loft.
     /// </remarks>
     private static List<Brep> CostruisciSuperfici(List<Curve> profiliDestra, List<Curve> profiliSinistra, IDiagnostica diagnostica)
@@ -251,6 +269,7 @@ public static class CostruttoreAla
             [.. risultato.Corde.Select(CopiaLinea)],
             CopiaCurva(risultato.BordoEntrata),
             CopiaCurva(risultato.BordoUscita),
+            CopiaCurva(risultato.LineaQuartiCorda),
             [.. risultato.Superfici.Select(CopiaSuperficie)]);
     }
 

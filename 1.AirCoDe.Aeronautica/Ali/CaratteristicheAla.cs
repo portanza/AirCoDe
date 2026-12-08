@@ -22,7 +22,7 @@ public sealed record CaratteristicheAla(
     double Rastremazione)
 {
     /// <summary>
-    /// Calcola le grandezze di pianta, pannello per pannello.
+    /// Calcola le grandezze di pianta, tratto per tratto.
     /// </summary>
     /// <remarks>
     /// Input: definizione dell'ala valida.
@@ -40,10 +40,10 @@ public sealed record CaratteristicheAla(
 
         for (int i = 1; i < ala.NumeroSezioni; i++)
         {
-            PannelloAla pannello = ala.Pannelli[i - 1];
+            TrattoAla tratto = ala.Tratti[i - 1];
             double c0 = ala.Corda(i - 1);
             double c1 = ala.Corda(i);
-            double aperturaPianta = pannello.Apertura * Math.Cos(CalcolatoreSezioniAla.Radianti(pannello.DiedroGradi));
+            double aperturaPianta = tratto.Apertura * Math.Cos(CalcolatoreSezioniAla.Radianti(tratto.DiedroGradi));
 
             superficie += aperturaPianta * (c0 + c1) / 2.0;
             integraleCordaQuadra += aperturaPianta * (c0 * c0 + c0 * c1 + c1 * c1) / 3.0;

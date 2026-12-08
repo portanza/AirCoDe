@@ -7,13 +7,13 @@ namespace AirCoDe.Aeronautica.Ali;
 /// </summary>
 /// <remarks>
 /// Input: una <see cref="DefinizioneAla"/> valida.
-/// Output: le sezioni (radice + una per pannello) della semiala destra, in terna OpenVSP:
+/// Output: le sezioni (radice + una per tratto) della semiala destra, in terna OpenVSP:
 /// X verso coda, Y verso l'ala destra, Z in alto.
 ///
 /// Regole (OpenVSP, profili non ruotati sul diedro, twist e diedro assoluti):
 /// 1. Pianta senza twist: la freccia lega i punti alla frazione di corda PosizioneFreccia
-///    di due sezioni consecutive; il diedro ruota il pannello attorno all'asse X.
-///    Spostamento del pannello: (b tan(freccia), b cos(diedro), b sin(diedro)).
+///    di due sezioni consecutive; il diedro ruota il tratto attorno all'asse X.
+///    Spostamento del tratto: (b tan(freccia), b cos(diedro), b sin(diedro)).
 /// 2. Twist: ogni sezione ruota attorno a un asse parallelo a Y che passa per il punto a
 ///    PosizioneTwist della sua corda. Il profilo resta nel piano XZ, quindi lo
 ///    svergolamento letto nella direzione del volo e esattamente quello impostato.
@@ -82,7 +82,7 @@ public static class CalcolatoreSezioniAla
     /// <remarks>
     /// Input: definizione dell'ala. Output: un punto per sezione (regola 1 sopra).
     /// Si passa dal bordo d'entrata al punto della freccia sulla sezione interna, si
-    /// percorre il pannello, e si torna al bordo d'entrata sulla sezione esterna.
+    /// percorre il tratto, e si torna al bordo d'entrata sulla sezione esterna.
     /// </remarks>
     private static Punto3D[] BordiEntrataSenzaTwist(DefinizioneAla ala)
     {
@@ -91,18 +91,18 @@ public static class CalcolatoreSezioniAla
 
         for (int i = 1; i < ala.NumeroSezioni; i++)
         {
-            PannelloAla pannello = ala.Pannelli[i - 1];
-            double freccia = Radianti(pannello.FrecciaGradi);
-            double diedro = Radianti(pannello.DiedroGradi);
+            TrattoAla tratto = ala.Tratti[i - 1];
+            double freccia = Radianti(tratto.FrecciaGradi);
+            double diedro = Radianti(tratto.DiedroGradi);
 
-            Vettore3D spostamentoPannello = new(
-                pannello.Apertura * Math.Tan(freccia),
-                pannello.Apertura * Math.Cos(diedro),
-                pannello.Apertura * Math.Sin(diedro));
+            Vettore3D spostamentoTratto = new(
+                tratto.Apertura * Math.Tan(freccia),
+                tratto.Apertura * Math.Cos(diedro),
+                tratto.Apertura * Math.Sin(diedro));
 
-            Punto3D puntoFrecciaInterno = bordi[i - 1].Trasla(Vettore3D.AsseX, pannello.PosizioneFreccia * ala.Corda(i - 1));
-            Punto3D puntoFrecciaEsterno = puntoFrecciaInterno.Trasla(spostamentoPannello, 1.0);
-            bordi[i] = puntoFrecciaEsterno.Trasla(Vettore3D.AsseX, -pannello.PosizioneFreccia * ala.Corda(i));
+            Punto3D puntoFrecciaInterno = bordi[i - 1].Trasla(Vettore3D.AsseX, tratto.PosizioneFreccia * ala.Corda(i - 1));
+            Punto3D puntoFrecciaEsterno = puntoFrecciaInterno.Trasla(spostamentoTratto, 1.0);
+            bordi[i] = puntoFrecciaEsterno.Trasla(Vettore3D.AsseX, -tratto.PosizioneFreccia * ala.Corda(i));
         }
 
         return bordi;

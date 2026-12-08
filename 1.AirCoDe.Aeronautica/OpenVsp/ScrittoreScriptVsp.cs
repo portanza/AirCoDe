@@ -40,9 +40,9 @@ public static class ScrittoreScriptVsp
         script.AppendLine("    string ala = AddGeom( \"WING\", \"\" );");
         script.AppendLine($"    SetGeomName( ala, {Testo(ala.Nome)} );");
 
-        /* Un'ala nuova ha due sezioni (XSec_0 e XSec_1), cioe un pannello: se ne
-           aggiungono tante quante i pannelli in piu, ciascuna dopo l'ultima. */
-        for (int i = 1; i < ala.Pannelli.Count; i++)
+        /* Un'ala nuova ha due sezioni (XSec_0 e XSec_1), cioe un tratto: se ne
+           aggiungono tante quante i tratti in piu, ciascuna dopo l'ultima. */
+        for (int i = 1; i < ala.Tratti.Count; i++)
             script.AppendLine($"    InsertXSec( ala, {i}, XS_FOUR_SERIES );");
 
         script.AppendLine("    Update();");
@@ -75,7 +75,7 @@ public static class ScrittoreScriptVsp
 
         #endregion
 
-        #region Radice e pannelli
+        #region Radice e tratti
 
         /* Twist della radice: sta nel gruppo XSec_0. */
         script.AppendLine(Parametro("Twist", "XSec_0", ala.TwistRadiceGradi));
@@ -83,21 +83,21 @@ public static class ScrittoreScriptVsp
 
         for (int i = 1; i < ala.NumeroSezioni; i++)
         {
-            PannelloAla pannello = ala.Pannelli[i - 1];
+            TrattoAla tratto = ala.Tratti[i - 1];
             string gruppo = $"XSec_{i}";
 
-            /* I tre parametri che comandano la forma del pannello: apertura e due corde. */
+            /* I tre parametri che comandano la forma del tratto: apertura e due corde. */
             script.AppendLine($"    SetDriverGroup( ala, {i}, SPAN_WSECT_DRIVER, ROOTC_WSECT_DRIVER, TIPC_WSECT_DRIVER );");
-            script.AppendLine(Parametro("Span", gruppo, pannello.Apertura));
+            script.AppendLine(Parametro("Span", gruppo, tratto.Apertura));
             script.AppendLine(Parametro("Root_Chord", gruppo, ala.Corda(i - 1)));
-            script.AppendLine(Parametro("Tip_Chord", gruppo, pannello.CordaEstremita));
-            script.AppendLine(Parametro("Sweep", gruppo, pannello.FrecciaGradi));
-            script.AppendLine(Parametro("Sweep_Location", gruppo, pannello.PosizioneFreccia));
-            script.AppendLine(Parametro("Dihedral", gruppo, pannello.DiedroGradi));
-            script.AppendLine(Parametro("Twist", gruppo, pannello.TwistEstremitaGradi));
+            script.AppendLine(Parametro("Tip_Chord", gruppo, tratto.CordaEstremita));
+            script.AppendLine(Parametro("Sweep", gruppo, tratto.FrecciaGradi));
+            script.AppendLine(Parametro("Sweep_Location", gruppo, tratto.PosizioneFreccia));
+            script.AppendLine(Parametro("Dihedral", gruppo, tratto.DiedroGradi));
+            script.AppendLine(Parametro("Twist", gruppo, tratto.TwistEstremitaGradi));
             script.AppendLine(Parametro("Twist_Location", gruppo, ala.PosizioneTwist));
 
-            /* Le sezioni sono collegate: si aggiorna dopo ogni pannello (come negli esempi OpenVSP). */
+            /* Le sezioni sono collegate: si aggiorna dopo ogni tratto (come negli esempi OpenVSP). */
             script.AppendLine("    Update();");
         }
 

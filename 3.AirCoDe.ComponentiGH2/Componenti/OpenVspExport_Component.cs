@@ -2,6 +2,7 @@ using System.Threading;
 using AirCoDe.Aeronautica.Ali;
 using AirCoDe.Aeronautica.Diagnostica;
 using AirCoDe.Aeronautica.OpenVsp;
+using AirCoDe.Geometria.Ali;
 using AirCoDe.Infrastruttura;
 using Grasshopper2.Components;
 using Grasshopper2.Parameters;
@@ -16,7 +17,7 @@ namespace AirCoDe.Componenti;
 /// </summary>
 /// <remarks>
 /// Input: definizione dell'ala, file dello script, file .vsp3, cartella di OpenVSP, Run.
-/// Output: testo dello script e diario. OpenVSP approssima la superficie con i suoi pannelli
+/// Output: testo dello script e diario. OpenVSP approssima la superficie con i suoi tratti
 /// e la usa per le analisi (VSPAERO): la superficie di dettaglio resta in Rhino.
 /// Lo script si scrive sempre (e solo un file di testo); OpenVSP parte solo con Run = true.
 /// </remarks>
@@ -65,11 +66,14 @@ public sealed class OpenVspExport_Component : ComponenteAirCoDe
     protected override void Esegui(IDataAccess accesso, IDiagnostica diagnostica, CancellationToken annullamento)
     {
         if (!accesso.GetItem(0, out object dato)) return;
-        if (dato is not DefinizioneAla ala)
+        if (!AlaConProfili.Prova(dato, out AlaConProfili alaConProfili))
         {
             diagnostica.Errore("Wing Definition", "L'ingresso non e una definizione d'ala: collega Wing Definition.");
             return;
         }
+
+        /* A OpenVSP servono solo i numeri e i file dei profili, che sono nella definizione. */
+        DefinizioneAla ala = alaConProfili.Definizione;
 
         if (!accesso.GetItem(1, out string percorsoScript)) return;
         if (!accesso.GetItem(2, out string percorsoVsp3) || string.IsNullOrWhiteSpace(percorsoVsp3))

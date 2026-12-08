@@ -21,7 +21,7 @@ namespace AirCoDe.Componenti;
 public sealed class BaricentroDaMasse_Component : ComponenteAirCoDe
 {
     public BaricentroDaMasse_Component()
-        : base("Baricentro da masse", "Calcola il baricentro come media pesata di baricentri e masse parziali.", "Calculate")
+        : base("Baricentro da masse", "Calcola il baricentro come media pesata di baricentri e masse parziali.", "Mass")
     {
     }
 

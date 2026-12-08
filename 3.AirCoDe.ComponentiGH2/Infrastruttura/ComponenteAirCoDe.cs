@@ -105,6 +105,13 @@ public abstract class ComponenteAirCoDe : Component
     {
         try
         {
+            if (!IngressiAggiornati())
+            {
+                accesso.AddError("Componente di una versione precedente",
+                    "Ingressi o uscite sono cambiati in questa versione di AirCoDe: trascina di nuovo il componente dalla barra e ricollega i fili.");
+                return;
+            }
+
             Esegui(accesso, new DiagnosticaGrasshopper(accesso), annullamento);
         }
         catch (OperationCanceledException)
@@ -114,8 +121,71 @@ public abstract class ComponenteAirCoDe : Component
         catch (Exception eccezione)
         {
             // Un componente che solleva una eccezione fa comparire a Grasshopper un
-            // messaggio generico: meglio mostrare il tipo e il testo dell'errore.
-            accesso.AddError($"Errore interno ({eccezione.GetType().Name})", eccezione.Message);
+            // messaggio generico: meglio mostrare il tipo, il testo dell'errore e i primi
+            // metodi attraversati, cosi si capisce dove e successo senza il debugger.
+            accesso.AddError($"Errore interno ({eccezione.GetType().Name})", $"{eccezione.Message}\n{PrimeRigheStack(eccezione)}");
         }
     }
+
+    /// <summary>
+    /// Prime righe della pila delle chiamate di un'eccezione, per il messaggio sul componente.
+    /// </summary>
+    /// <remarks>
+    /// Input: eccezione. Output: al massimo 4 righe "at Metodo(...)", senza i percorsi dei file.
+    /// </remarks>
+    private static string PrimeRigheStack(Exception eccezione)
+    {
+        string[] righe = (eccezione.StackTrace ?? string.Empty).Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        return string.Join("\n", righe.Take(4).Select(riga =>
+        {
+            int file = riga.IndexOf(" in ", StringComparison.Ordinal);
+            return (file > 0 ? riga[..file] : riga).Trim();
+        }));
+    }
+
+    #region Componenti salvati con una versione precedente
+
+    /// <summary>Firma degli ingressi e delle uscite di un componente appena creato, per tipo.</summary>
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, string> FirmeAttuali = new();
+
+    /// <summary>
+    /// Dice se ingressi e uscite di questo componente sono quelli della versione installata.
+    /// </summary>
+    /// <remarks>
+    /// Input: nessuno. Output: true se coincidono (o se il confronto non si puo fare).
+    /// GH2 rilegge dal file .ghz gli ingressi cosi come erano salvati (nome, tipo di accesso):
+    /// un componente salvato con una versione precedente tiene i vecchi ingressi anche dopo
+    /// l'aggiornamento, e leggerli con gli indici nuovi darebbe errori incomprensibili.
+    /// Si confronta quindi la firma (nomi e accessi) con quella di un componente nuovo dello
+    /// stesso tipo, creato una sola volta per tipo.
+    /// </remarks>
+    private bool IngressiAggiornati()
+    {
+        string attuale = FirmeAttuali.GetOrAdd(GetType(), tipo =>
+        {
+            try
+            {
+                return Activator.CreateInstance(tipo) is ComponenteAirCoDe nuovo ? nuovo.Firma() : string.Empty;
+            }
+            catch (Exception)
+            {
+                // Se non si riesce a creare un componente di confronto, non si blocca nulla.
+                return string.Empty;
+            }
+        });
+
+        return attuale.Length == 0 || attuale == Firma();
+    }
+
+    /// <summary>Nomi e accessi di ingressi e uscite, in ordine, in una stringa.</summary>
+    private string Firma()
+    {
+        IEnumerable<string> ingressi = Enumerable.Range(0, Parameters.InputCount)
+            .Select(i => $"{Parameters.Input(i).Nomen.Name}:{Parameters.Input(i).Access}");
+        IEnumerable<string> uscite = Enumerable.Range(0, Parameters.OutputCount)
+            .Select(i => $"{Parameters.Output(i).Nomen.Name}:{Parameters.Output(i).Access}");
+        return string.Join("|", ingressi) + "=>" + string.Join("|", uscite);
+    }
+
+    #endregion
 }

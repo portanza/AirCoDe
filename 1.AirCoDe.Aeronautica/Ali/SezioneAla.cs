@@ -12,7 +12,7 @@ namespace AirCoDe.Aeronautica.Ali;
 /// piano verticale parallelo al volo (XZ), come in OpenVSP con i profili non ruotati sul diedro.
 /// </remarks>
 public sealed record SezioneAla(
-    /* 0 = radice, poi una per pannello. */
+    /* 0 = radice, poi una per tratto. */
     int Indice,
     /* Bordo d'entrata dopo twist e incidenza. */
     Punto3D BordoEntrata,

@@ -3,7 +3,7 @@ using AirCoDe.Aeronautica.Geometria;
 namespace AirCoDe.Aeronautica.Ali;
 
 /// <summary>
-/// Definizione completa di un'ala: radice, pannelli, posizione nel velivolo.
+/// Definizione completa di un'ala: radice, tratti, posizione nel velivolo.
 /// </summary>
 /// <remarks>
 /// Input: i dati di progetto, come stanno nel master Excel o in un'ala OpenVSP.
@@ -14,7 +14,7 @@ namespace AirCoDe.Aeronautica.Ali;
 ///   CordaRadice      -> Root_Chord (XSec_1)
 ///   TwistRadiceGradi -> Twist (XSec_0)
 ///   PosizioneTwist   -> Twist_Location (tutte le XSec)
-///   Pannelli[i-1]    -> XSec_i
+///   Tratti[i-1]    -> XSec_i
 ///   PosizioneRadice  -> X/Y/Z_Rel_Location (XForm), in terna OpenVSP
 ///   IncidenzaGradi   -> Y_Rel_Rotation (XForm), positiva cabra
 ///   Simmetrica       -> Sym_Planar_Flag = XZ (Sym)
@@ -34,8 +34,8 @@ public sealed record DefinizioneAla(
     string? ProfiloRadice,
     /* Punto di rotazione del twist in frazione di corda, uguale per tutte le sezioni. */
     double PosizioneTwist,
-    /* Pannelli dalla radice all'estremita: almeno uno. */
-    IReadOnlyList<PannelloAla> Pannelli,
+    /* Tratti dalla radice all'estremita: almeno uno. */
+    IReadOnlyList<TrattoAla> Tratti,
     /* Bordo d'entrata della radice (prima del twist), in terna OpenVSP. */
     Punto3D PosizioneRadice,
     /* Calettamento dell'intera ala, positivo cabra, attorno al bordo d'entrata di radice. */
@@ -45,20 +45,20 @@ public sealed record DefinizioneAla(
 {
     #region Lettura per sezione
 
-    /// <summary>Numero di sezioni: una in piu dei pannelli (la radice).</summary>
-    public int NumeroSezioni => Pannelli.Count + 1;
+    /// <summary>Numero di sezioni: una in piu dei tratti (la radice).</summary>
+    public int NumeroSezioni => Tratti.Count + 1;
 
     /// <summary>Corda della sezione indicata (0 = radice).</summary>
     public double Corda(int indiceSezione)
-        => indiceSezione == 0 ? CordaRadice : Pannelli[indiceSezione - 1].CordaEstremita;
+        => indiceSezione == 0 ? CordaRadice : Tratti[indiceSezione - 1].CordaEstremita;
 
     /// <summary>Svergolamento assoluto della sezione indicata (0 = radice), in gradi.</summary>
     public double TwistGradi(int indiceSezione)
-        => indiceSezione == 0 ? TwistRadiceGradi : Pannelli[indiceSezione - 1].TwistEstremitaGradi;
+        => indiceSezione == 0 ? TwistRadiceGradi : Tratti[indiceSezione - 1].TwistEstremitaGradi;
 
     /// <summary>File del profilo della sezione indicata (0 = radice), oppure null.</summary>
     public string? Profilo(int indiceSezione)
-        => indiceSezione == 0 ? ProfiloRadice : Pannelli[indiceSezione - 1].ProfiloEstremita;
+        => indiceSezione == 0 ? ProfiloRadice : Tratti[indiceSezione - 1].ProfiloEstremita;
 
     #endregion
 
@@ -76,9 +76,9 @@ public sealed record DefinizioneAla(
     {
         List<string> problemi = [];
 
-        if (Pannelli is null || Pannelli.Count == 0)
+        if (Tratti is null || Tratti.Count == 0)
         {
-            problemi.Add("Serve almeno un pannello.");
+            problemi.Add("Serve almeno un tratto.");
             return problemi;
         }
 
@@ -88,25 +88,25 @@ public sealed record DefinizioneAla(
         if (PosizioneTwist is < 0.0 or > 1.0)
             problemi.Add("La posizione del twist deve stare fra 0 e 1 (frazione di corda).");
 
-        for (int i = 0; i < Pannelli.Count; i++)
+        for (int i = 0; i < Tratti.Count; i++)
         {
-            PannelloAla pannello = Pannelli[i];
-            string quale = $"Pannello {i + 1}";
+            TrattoAla tratto = Tratti[i];
+            string quale = $"Tratto {i + 1}";
 
-            if (!(pannello.Apertura > CostantiNumeriche.TolleranzaGeometrica))
+            if (!(tratto.Apertura > CostantiNumeriche.TolleranzaGeometrica))
                 problemi.Add($"{quale}: l'apertura (Span) deve essere maggiore di zero.");
 
-            if (!(pannello.CordaEstremita > CostantiNumeriche.TolleranzaGeometrica))
+            if (!(tratto.CordaEstremita > CostantiNumeriche.TolleranzaGeometrica))
                 problemi.Add($"{quale}: la corda di estremita deve essere maggiore di zero.");
 
-            if (pannello.PosizioneFreccia is < 0.0 or > 1.0)
+            if (tratto.PosizioneFreccia is < 0.0 or > 1.0)
                 problemi.Add($"{quale}: la posizione della freccia deve stare fra 0 e 1.");
 
-            if (Math.Abs(pannello.FrecciaGradi) >= 89.0)
-                problemi.Add($"{quale}: freccia di {pannello.FrecciaGradi} gradi non costruibile.");
+            if (Math.Abs(tratto.FrecciaGradi) >= 89.0)
+                problemi.Add($"{quale}: freccia di {tratto.FrecciaGradi} gradi non costruibile.");
 
-            if (Math.Abs(pannello.DiedroGradi) >= 90.0)
-                problemi.Add($"{quale}: diedro di {pannello.DiedroGradi} gradi non costruibile.");
+            if (Math.Abs(tratto.DiedroGradi) >= 90.0)
+                problemi.Add($"{quale}: diedro di {tratto.DiedroGradi} gradi non costruibile.");
         }
 
         return problemi;
@@ -118,5 +118,5 @@ public sealed record DefinizioneAla(
     /// Riassunto leggibile, mostrato da Grasshopper quando si guarda il dato.
     /// </summary>
     public override string ToString()
-        => $"Wing \"{Nome}\": {Pannelli.Count} panel(s), root chord {CordaRadice:G4}" + (Simmetrica ? ", symmetric" : "");
+        => $"Wing \"{Nome}\": {Tratti.Count} segment(s), root chord {CordaRadice:G4}" + (Simmetrica ? ", symmetric" : "");
 }

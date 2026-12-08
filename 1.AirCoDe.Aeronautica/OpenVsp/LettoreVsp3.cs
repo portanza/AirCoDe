@@ -31,7 +31,7 @@ public sealed record LetturaAlaVsp(
 ///     ParmContainer / XForm, Sym, WingGeom gruppi di parametri: &lt;Nome Value="..."/&gt;
 ///     GeomBase / TypeName                  "Wing" per le ali
 ///     WingGeom / XSecSurf / XSec           una per sezione, dalla radice
-///       ParmContainer / XSec               parametri del pannello: Span, Tip_Chord, ...
+///       ParmContainer / XSec               parametri del tratto: Span, Tip_Chord, ...
 ///       ... / FileAirfoil / AirfoilName    nome del profilo, se viene da file
 /// </remarks>
 public static class LettoreVsp3
@@ -88,14 +88,14 @@ public static class LettoreVsp3
             return Fallita("L'ala ha meno di due sezioni.");
 
         XElement? parametriRadice = ParametriSezione(sezioni[0]);
-        XElement? parametriPrimoPannello = ParametriSezione(sezioni[1]);
+        XElement? parametriPrimoTratto = ParametriSezione(sezioni[1]);
 
-        double posizioneTwist = Valore(parametriPrimoPannello, "Twist_Location");
+        double posizioneTwist = Valore(parametriPrimoTratto, "Twist_Location");
         double twistRadice = Valore(parametriRadice, "Twist");
         double twistPrecedente = twistRadice;
         double diedroPrecedente = 0.0;
 
-        List<PannelloAla> pannelli = [];
+        List<TrattoAla> tratti = [];
         List<string?> nomiProfili = [NomeProfilo(sezioni[0])];
 
         for (int i = 1; i < sezioni.Count; i++)
@@ -113,7 +113,7 @@ public static class LettoreVsp3
 
             nomiProfili.Add(NomeProfilo(sezioni[i]));
 
-            pannelli.Add(new PannelloAla(
+            tratti.Add(new TrattoAla(
                 Valore(parametri, "Span"),
                 Valore(parametri, "Tip_Chord"),
                 Valore(parametri, "Sweep"),
@@ -142,11 +142,11 @@ public static class LettoreVsp3
 
         DefinizioneAla ala = new(
             NomeGeom(geomAla),
-            Valore(parametriPrimoPannello, "Root_Chord"),
+            Valore(parametriPrimoTratto, "Root_Chord"),
             twistRadice,
             null,
             posizioneTwist,
-            pannelli,
+            tratti,
             new Punto3D(
                 Valore(posizione, "X_Rel_Location"),
                 Valore(posizione, "Y_Rel_Location"),
@@ -170,7 +170,7 @@ public static class LettoreVsp3
     private static string NomeGeom(XElement geom)
         => (string?)geom.Element("ParmContainer")?.Element("Name") ?? "";
 
-    /// <summary>Gruppo dei parametri di pannello di una sezione (ParmContainer / XSec).</summary>
+    /// <summary>Gruppo dei parametri di tratto di una sezione (ParmContainer / XSec).</summary>
     private static XElement? ParametriSezione(XElement sezione)
         => sezione.Element("ParmContainer")?.Element("XSec");
 

@@ -2,25 +2,32 @@
 
 **Ai**rcraft **Co**nceptual **De**sign, versione per Grasshopper 2 su Rhino 9.
 
-Dopo un lungo periodo di inattività ho deciso di riscrivere il plugin [AirCoDe](https://github.com/portanza/AirCoDe-GH1) per Grasshopper 2 e di migliorarlo sfruttando le nuove potenzialità offerte
-da quest'ultimo e dal mondo .NET 10. 
-Al momento il plugin è in fase di sviluppo, quindi può presentare bug e funzionalità incomplete. Se vuoi contribuire, segnalare problemi o suggerire miglioramenti, apri una issue su GitHub.
+Dopo un lungo periodo di pausa ho deciso di riprendere in mano [AirCoDe](https://github.com/portanza/AirCoDe-GH1)
+e di riscriverlo da capo per Grasshopper 2, approfittando di quello che offrono il nuovo
+Grasshopper e .NET 10.
 
-Sto valutando di implementare alcune funzionalità aggiuntive, come la possibilità di generare
-superfici di ala più complesse e la possibilità di interagire con OpenVSP e il suo solutore
-VSPAERO, per la generazione di geometrie più articolate e per le analisi aerodinamiche. Se sei interessato a queste funzionalità, fammelo sapere aprendo una issue su GitHub.
+Il lavoro è ancora in corso: qualcosa può non funzionare e qualche componente è
+incompleto. Sto anche lavorando al dialogo con OpenVSP e con il suo solutore VSPAERO, per
+arrivare a geometrie d'ala più ricche e ad analisi aerodinamiche senza dover uscire da
+Grasshopper.
+
+Se trovi un errore, hai un'idea o vuoi darmi una mano, apri pure una issue su GitHub: mi
+fa piacere sapere come lo usi e cosa ti servirebbe.
 
 ## Componenti
 
 | Componente | Sezione | Logica in |
 |---|---|---|
 | Airfoil From File | Draw | `AirCoDe.Geometria.Profili.RicostruttoreProfilo` |
-| Wing Law | Draw | `AirCoDe.Aeronautica.Ali.GeneratoreLeggeAla` + `Geometria.Ali.GeometriaLeggeAla` |
-| Wing | Draw | `AirCoDe.Geometria.Ali.CostruttoreAla` |
+| Wing Definition | Draw | `AirCoDe.Aeronautica.Ali.DefinizioneAla` + `Geometria.Ali.AlaConProfili` |
+| Wing | Draw | `AirCoDe.Geometria.Ali.CostruttoreAla` + `Aeronautica.Ali.CordaMediaAerodinamica` |
+| OpenVSP Wing Export | VSP | `AirCoDe.Aeronautica.OpenVsp.ScrittoreScriptVsp` + `EsecutoreVspScript` |
+| OpenVSP Wing Import | VSP | `AirCoDe.Aeronautica.OpenVsp.LettoreVsp3` |
+| Move Group | Layout | `AirCoDe.Geometria.Posizionamento.PosizionamentoVelivolo` |
 | Leggi Parametro | Data | `AirCoDe.Aeronautica.MasterDati.LettoreMasterDatiExcel` |
 | Scrivi Parametro | Data | `AirCoDe.Aeronautica.MasterDati.ServizioScritturaParametro` |
-| Baricentro da masse | Calculate | `AirCoDe.Geometria.Masse.CalcolatoreBaricentro` |
-| Baricentro da densita | Calculate | `AirCoDe.Geometria.Masse.CalcolatoreBaricentro` |
+| Baricentro da masse | Mass | `AirCoDe.Geometria.Masse.CalcolatoreBaricentro` |
+| Baricentro da densita | Mass | `AirCoDe.Geometria.Masse.CalcolatoreBaricentro` |
 | Earth Frame / Body Frame / Wind Frame | Frames | `AirCoDe.Aeronautica.Riferimenti.TerneVelivolo` + `Geometria.Riferimenti.GeometriaTerne` |
 
 ## Target framework
