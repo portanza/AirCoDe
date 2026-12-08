@@ -1,0 +1,128 @@
+using AirCoDe.Aeronautica.Ali;
+using AirCoDe.Aeronautica.Geometria;
+
+namespace AirCoDe.Aeronautica.Aerodinamica;
+
+/// <summary>
+/// Punto dell'ala a una data stazione in apertura: fuoco della sezione (c/4) e corda.
+/// </summary>
+/// <remarks>Terna OpenVSP, metri. Prodotto da <see cref="CaricoApertura.Stazione"/>.</remarks>
+public readonly record struct StazioneAla(Punto3D QuartoCorda, double Corda);
+
+/// <summary>
+/// Calcoli sul carico in apertura: dove sta una striscia sull'ala, il carico ellittico di
+/// confronto, il CL ottenuto integrando il carico.
+/// </summary>
+/// <remarks>
+/// Il carico di una sezione si rappresenta come cl c (portanza per unita di apertura divisa
+/// per la pressione dinamica, L' = q cl c). E la grandezza che si integra in apertura:
+///   CL S = integrale di cl c dy   (Raymer cap. 12; Anderson, Fundamentals of Aerodynamics cap. 5).
+/// </remarks>
+public static class CaricoApertura
+{
+    #region Posizione delle stazioni
+
+    /// <summary>
+    /// Fuoco (c/4) e corda dell'ala alla coordinata Y indicata.
+    /// </summary>
+    /// <remarks>
+    /// Input: sezioni della semiala destra (<see cref="CalcolatoreSezioniAla"/>, terna OpenVSP),
+    /// coordinata Y della stazione (negativa = semiala sinistra, specchiata).
+    /// Output: punto a c/4 e corda, interpolati linearmente fra le due sezioni che
+    /// racchiudono |Y|. L'interpolazione e esatta: ogni tratto e una superficie rigata, quindi
+    /// i punti a c/4 stanno su un segmento e la corda varia linearmente con Y.
+    /// Fuori dall'ala si usa la sezione piu vicina.
+    /// </remarks>
+    public static StazioneAla Stazione(IReadOnlyList<SezioneAla> sezioni, double y)
+    {
+        double ySemiala = Math.Abs(y);
+
+        int ultimo = sezioni.Count - 2;
+        int tratto = 0;
+        while (tratto < ultimo && ySemiala > sezioni[tratto + 1].BordoEntrata.Y)
+            tratto++;
+
+        SezioneAla interna = sezioni[tratto];
+        SezioneAla esterna = sezioni[tratto + 1];
+
+        double larghezza = esterna.BordoEntrata.Y - interna.BordoEntrata.Y;
+        double t = larghezza > CostantiNumeriche.TolleranzaGeometrica
+            ? Math.Clamp((ySemiala - interna.BordoEntrata.Y) / larghezza, 0.0, 1.0)
+            : 0.0;
+
+        Punto3D fuocoInterno = interna.BordoEntrata.Trasla(interna.DirezioneCorda, 0.25 * interna.Corda);
+        Punto3D fuocoEsterno = esterna.BordoEntrata.Trasla(esterna.DirezioneCorda, 0.25 * esterna.Corda);
+
+        Punto3D fuoco = new(
+            fuocoInterno.X + t * (fuocoEsterno.X - fuocoInterno.X),
+            fuocoInterno.Y + t * (fuocoEsterno.Y - fuocoInterno.Y),
+            fuocoInterno.Z + t * (fuocoEsterno.Z - fuocoInterno.Z));
+
+        /* Semiala sinistra: specchio rispetto al piano XZ. */
+        if (y < 0.0)
+            fuoco = fuoco with { Y = -fuoco.Y };
+
+        double corda = interna.Corda + t * (esterna.Corda - interna.Corda);
+        return new StazioneAla(fuoco, corda);
+    }
+
+    #endregion
+
+    #region Carico ellittico di confronto
+
+    /// <summary>
+    /// Carico cl c della distribuzione ellittica con lo stesso CL, alla coordinata Y.
+    /// </summary>
+    /// <remarks>
+    /// Input: Y (dal piano di simmetria), superficie S e apertura b dell'ala intera, CL.
+    /// Output: cl c(y) = (4 S CL / (pi b)) sqrt(1 - (2y/b)^2); zero fuori dall'apertura.
+    /// La costante viene da CL S = integrale di cl c dy: l'integrale dell'ellisse
+    /// sqrt(1 - (2y/b)^2) fra -b/2 e b/2 vale pi b / 4. E la distribuzione di minima
+    /// resistenza indotta (Prandtl), il riferimento con cui si giudica quella calcolata.
+    /// </remarks>
+    public static double CaricoEllittico(double y, double superficie, double apertura, double coefficientePortanza)
+    {
+        double rapporto = 2.0 * y / apertura;
+        if (Math.Abs(rapporto) >= 1.0)
+            return 0.0;
+
+        return 4.0 * superficie * coefficientePortanza / (Math.PI * apertura) * Math.Sqrt(1.0 - rapporto * rapporto);
+    }
+
+    #endregion
+
+    #region Controllo per integrazione
+
+    /// <summary>
+    /// CL ottenuto sommando il carico cl c delle strisce: controllo di coerenza con CLtot.
+    /// </summary>
+    /// <remarks>
+    /// Input: coppie (Y del centro della striscia, cl c), Y della radice (bordo interno della
+    /// prima striscia), superficie S. Output: (1/S) somma di cl c * larghezza della striscia.
+    /// Le strisce di VSPAERO sono contigue e Y e il loro centro: partendo dalla radice, il
+    /// bordo esterno di ogni striscia e il simmetrico del bordo interno rispetto al centro,
+    /// b_k = 2 Y_k - b_(k-1). Cosi la larghezza si ricava senza leggerla.
+    /// Verificato sull'MDM (8 dic 2026, 5 strisce per semiala): somma 0.19264 = CLtot 0.19264.
+    /// La regola dei trapezi con carico nullo all'estremita dava 0.1862 (-3%).
+    /// </remarks>
+    public static double CoefficienteIntegrato(IReadOnlyList<(double Y, double Carico)> carichi, double yRadice, double superficie)
+    {
+        double somma = 0.0;
+
+        /* Le due semiali separatamente, dalla radice verso l'estremita. */
+        foreach (IGrouping<bool, (double Y, double Carico)> semiala in carichi.GroupBy(striscia => striscia.Y >= 0.0))
+        {
+            double bordoInterno = yRadice;
+            foreach ((double Y, double Carico) striscia in semiala.OrderBy(striscia => Math.Abs(striscia.Y)))
+            {
+                double larghezza = 2.0 * (Math.Abs(striscia.Y) - bordoInterno);
+                somma += striscia.Carico * larghezza;
+                bordoInterno += larghezza;
+            }
+        }
+
+        return somma / superficie;
+    }
+
+    #endregion
+}

@@ -1,0 +1,146 @@
+using System.Text;
+using AirCoDe.Aeronautica.Ali;
+
+namespace AirCoDe.Aeronautica.OpenVsp;
+
+/// <summary>
+/// Scrive lo script OpenVSP che costruisce l'ala, la analizza con VSPAERO e stampa il carico in apertura.
+/// </summary>
+/// <remarks>
+/// Input: definizione dell'ala, condizioni di volo, percorso del .vsp3 di lavoro.
+/// Output: testo dello script (.vspscript), da eseguire con <see cref="EsecutoreVspScript"/>.
+///
+/// Passi dello script, gli stessi degli script di prova di OpenVSP 3.57.1
+/// (scripts/TestAnalysisVSPAERO, scripts/Master_VSP_VV_Script, vspaero_ex/Swept_Wing_API):
+/// 1. costruisce l'ala (stesse righe di <see cref="ScrittoreScriptVsp"/>) e infittisce le
+///    strisce in apertura (SectTess_U di ogni tratto): con il default di OpenVSP sono 5 per
+///    semiala, troppo poche per disegnare il carico (prova sull'MDM, 8 dic 2026);
+/// 2. salva e rilegge il .vsp3: VSPAERO lavora sui file accanto al modello, e
+///    ReadVSPFile fissa il nome del modello;
+/// 3. VSPAEROComputeGeometry con l'ala come superficie sottile (vortex lattice, VLM);
+/// 4. VSPAEROSweep a un solo alfa e un solo Mach, con le grandezze di riferimento
+///    (Sref, bref, cref) prese dall'ala stessa (RefFlag = 1, WingID = l'ala);
+/// 5. stampa i risultati, una riga per dato, con il prefisso <see cref="Prefisso"/>:
+///    "AIRCODE;CL;valore" (CLtot, ultimo valore della storia delle iterazioni) e
+///    "AIRCODE;LOAD;Yavg;cl;cdi" per ogni striscia (risultato VSPAERO_Load).
+/// Si stampa invece di leggere i file .lod/.history perche i nomi dei campi dell'API
+/// (Yavg, cl, cdi, CLtot) sono verificati negli script di OpenVSP, il formato dei file no.
+/// </remarks>
+public static class ScrittoreScriptVspAero
+{
+    /// <summary>Prefisso delle righe di risultato: le distingue dal resto della stampa di OpenVSP.</summary>
+    public const string Prefisso = "AIRCODE";
+
+    /// <summary>
+    /// Genera lo script del calcolo del carico in apertura.
+    /// </summary>
+    /// <remarks>
+    /// Input: ala valida, condizioni di volo, percorso assoluto del .vsp3 di lavoro, numero
+    /// di strisce in apertura per semiala (ripartite fra i tratti in proporzione all'apertura).
+    /// Output: testo dello script.
+    /// </remarks>
+    public static string ScriviCaricoApertura(DefinizioneAla ala, CondizioniVspAero condizioni, string percorsoVsp3, int strisceSemiala)
+    {
+        IReadOnlyList<string> problemi = ala.Valida();
+        if (problemi.Count > 0)
+            throw new ArgumentException(string.Join(" ", problemi), nameof(ala));
+
+        string vsp3 = ScrittoreScriptVsp.Testo(percorsoVsp3);
+        string alfa = ScrittoreScriptVsp.Numero(condizioni.IncidenzaGradi);
+        string mach = ScrittoreScriptVsp.Numero(condizioni.Mach);
+
+        StringBuilder script = new();
+        script.AppendLine("// Calcolo VSPAERO generato da AirCoDe: non modificare a mano, rigenerare da Grasshopper.");
+        script.AppendLine("void main()");
+        script.AppendLine("{");
+
+        #region 1-2. Ala, salvata e riletta
+
+        ScrittoreScriptVsp.AggiungiAla(script, ala);
+
+        int[] puntiTratti = PuntiTassellazione(ala, strisceSemiala);
+        for (int i = 0; i < puntiTratti.Length; i++)
+            script.AppendLine(ScrittoreScriptVsp.Parametro("SectTess_U", $"XSec_{i + 1}", puntiTratti[i]));
+        script.AppendLine("    Update();");
+
+        script.AppendLine($"    WriteVSPFile( {vsp3}, SET_ALL );");
+        script.AppendLine("    ClearVSPModel();");
+        script.AppendLine($"    ReadVSPFile( {vsp3} );");
+        script.AppendLine("    Update();");
+
+        #endregion
+
+        #region 3. Geometria per VSPAERO (superficie sottile, VLM)
+
+        script.AppendLine("    string geometria = \"VSPAEROComputeGeometry\";");
+        script.AppendLine("    SetAnalysisInputDefaults( geometria );");
+        script.AppendLine("    SetIntAnalysisInput( geometria, \"GeomSet\", {SET_NONE}, 0 );");
+        script.AppendLine("    SetIntAnalysisInput( geometria, \"ThinGeomSet\", {SET_ALL}, 0 );");
+        script.AppendLine("    ExecAnalysis( geometria );");
+
+        #endregion
+
+        #region 4. Calcolo a un punto
+
+        script.AppendLine("    string calcolo = \"VSPAEROSweep\";");
+        script.AppendLine("    SetAnalysisInputDefaults( calcolo );");
+        script.AppendLine("    SetIntAnalysisInput( calcolo, \"GeomSet\", {SET_NONE}, 0 );");
+        script.AppendLine("    SetIntAnalysisInput( calcolo, \"ThinGeomSet\", {SET_ALL}, 0 );");
+        /* RefFlag = 1: Sref, bref e cref le calcola OpenVSP dall'ala indicata in WingID. */
+        script.AppendLine("    SetIntAnalysisInput( calcolo, \"RefFlag\", {1}, 0 );");
+        script.AppendLine($"    array<string> idAla = FindGeomsWithName( {ScrittoreScriptVsp.Testo(ala.Nome)} );");
+        script.AppendLine("    SetStringAnalysisInput( calcolo, \"WingID\", idAla, 0 );");
+        script.AppendLine($"    array<double> alfa( 1, {alfa} );");
+        script.AppendLine("    SetDoubleAnalysisInput( calcolo, \"AlphaStart\", alfa, 0 );");
+        script.AppendLine($"    array<double> mach( 1, {mach} );");
+        script.AppendLine("    SetDoubleAnalysisInput( calcolo, \"MachStart\", mach, 0 );");
+        script.AppendLine("    array<int> unPunto( 1, 1 );");
+        script.AppendLine("    SetIntAnalysisInput( calcolo, \"AlphaNpts\", unPunto, 0 );");
+        script.AppendLine("    SetIntAnalysisInput( calcolo, \"MachNpts\", unPunto, 0 );");
+        script.AppendLine("    Update();");
+        script.AppendLine("    string risultati = ExecAnalysis( calcolo );");
+
+        #endregion
+
+        #region 5. Stampa dei risultati
+
+        /* CLtot e un vettore: un valore per iterazione della scia; vale l'ultimo. */
+        script.AppendLine("    array<string> casi = GetStringResults( risultati, \"ResultsVec\" );");
+        script.AppendLine("    array<double> cl = GetDoubleResults( casi[0], \"CLtot\" );");
+        script.AppendLine($"    Print( \"{Prefisso};CL;\" + cl[ cl.length() - 1 ] );");
+
+        script.AppendLine("    string carichi = FindLatestResultsID( \"VSPAERO_Load\" );");
+        script.AppendLine("    array<double> y = GetDoubleResults( carichi, \"Yavg\" );");
+        script.AppendLine("    array<double> clSezione = GetDoubleResults( carichi, \"cl\" );");
+        script.AppendLine("    array<double> cdiSezione = GetDoubleResults( carichi, \"cdi\" );");
+        script.AppendLine("    for ( uint i = 0; i < y.length(); i++ )");
+        script.AppendLine("    {");
+        script.AppendLine($"        Print( \"{Prefisso};LOAD;\" + y[i] + \";\" + clSezione[i] + \";\" + cdiSezione[i] );");
+        script.AppendLine("    }");
+
+        #endregion
+
+        ScrittoreScriptVsp.AggiungiControlloErrori(script);
+        script.AppendLine("}");
+
+        return script.ToString();
+    }
+
+    #region Strisce in apertura
+
+    /// <summary>
+    /// Ripartisce le strisce della semiala fra i tratti, in proporzione all'apertura di ciascuno.
+    /// </summary>
+    /// <remarks>
+    /// Input: ala, strisce volute per semiala. Output: SectTess_U di ogni tratto.
+    /// SectTess_U conta i punti di tassellazione del tratto, estremi compresi, quindi le
+    /// strisce di un tratto sono SectTess_U - 1 (almeno 2 strisce per tratto).
+    /// </remarks>
+    private static int[] PuntiTassellazione(DefinizioneAla ala, int strisceSemiala)
+    {
+        double aperturaTotale = ala.Tratti.Sum(tratto => tratto.Apertura);
+        return [.. ala.Tratti.Select(tratto => Math.Max(2, (int)Math.Round(strisceSemiala * tratto.Apertura / aperturaTotale)) + 1)];
+    }
+
+    #endregion
+}

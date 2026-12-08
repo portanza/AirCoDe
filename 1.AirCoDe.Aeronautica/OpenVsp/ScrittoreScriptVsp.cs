@@ -35,6 +35,34 @@ public static class ScrittoreScriptVsp
         script.AppendLine("void main()");
         script.AppendLine("{");
 
+        AggiungiAla(script, ala);
+
+        #region Salvataggio ed errori
+
+        if (!string.IsNullOrWhiteSpace(percorsoVsp3))
+            script.AppendLine($"    WriteVSPFile( {Testo(percorsoVsp3)}, SET_ALL );");
+
+        AggiungiControlloErrori(script);
+        script.AppendLine("}");
+
+        #endregion
+
+        return script.ToString();
+    }
+
+    #region Ala (riusata anche dagli script di analisi)
+
+    /// <summary>
+    /// Aggiunge allo script le righe che costruiscono l'ala nella variabile AngelScript "ala".
+    /// </summary>
+    /// <remarks>
+    /// Input: script in costruzione, gia dentro main(); ala valida.
+    /// Output: nessuno (le righe si aggiungono allo script). Separata da <see cref="Scrivi"/>
+    /// perche anche <see cref="ScrittoreScriptVspAero"/> deve costruire la stessa ala:
+    /// cosi le regole di traduzione verso OpenVSP stanno in un posto solo (DRY).
+    /// </remarks>
+    internal static void AggiungiAla(StringBuilder script, DefinizioneAla ala)
+    {
         #region Geom e sezioni
 
         script.AppendLine("    string ala = AddGeom( \"WING\", \"\" );");
@@ -112,35 +140,37 @@ public static class ScrittoreScriptVsp
         script.AppendLine("    Update();");
 
         #endregion
+    }
 
-        #region Salvataggio ed errori
-
-        if (!string.IsNullOrWhiteSpace(percorsoVsp3))
-            script.AppendLine($"    WriteVSPFile( {Testo(percorsoVsp3)}, SET_ALL );");
-
+    /// <summary>
+    /// Aggiunge il ciclo che stampa gli errori accumulati dall'API di OpenVSP.
+    /// </summary>
+    /// <remarks>Senza questo ciclo un parametro sbagliato passerebbe in silenzio.</remarks>
+    internal static void AggiungiControlloErrori(StringBuilder script)
+    {
         script.AppendLine("    while ( GetNumTotalErrors() > 0 )");
         script.AppendLine("    {");
         script.AppendLine("        ErrorObj errore = PopLastError();");
         script.AppendLine("        Print( errore.GetErrorString() );");
         script.AppendLine("    }");
-        script.AppendLine("}");
-
-        #endregion
-
-        return script.ToString();
     }
+
+    #endregion
 
     #region Appoggio
 
-    /// <summary>Una riga SetParmVal; il numero e scritto con il punto decimale, qualunque sia la lingua di Windows.</summary>
-    private static string Parametro(string nome, string gruppo, double valore)
-        => $"    SetParmVal( ala, \"{nome}\", \"{gruppo}\", {valore.ToString("R", CultureInfo.InvariantCulture)} );";
+    /// <summary>Una riga SetParmVal sulla variabile "ala"; il numero e scritto con il punto decimale, qualunque sia la lingua di Windows.</summary>
+    internal static string Parametro(string nome, string gruppo, double valore)
+        => $"    SetParmVal( ala, \"{nome}\", \"{gruppo}\", {Numero(valore)} );";
+
+    /// <summary>Un numero AngelScript: punto decimale e tutte le cifre, qualunque sia la lingua di Windows.</summary>
+    internal static string Numero(double valore) => valore.ToString("R", CultureInfo.InvariantCulture);
 
     /// <summary>
     /// Una stringa AngelScript fra virgolette. Le barre rovesciate dei percorsi Windows
     /// diventano barre normali (Windows le accetta, e in AngelScript "\" e un carattere di escape).
     /// </summary>
-    private static string Testo(string valore)
+    internal static string Testo(string valore)
         => "\"" + valore.Replace('\\', '/').Replace("\"", "\\\"") + "\"";
 
     #endregion
