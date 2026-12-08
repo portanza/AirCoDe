@@ -248,9 +248,20 @@ public static partial class RicostruttoreProfilo
 
         if (scelta.BulgeManualeScartato)
         {
+            // Si dice quali valori manuali erano attivi: anche LE Points Removed > 0 e una scelta
+            // manuale, e spesso e proprio il taglio (non i bulge) a dare il naso non valido.
+            List<string> manuali = [];
+            if (valide.PuntiTaglioBordoEntrata > 0)
+                manuali.Add($"LE Points Removed = {valide.PuntiTaglioBordoEntrata}");
+            if (valide.BulgeBordoEntrataEstradosso > 0.0)
+                manuali.Add($"LE Blend Bulge Upper = {FormattaNumero(valide.BulgeBordoEntrataEstradosso)}");
+            if (valide.BulgeBordoEntrataIntradosso > 0.0)
+                manuali.Add($"LE Blend Bulge Lower = {FormattaNumero(valide.BulgeBordoEntrataIntradosso)}");
+
             diagnostica.Avviso(
-                "Bulge al bordo d'entrata sostituito",
-                "Con i bulge (o il taglio) richiesti il raccordo al naso avrebbe un flesso, un tratto piatto, un picco di curvatura o un cappio: sono stati usati quelli automatici. Metti 0 per la scelta automatica.");
+                "Valori manuali al bordo d'entrata sostituiti",
+                $"Con {string.Join(", ", manuali)} il raccordo al naso avrebbe un flesso, un tratto piatto, un picco di curvatura o un cappio: "
+                + $"usata la scelta automatica (taglio {scelta.Taglio} punti, bulge automatici). Metti questi ingressi a 0 per la scelta automatica senza avviso.");
         }
 
         string Origine(bool automatico) => automatico ? "automatico" : "manuale";
