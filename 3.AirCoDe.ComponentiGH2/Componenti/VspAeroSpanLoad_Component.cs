@@ -229,9 +229,9 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
         accesso.SetTwig(9, [.. disegno.CaricoNormalizzato], null, null);
         #region Centro di pressione e fuoco
 
-        /* Punto di riferimento dei momenti di VSPAERO: Xcg = Ycg = Zcg = 0, origine del modello
-           (letto nel file .lod della prova MDM). */
-        const double XRiferimento = 0.0;
+        /* Polo dei momenti di VSPAERO (Xcg, Ycg, Zcg): l'origine del Wind Frame, di solito il
+           baricentro; senza, l'origine del modello. Il Cm e attorno a questo punto. */
+        double XRiferimento = condizione.PoloMomenti.X;
 
         Aeronautica.Geometria.Punto3D fuocoVsp = CordaMediaAerodinamica.Calcola(sezioni).CentroAerodinamico(ala.Simmetrica);
 
@@ -348,8 +348,8 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
     /// </summary>
     /// <remarks>
     /// Input: <see cref="DatiSintesi"/>. Output: righe di testo.
-    /// Cm e attorno al punto di riferimento di VSPAERO, l'origine del modello: non e ancora
-    /// il Cm attorno al baricentro. Le x sono dal datum, positive verso coda (assi OpenVSP).
+    /// Cm e attorno al polo dei momenti della condizione di volo (origine del Wind Frame, di
+    /// solito il baricentro). Le x sono dal datum, positive verso coda (assi OpenVSP).
     /// </remarks>
     private static string Sintesi(DatiSintesi dati)
     {
@@ -363,6 +363,8 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
         testo.AppendLine($"  MAC {ala.CordaMediaAerodinamica,8:F4} m      x_AC {dati.XFuoco,6:F4} m (25% MAC)");
         testo.AppendLine();
         testo.AppendLine("VSPAERO (VLM, wing alone / sola ala)");
+        Aeronautica.Geometria.Punto3D polo = dati.Condizione.PoloMomenti;
+        testo.AppendLine($"  Moment ref. / polo: {NomePolo(dati.Condizione)} ({polo.X:F3}, {polo.Y:F3}, {polo.Z:F3}) m, VSP axes");
 
         if (coefficienti is not null)
         {
@@ -373,7 +375,7 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
             testo.AppendLine($"  CL  {coefficienti.CL,9:F4}    L {qS * coefficienti.CL:F0} N ({qS * coefficienti.CL / 9.80665:F1} kgf)");
             testo.AppendLine($"  CDi {coefficienti.CDi,9:F5}    CDo {coefficienti.CDo:F5}    CD {coefficienti.CD:F5}");
             testo.AppendLine($"  L/D {coefficienti.Efficienza,9:F1}    e   {coefficienti.FattoreOswald:F3}    D {qS * coefficienti.CD:F1} N");
-            testo.AppendLine($"  Cm  {coefficienti.Cm,9:F4}    (about datum / attorno al datum, cref {dati.Carico.CordaRiferimento:F4} m)");
+            testo.AppendLine($"  Cm  {coefficienti.Cm,9:F4}    (about {NomePolo(dati.Condizione)}, cref {dati.Carico.CordaRiferimento:F4} m)");
         }
         else
         {
@@ -382,10 +384,19 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
 
         testo.AppendLine($"  x_CP {(dati.XCentroPressione is double x ? $"{x:F4} m" : "n/a")}    y_CP {(dati.YCentroPressione is double y ? $"{y:F3} m ({y / (0.5 * ala.Apertura):F3} b/2)" : "n/a")}");
         if (dati.XCentroPressione is double xCp)
+        {
             testo.AppendLine($"  x_CP - x_AC {xCp - dati.XFuoco:+0.0000;-0.0000} m ({(xCp - dati.XFuoco) / ala.CordaMediaAerodinamica:+0.0%;-0.0%} MAC)");
+            /* Positivo: il CP e dietro al polo, la portanza da un momento picchiante. */
+            if (!dati.Condizione.PoloNelDatum)
+                testo.AppendLine($"  x_CP - x_CG {xCp - polo.X:+0.0000;-0.0000} m ({(xCp - polo.X) / ala.CordaMediaAerodinamica:+0.0%;-0.0%} MAC)");
+        }
         testo.Append($"  Strips / strisce: {dati.Carico.Stazioni.Count}");
         return testo.ToString();
     }
+
+    /// <summary>Nome del polo dei momenti per la sintesi: baricentro (origine del Wind Frame) o datum.</summary>
+    private static string NomePolo(CondizioneVolo condizione)
+        => condizione.PoloNelDatum ? "datum (origin / origine)" : "CG (Wind Frame origin / baricentro)";
 
     /// <summary>
     /// Punto nel documento Rhino da coordinate OpenVSP (x, y), alla quota della linea dei fuochi.

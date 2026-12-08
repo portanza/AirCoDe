@@ -2,6 +2,7 @@ using AirCoDe.Aeronautica.Aerodinamica;
 using AirCoDe.Aeronautica.Diagnostica;
 using AirCoDe.Aeronautica.Riferimenti;
 using AirCoDe.Geometria;
+using AirCoDe.Geometria.Unita;
 using AirCoDe.Geometria.Riferimenti;
 using AirCoDe.Infrastruttura;
 using Grasshopper2.Components;
@@ -75,7 +76,7 @@ public sealed class WindFrame_Component : ComponenteTerna
             "Semi-transparent triangles: AoA plane (X Body, projection of V) and Beta plane (projection, V).\n(Triangoli semitrasparenti: piano dell'incidenza, X corpo e proiezione di V, e piano della derapata, proiezione e V.)", Access.Twig);
         /* 12 */ outputs.AddDot("Angle Labels", "DLbl", "Labels V, u, v, w, AoA and Beta.\n(Etichette V, u, v, w, incidenza e derapata.)", Access.Twig);
         /* 13 */ outputs.AddGeneric("Flight Condition", "FC",
-            "AoA, Beta, Vinf, Rho (and Mach) in one item, for the analyses (VSPAERO Span Load). Needs Vinf.\n(Incidenza, derapata, Vinf, Rho e Mach in un solo dato, per le analisi. Serve Vinf.)");
+            "AoA, Beta, Vinf, Rho (and Mach) in one item, for the analyses (VSPAERO Span Load); the frame Origin (CG) is the moment reference. Needs Vinf.\n(Incidenza, derapata, Vinf, Rho e Mach in un solo dato, per le analisi; l'origine della terna, il baricentro, e il polo dei momenti. Serve Vinf.)");
     }
 
     /// <inheritdoc />
@@ -111,10 +112,15 @@ public sealed class WindFrame_Component : ComponenteTerna
         accesso.SetItem(8, corrente.PressioneDinamica);
         accesso.SetItem(9, corrente.Mach);
 
-        /* La condizione di volo raccoglie angoli e corrente: le analisi la leggono da qui. */
+        /* La condizione di volo raccoglie angoli, corrente e polo dei momenti: le analisi la
+           leggono da qui. Il polo e l'origine della terna (di solito il baricentro), portata
+           dalle unita del documento ai metri e dagli assi Rhino a quelli OpenVSP. */
         accesso.GetItem(PrimoIngressoAngoli, out Angle incidenza);
         accesso.GetItem(PrimoIngressoAngoli + 1, out Angle derapata);
-        accesso.SetItem(13, new CondizioneVolo(incidenza.Degrees, derapata.Degrees, corrente));
+        double unMetro = UnitaDocumento.UnMetro();
+        Aeronautica.Geometria.Punto3D polo = TerneVelivolo.DaRhinoAVsp(
+            new Aeronautica.Geometria.Punto3D(origine.X / unMetro, origine.Y / unMetro, origine.Z / unMetro));
+        accesso.SetItem(13, new CondizioneVolo(incidenza.Degrees, derapata.Degrees, corrente, polo));
     }
 
     /// <summary>

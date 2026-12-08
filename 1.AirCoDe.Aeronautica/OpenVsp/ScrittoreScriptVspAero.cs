@@ -20,7 +20,7 @@ namespace AirCoDe.Aeronautica.OpenVsp;
 ///    ReadVSPFile fissa il nome del modello;
 /// 3. VSPAEROComputeGeometry con l'ala come superficie sottile (vortex lattice, VLM);
 /// 4. VSPAEROSweep a un solo alfa, beta e Mach, con Vinf, Rho e Reynolds della condizione
-///    di volo e con le grandezze di riferimento
+///    di volo, il polo dei momenti (Xcg, Ycg, Zcg, di solito il baricentro) e le grandezze di riferimento
 ///    (Sref, bref, cref) prese dall'ala stessa (RefFlag = 1, WingID = l'ala);
 /// 5. stampa i risultati, una riga per dato, con il prefisso <see cref="Prefisso"/>:
 ///    "AIRCODE;CL;valore" (CLtot, ultimo valore della storia delle iterazioni) e
@@ -112,6 +112,10 @@ public static class ScrittoreScriptVspAero
         script.AppendLine("    SetDoubleAnalysisInput( calcolo, \"Vinf\", vinf, 0 );");
         script.AppendLine($"    array<double> rho( 1, {rho} );");
         script.AppendLine("    SetDoubleAnalysisInput( calcolo, \"Rho\", rho, 0 );");
+        /* Polo dei momenti (Xcg, Ycg, Zcg): Cm, Cl e Cn escono attorno a questo punto. */
+        AggiungiNumero(script, "Xcg", condizioni.PoloMomenti.X);
+        AggiungiNumero(script, "Ycg", condizioni.PoloMomenti.Y);
+        AggiungiNumero(script, "Zcg", condizioni.PoloMomenti.Z);
         script.AppendLine($"    array<double> reynolds( 1, {reynolds} );");
         script.AppendLine("    SetDoubleAnalysisInput( calcolo, \"ReCref\", reynolds, 0 );");
         script.AppendLine("    array<int> unPunto( 1, 1 );");
@@ -146,6 +150,18 @@ public static class ScrittoreScriptVspAero
 
         return script.ToString();
     }
+
+    #region Ingressi
+
+    /// <summary>Imposta un ingresso numerico di VSPAERO con un solo valore.</summary>
+    private static void AggiungiNumero(StringBuilder script, string nome, double valore)
+    {
+        string variabile = "ingresso" + nome;
+        script.AppendLine($"    array<double> {variabile}( 1, {ScrittoreScriptVsp.Numero(valore)} );");
+        script.AppendLine($"    SetDoubleAnalysisInput( calcolo, \"{nome}\", {variabile}, 0 );");
+    }
+
+    #endregion
 
     #region Strisce in apertura
 
