@@ -125,4 +125,57 @@ public static class CaricoApertura
     }
 
     #endregion
+
+    #region Centro di pressione
+
+    /// <summary>
+    /// Ascissa del centro di pressione dell'ala, dal momento di beccheggio.
+    /// </summary>
+    /// <remarks>
+    /// Input: X del punto di riferimento dei momenti, Cm attorno a quel punto, CL, corda di
+    /// riferimento del Cm (cref di VSPAERO). Output: X del centro di pressione, stessa terna
+    /// (OpenVSP: X verso coda).
+    /// Una portanza L applicata in x_cp, dietro al riferimento, da un momento picchiante:
+    /// M = -L (x_cp - x_ref), cioe Cm cref = -CL (x_cp - x_ref), da cui
+    ///   x_cp = x_ref - Cm cref / CL.
+    /// Ipotesi: si trascura il contributo della resistenza al momento (alfa piccolo, D << L).
+    /// Con CL vicino a zero il centro di pressione va all'infinito: si restituisce null.
+    /// Verifica MDM (profilo simmetrico, 8 dic 2026): Cm -0.0619, CL 0.193, cref 0.9515 ->
+    /// x_cp = 0.306 m, vicino al quarto della MAC come atteso per un profilo simmetrico.
+    /// </remarks>
+    public static double? AscissaCentroPressione(double xRiferimento, double cm, double coefficientePortanza, double cordaRiferimento)
+    {
+        if (Math.Abs(coefficientePortanza) < 1e-4)
+            return null;
+
+        return xRiferimento - cm * cordaRiferimento / coefficientePortanza;
+    }
+
+    /// <summary>
+    /// Posizione in apertura del centro di pressione della semiala destra (baricentro del carico).
+    /// </summary>
+    /// <remarks>
+    /// Input: coppie (Y, cl c) delle strisce, Y della radice. Output: Y del baricentro del
+    /// carico della semiala destra, oppure null se il carico e nullo. Stesse larghezze delle
+    /// strisce di <see cref="CoefficienteIntegrato"/>. Per un carico ellittico vale
+    /// 4 (b/2) / (3 pi) = 0.424 (b/2): e il braccio del momento flettente alla radice.
+    /// </remarks>
+    public static double? AperturaCentroPressione(IReadOnlyList<(double Y, double Carico)> carichi, double yRadice)
+    {
+        double forza = 0.0;
+        double momento = 0.0;
+        double bordoInterno = yRadice;
+
+        foreach ((double Y, double Carico) striscia in carichi.Where(striscia => striscia.Y > 0.0).OrderBy(striscia => striscia.Y))
+        {
+            double larghezza = 2.0 * (striscia.Y - bordoInterno);
+            forza += striscia.Carico * larghezza;
+            momento += striscia.Carico * larghezza * striscia.Y;
+            bordoInterno += larghezza;
+        }
+
+        return Math.Abs(forza) > CostantiNumeriche.TolleranzaGeometrica ? momento / forza : null;
+    }
+
+    #endregion
 }

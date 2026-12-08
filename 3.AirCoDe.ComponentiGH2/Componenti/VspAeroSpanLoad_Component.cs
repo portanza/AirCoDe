@@ -23,7 +23,7 @@ namespace AirCoDe.Componenti;
 /// Input: definizione dell'ala (Wing Definition), alfa, Mach, cartella di OpenVSP, cartella
 /// di lavoro, scala del disegno, strisce per semiala, Run.
 /// Output: vettori del carico, curva della distribuzione, nastro colorato, ellisse di confronto, CL (di
-/// VSPAERO e integrato), dati per striscia, diario.
+/// VSPAERO e integrato), dati per striscia, sintesi, centro di pressione, fuoco, etichette, diario.
 /// Funzionamento: scrive lo script (<see cref="ScrittoreScriptVspAero"/>), lo esegue con
 /// vspscript.exe (<see cref="EsecutoreVspScript"/>) senza aprire finestre, legge le righe di
 /// risultato stampate (<see cref="LettoreUscitaVspAero"/>) e disegna
@@ -39,6 +39,7 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
     /* Script dell'ultimo calcolo riuscito e suoi risultati: chiave e valore della memoria. */
     private string? _scriptCalcolato;
     private RisultatoCaricoApertura? _risultatoCalcolato;
+    private CoefficientiVspAero? _coefficientiCalcolati;
     private string[] _diarioCalcolo = [];
 
     #endregion
@@ -108,7 +109,15 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
             "Section induced drag coefficient of each strip, on the local chord.\n(Coefficiente di resistenza indotta di ogni striscia, sulla corda locale.)", Access.Twig);
         /* 9 */ outputs.AddNumber("Span Load", "ccl",
             "cl*c/cref of each strip: the shape of the lift distribution.\n(cl*c/cref di ogni striscia: la forma della distribuzione di portanza.)", Access.Twig);
-        /* 10 */ outputs.AddText("Log", "Log",
+        /* 10 */ outputs.AddText("Summary", "Sum",
+            "Short summary of the run: flight condition, CL, CD, L/D, e, Cm. Wing alone until tail and fuselage are in the model.\n(Sintesi del calcolo: condizione di volo, CL, CD, L/D, e, Cm. Sola ala finche coda e fusoliera non sono nel modello.)");
+        /* 11 */ outputs.AddPoint("Centre of Pressure", "CP",
+            "Centre of pressure: whole wing (on the plane of symmetry), then right and left half wing. x from Cm and CL (x_cp = x_ref - Cm*cref/CL, drag moment neglected), y from the span load.\n(Centro di pressione: ala intera sul piano di simmetria, poi semiala destra e sinistra. x da Cm e CL, trascurando il momento della resistenza; y dal carico in apertura.)", Access.Twig);
+        /* 12 */ outputs.AddPoint("Aerodynamic Centre", "AC",
+            "Estimated wing aerodynamic centre, 25% of the MAC (Raymer 4.3), for comparison with the centre of pressure.\n(Fuoco dell'ala stimato al 25% della MAC, per confronto con il centro di pressione.)");
+        /* 13 */ outputs.AddGeneric("Labels", "Tag",
+            "Text dots in the viewport: CP, AC, CL and the two lift distributions.\n(Etichette nel viewport: CP, AC, CL e le due distribuzioni di portanza.)", Access.Twig);
+        /* 14 */ outputs.AddText("Log", "Log",
             "Files written and what OpenVSP / VSPAERO printed.\n(File scritti e cosa hanno stampato OpenVSP e VSPAERO.)", Access.Twig);
 
         #endregion
@@ -187,8 +196,10 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
             scala);
 
         /* Controllo: CL dalla somma di cl c sulle strisce, a partire dalla radice. */
+        (double Y, double Carico)[] carichiStrisce =
+            [.. risultato.Stazioni.Select((stazione, i) => (stazione.Y, disegno.CaricoNormalizzato[i] * caratteristiche.CordaMediaAerodinamica))];
         double clIntegrato = CaricoApertura.CoefficienteIntegrato(
-            [.. risultato.Stazioni.Select((stazione, i) => (stazione.Y, disegno.CaricoNormalizzato[i] * caratteristiche.CordaMediaAerodinamica))],
+            carichiStrisce,
             sezioni[0].BordoEntrata.Y,
             caratteristiche.Superficie);
 
@@ -213,7 +224,55 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
         accesso.SetTwig(7, [.. risultato.Stazioni.Select(stazione => stazione.Cl)], null, null);
         accesso.SetTwig(8, [.. risultato.Stazioni.Select(stazione => stazione.Cdi)], null, null);
         accesso.SetTwig(9, [.. disegno.CaricoNormalizzato], null, null);
-        accesso.SetTwig(10, _diarioCalcolo, null, null);
+        #region Centro di pressione e fuoco
+
+        /* Punto di riferimento dei momenti di VSPAERO: Xcg = Ycg = Zcg = 0, origine del modello
+           (letto nel file .lod della prova MDM). */
+        const double XRiferimento = 0.0;
+
+        Aeronautica.Geometria.Punto3D fuocoVsp = CordaMediaAerodinamica.Calcola(sezioni).CentroAerodinamico(ala.Simmetrica);
+
+        double? xCentroPressione = _coefficientiCalcolati is not null && risultato.CordaRiferimento is double cref
+            ? CaricoApertura.AscissaCentroPressione(XRiferimento, _coefficientiCalcolati.Cm, _coefficientiCalcolati.CL, cref)
+            : null;
+        double? yCentroPressione = CaricoApertura.AperturaCentroPressione(carichiStrisce, sezioni[0].BordoEntrata.Y);
+
+        List<Point3d> centriPressione = [];
+        if (xCentroPressione is double xCp)
+        {
+            /* Quota: quella della linea dei fuochi alla stazione del punto (diedro). */
+            centriPressione.Add(PuntoDocumento(xCp, ala.Simmetrica ? 0.0 : yCentroPressione ?? 0.0, sezioni, daMetri));
+            if (yCentroPressione is double yCp)
+            {
+                centriPressione.Add(PuntoDocumento(xCp, yCp, sezioni, daMetri));
+                if (ala.Simmetrica)
+                    centriPressione.Add(PuntoDocumento(xCp, -yCp, sezioni, daMetri));
+            }
+        }
+
+        Point3d fuoco = CostruttoreAla.PuntoRhino(fuocoVsp);
+        fuoco.Transform(daMetri);
+
+        List<TextDot> etichette = [new TextDot("AC", fuoco)];
+        if (centriPressione.Count > 0)
+            etichette.Add(new TextDot("CP", centriPressione[0]));
+        Point3d puntoCL = (centriPressione.Count > 0 ? centriPressione[0] : fuoco) + Vector3d.ZAxis * (0.25 * scala * UnitaDocumento.UnMetro());
+        etichette.Add(new TextDot($"CL = {risultato.CL:F3}", puntoCL));
+
+        /* Etichette delle due distribuzioni, sulla semiala destra (le polilinee vanno da -y a +y):
+           a 3/4 della lunghezza per la curva di VSPAERO, a 2/3 per l'ellisse, cosi non si sovrappongono. */
+        etichette.Add(new TextDot("VSPAERO cl*c", distribuzione.PointAtNormalizedLength(0.75)));
+        if (ellittica is not null)
+            etichette.Add(new TextDot("Elliptic (same CL)", ellittica.PointAtNormalizedLength(0.62)));
+
+        #endregion
+
+        DatiSintesi dati = new(risultato, _coefficientiCalcolati, caratteristiche, fuocoVsp.X, xCentroPressione, yCentroPressione);
+        accesso.SetItem(10, Sintesi(dati));
+        accesso.SetTwig(11, [.. centriPressione], null, null);
+        accesso.SetItem(12, fuoco);
+        accesso.SetTwig(13, [.. etichette], null, null);
+        accesso.SetTwig(14, _diarioCalcolo, null, null);
 
         if (Math.Abs(clIntegrato - risultato.CL) > 0.02 * Math.Abs(risultato.CL))
             diagnostica.Avviso("CL Integrated", $"CL integrato {clIntegrato:F4} e CL di VSPAERO {risultato.CL:F4} differiscono piu del 2%: controllare.");
@@ -247,6 +306,7 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
             /* Il diario resta visibile anche quando il calcolo non riesce. */
             _scriptCalcolato = null;
             _risultatoCalcolato = null;
+            _coefficientiCalcolati = null;
             _diarioCalcolo = [.. diario];
             diagnostica.Errore("VSPAERO", esito.Riuscita
                 ? "VSPAERO non ha restituito CL e carico: vedi il diario nel file dello script e nella cartella di lavoro."
@@ -254,10 +314,81 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
             return false;
         }
 
+        /* Coefficienti globali dal .polar che VSPAERO scrive accanto al modello. */
+        string percorsoPolare = System.IO.Path.Combine(cartellaLavoro, "AirCoDe_VSPAERO.polar");
+        _coefficientiCalcolati = File.Exists(percorsoPolare) ? LettorePolareVspAero.Leggi(File.ReadAllText(percorsoPolare)) : null;
+        if (_coefficientiCalcolati is null)
+            diario.Add($"Polare non letta: {percorsoPolare}");
+
         _scriptCalcolato = script;
         _risultatoCalcolato = risultato;
         _diarioCalcolo = [.. diario];
         return true;
+    }
+
+    #endregion
+
+    #region Sintesi
+
+    /// <summary>Dati che entrano nella sintesi: risultati, geometria, fuoco e centro di pressione (terna OpenVSP, metri).</summary>
+    private sealed record DatiSintesi(
+        RisultatoCaricoApertura Carico,
+        CoefficientiVspAero? Coefficienti,
+        CaratteristicheAla Ala,
+        double XFuoco,
+        double? XCentroPressione,
+        double? YCentroPressione);
+
+    /// <summary>
+    /// Testo di sintesi per un pannello: dati geometrici e aerodinamici dell'ala.
+    /// </summary>
+    /// <remarks>
+    /// Input: <see cref="DatiSintesi"/>. Output: righe di testo.
+    /// Cm e attorno al punto di riferimento di VSPAERO, l'origine del modello: non e ancora
+    /// il Cm attorno al baricentro. Le x sono dal datum, positive verso coda (assi OpenVSP).
+    /// </remarks>
+    private static string Sintesi(DatiSintesi dati)
+    {
+        CaratteristicheAla ala = dati.Ala;
+        CoefficientiVspAero? coefficienti = dati.Coefficienti;
+        System.Text.StringBuilder testo = new();
+
+        testo.AppendLine("WING / ALA (geometry)");
+        testo.AppendLine($"  S   {ala.Superficie,8:F3} m2     b   {ala.Apertura,7:F3} m");
+        testo.AppendLine($"  AR  {ala.Allungamento,8:F2}        TR  {ala.Rastremazione,7:F3}");
+        testo.AppendLine($"  MAC {ala.CordaMediaAerodinamica,8:F4} m      x_AC {dati.XFuoco,6:F4} m (25% MAC)");
+        testo.AppendLine();
+        testo.AppendLine("VSPAERO (VLM, wing alone / sola ala)");
+
+        if (coefficienti is not null)
+        {
+            testo.AppendLine($"  Alpha {coefficienti.IncidenzaGradi:F2} deg   Mach {coefficienti.Mach:F3}");
+            testo.AppendLine($"  CL  {coefficienti.CL,9:F4}");
+            testo.AppendLine($"  CDi {coefficienti.CDi,9:F5}    CDo {coefficienti.CDo:F5}    CD {coefficienti.CD:F5}");
+            testo.AppendLine($"  L/D {coefficienti.Efficienza,9:F1}    e   {coefficienti.FattoreOswald:F3}");
+            testo.AppendLine($"  Cm  {coefficienti.Cm,9:F4}    (about datum / attorno al datum, cref {dati.Carico.CordaRiferimento:F4} m)");
+        }
+        else
+        {
+            testo.AppendLine($"  CL  {dati.Carico.CL,9:F4}    (polar file not read / polare non letta)");
+        }
+
+        testo.AppendLine($"  x_CP {(dati.XCentroPressione is double x ? $"{x:F4} m" : "n/a")}    y_CP {(dati.YCentroPressione is double y ? $"{y:F3} m ({y / (0.5 * ala.Apertura):F3} b/2)" : "n/a")}");
+        if (dati.XCentroPressione is double xCp)
+            testo.AppendLine($"  x_CP - x_AC {xCp - dati.XFuoco:+0.0000;-0.0000} m ({(xCp - dati.XFuoco) / ala.CordaMediaAerodinamica:+0.0%;-0.0%} MAC)");
+        testo.Append($"  Strips / strisce: {dati.Carico.Stazioni.Count}");
+        return testo.ToString();
+    }
+
+    /// <summary>
+    /// Punto nel documento Rhino da coordinate OpenVSP (x, y), alla quota della linea dei fuochi.
+    /// </summary>
+    private static Point3d PuntoDocumento(double x, double y, IReadOnlyList<SezioneAla> sezioni, Transform daMetri)
+    {
+        double z = CaricoApertura.Stazione(sezioni, y).QuartoCorda.Z;
+        Point3d punto = CostruttoreAla.PuntoRhino(new Aeronautica.Geometria.Punto3D(x, y, z));
+        punto.Transform(daMetri);
+        return punto;
     }
 
     #endregion

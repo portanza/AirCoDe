@@ -21,6 +21,8 @@ public sealed record StazioneCarico(
 /// </summary>
 /// <remarks>
 /// Input: prodotto da <see cref="LettoreUscitaVspAero"/>.
-/// Output: CL (CLtot di VSPAERO, riferito alla Sref dell'ala) e stazioni ordinate per Y.
+/// Output: CL (CLtot di VSPAERO, riferito alla Sref dell'ala), stazioni ordinate per Y,
+/// corda di riferimento usata da VSPAERO per i momenti (null se non stampata). Con RefFlag = 1
+/// VSPAERO usa cref = Sref / Bref, la corda media geometrica, non la MAC (prova MDM, 8 dic 2026).
 /// </remarks>
-public sealed record RisultatoCaricoApertura(double CL, IReadOnlyList<StazioneCarico> Stazioni);
+public sealed record RisultatoCaricoApertura(double CL, IReadOnlyList<StazioneCarico> Stazioni, double? CordaRiferimento);

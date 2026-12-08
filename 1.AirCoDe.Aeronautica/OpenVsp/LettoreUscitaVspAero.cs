@@ -23,10 +23,16 @@ public static class LettoreUscitaVspAero
     public static RisultatoCaricoApertura? Leggi(string uscita)
     {
         double? coefficientePortanza = null;
+        double? cordaRiferimento = null;
         List<StazioneCarico> stazioni = [];
 
         foreach (string riga in uscita.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
+            /* Riga stampata da VSPAERO all'avvio: "Setting Cref to: 0.881500". */
+            const string RigaCref = "Setting Cref to:";
+            if (riga.StartsWith(RigaCref, StringComparison.Ordinal) && Numero(riga[RigaCref.Length..].Trim(), out double cref))
+                cordaRiferimento = cref;
+
             string[] campi = riga.Split(';');
             if (campi.Length < 3 || campi[0] != ScrittoreScriptVspAero.Prefisso)
                 continue;
@@ -49,7 +55,7 @@ public static class LettoreUscitaVspAero
         if (coefficientePortanza is null || stazioni.Count == 0)
             return null;
 
-        return new RisultatoCaricoApertura(coefficientePortanza.Value, [.. stazioni.OrderBy(stazione => stazione.Y)]);
+        return new RisultatoCaricoApertura(coefficientePortanza.Value, [.. stazioni.OrderBy(stazione => stazione.Y)], cordaRiferimento);
     }
 
     /// <summary>Legge un numero con il punto decimale; false se non e un numero finito.</summary>
