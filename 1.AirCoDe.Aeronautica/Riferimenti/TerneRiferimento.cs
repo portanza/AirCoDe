@@ -91,12 +91,29 @@ public static class TerneVelivolo
         new Vettore3D(0.0, 1.0, 0.0),
         new Vettore3D(0.0, 0.0, 1.0));
 
-    /// <summary>Terna corpo: X avanti, Y destra, Z in basso.</summary>
-    public static TernaRiferimento Corpo() => DaAssiCorpo(
-        "Body",
-        new Vettore3D(1.0, 0.0, 0.0),
-        new Vettore3D(0.0, 1.0, 0.0),
-        new Vettore3D(0.0, 0.0, 1.0));
+    /// <summary>Terna corpo: X avanti, Y destra, Z in basso, con il datum della fusoliera orizzontale.</summary>
+    public static TernaRiferimento Corpo() => Corpo(0.0);
+
+    /// <summary>
+    /// Terna corpo con il datum della fusoliera inclinato nel piano di simmetria.
+    /// </summary>
+    /// <remarks>
+    /// Input: angolo del datum in radianti, positivo con il muso in su (cabrata), misurato
+    /// rispetto all'asse Y di Rhino (asse fusoliera del disegno).
+    /// Output: versori della terna corpo nella terna di Rhino.
+    /// E una rotazione attorno a Y corpo (l'ala destra): X e Z ruotano nel piano di simmetria,
+    /// Y non cambia. Con Z in basso, cabrare porta X verso -Z: X = (cos, 0, -sin), Z = (sin, 0, cos).
+    /// </remarks>
+    public static TernaRiferimento Corpo(double angoloDatumRadianti)
+    {
+        double c = Math.Cos(angoloDatumRadianti), s = Math.Sin(angoloDatumRadianti);
+
+        return DaAssiCorpo(
+            "Body",
+            new Vettore3D(c, 0.0, -s),
+            new Vettore3D(0.0, 1.0, 0.0),
+            new Vettore3D(s, 0.0, c));
+    }
 
     /// <summary>
     /// Terna terra (NED), dato l'assetto del velivolo.

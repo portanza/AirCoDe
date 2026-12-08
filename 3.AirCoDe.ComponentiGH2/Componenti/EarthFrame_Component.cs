@@ -1,7 +1,12 @@
+using AirCoDe.Aeronautica.Diagnostica;
 using AirCoDe.Aeronautica.Riferimenti;
+using AirCoDe.Geometria.Riferimenti;
 using Grasshopper2.Components;
+using Grasshopper2.Data.Meta;
+using Grasshopper2.Parameters;
 using Grasshopper2.Types.Numeric;
 using GrasshopperIO;
+using Rhino.Geometry;
 
 namespace AirCoDe.Componenti;
 
@@ -35,20 +40,79 @@ public sealed class EarthFrame_Component : ComponenteTerna
     /// <inheritdoc />
     protected override void AggiungiAngoli(InputAdder inputs)
     {
-        /* 2 */ inputs.AddAngle("Roll", "Phi",
+        /* 3 */ inputs.AddAngle("Roll", "Phi",
             "Bank angle phi, positive right wing down.\n(Rollio, positivo ala destra in basso.)").Set(Angle.Zero);
-        /* 3 */ inputs.AddAngle("Pitch", "Theta",
+        /* 4 */ inputs.AddAngle("Pitch", "Theta",
             "Pitch angle theta, positive nose up.\n(Beccheggio, positivo muso in alto.)").Set(Angle.Zero);
-        /* 4 */ inputs.AddAngle("Yaw", "Psi",
+        /* 5 */ inputs.AddAngle("Yaw", "Psi",
             "Heading angle psi, positive nose right.\n(Imbardata, positiva muso a destra.)").Set(Angle.Zero);
+    }
+
+    #region Colori del diagramma
+
+    /// <summary>Colori di psi (arancio), theta (blu) e phi (verde), per linee ed etichette.</summary>
+    private static readonly Eto.Drawing.Color[] ColoriAngoli =
+    [
+        Eto.Drawing.Color.FromArgb(240, 130, 0),
+        Eto.Drawing.Color.FromArgb(30, 90, 220),
+        Eto.Drawing.Color.FromArgb(20, 150, 60),
+    ];
+
+    /// <summary>Trasparenza dei settori pieni (0 = invisibile, 255 = opaco).</summary>
+    private const int OpacitaSettori = 90;
+
+    #endregion
+
+    /// <inheritdoc />
+    protected override void AggiungiUscite(OutputAdder outputs)
+    {
+        /* 4 */ outputs.AddCurve("Euler Lines", "ELin",
+            "Dashed intermediate axes (x' y', x'' z''), body axes and angle arcs: psi orange, theta blue, phi green.\n(Assi intermedi e assi corpo tratteggiati e archi degli angoli: psi arancio, theta blu, phi verde.)", Access.Twig);
+        /* 5 */ outputs.AddMesh("Euler Sectors", "ESec",
+            "Semi-transparent angular sectors of psi, theta and phi.\n(Settori angolari semitrasparenti di psi, theta e phi.)", Access.Twig);
+        /* 6 */ outputs.AddDot("Euler Labels", "ELbl",
+            "Labels of the intermediate axes and of the angles.\n(Etichette degli assi intermedi e degli angoli.)", Access.Twig);
     }
 
     /// <inheritdoc />
     protected override TernaRiferimento CreaTerna(IDataAccess accesso)
     {
+        (double phi, double theta, double psi) = LeggiAngoli(accesso);
+        return TerneVelivolo.Terra(phi, theta, psi);
+    }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// Diagramma della sequenza 3-2-1 dalla terra al corpo, lungo come gli assi terra.
+    /// Il corpo e quello orizzontale (datum parallelo a Y di Rhino), come per gli angoli.
+    /// </remarks>
+    protected override void CompletaUscite(IDataAccess accesso, IDiagnostica diagnostica, TernaRiferimento terna,
+        Point3d origine, double lunghezza, double lunghezzaPunta)
+    {
+        (double phi, double theta, double psi) = LeggiAngoli(accesso);
+        DiagrammaEulero diagramma = GeometriaTerne.DiagrammaAngoliEulero(terna, phi, theta, psi, origine, lunghezza);
+
+        accesso.SetTwig(4, [.. diagramma.Linee.Select(parte => parte.Curva)],
+            [.. diagramma.Linee.Select(parte => Meta(ColoriAngoli[parte.Angolo]))], null);
+        accesso.SetTwig(5, [.. diagramma.Settori.Select(parte => parte.Settore)],
+            [.. diagramma.Settori.Select(parte => Meta(Trasparente(ColoriAngoli[parte.Angolo])))], null);
+        accesso.SetTwig(6, [.. diagramma.Etichette.Select(parte => parte.Etichetta)],
+            [.. diagramma.Etichette.Select(parte => Meta(ColoriAngoli[parte.Angolo]))], null);
+    }
+
+    /// <summary>Rollio, beccheggio e imbardata in radianti.</summary>
+    private static (double Phi, double Theta, double Psi) LeggiAngoli(IDataAccess accesso)
+    {
         accesso.GetItem(PrimoIngressoAngoli, out Angle rollio);
         accesso.GetItem(PrimoIngressoAngoli + 1, out Angle beccheggio);
         accesso.GetItem(PrimoIngressoAngoli + 2, out Angle imbardata);
-        return TerneVelivolo.Terra(rollio.Radians, beccheggio.Radians, imbardata.Radians);
+        return (rollio.Radians, beccheggio.Radians, imbardata.Radians);
     }
+
+    /// <summary>Stesso colore con l'opacita dei settori (Eto: rosso, verde, blu, alfa).</summary>
+    private static Eto.Drawing.Color Trasparente(Eto.Drawing.Color colore)
+        => Eto.Drawing.Color.FromArgb(colore.Rb, colore.Gb, colore.Bb, OpacitaSettori);
+
+    /// <summary>Metadati con il solo colore di anteprima.</summary>
+    private static MetaData Meta(Eto.Drawing.Color colore) => MetaData.Empty.Add(StandardNames.Display.Colour, colore);
 }

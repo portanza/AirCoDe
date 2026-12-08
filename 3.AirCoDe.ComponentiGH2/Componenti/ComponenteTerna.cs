@@ -17,7 +17,7 @@ namespace AirCoDe.Componenti;
 /// Base comune dei tre componenti delle terne aeronautiche: terra, corpo, vento.
 /// </summary>
 /// <remarks>
-/// Input comuni: origine della terna e scala; dopo questi ogni terna aggiunge
+/// Input comuni: origine della terna, scala e lunghezza delle punte; dopo questi ogni terna aggiunge
 /// i propri angoli canonici (<see cref="AggiungiAngoli"/>) e li legge in <see cref="CreaTerna"/>.
 /// Output comuni: il piano della terna, i fusti degli assi (X, Y, Z), le punte delle frecce
 /// (coni) e le etichette, tutti con il colore di anteprima della terna.
@@ -29,7 +29,7 @@ namespace AirCoDe.Componenti;
 public abstract class ComponenteTerna : ComponenteAirCoDe
 {
     /// <summary>Indice del primo ingresso riservato agli angoli della terna.</summary>
-    protected const int PrimoIngressoAngoli = 2;
+    protected const int PrimoIngressoAngoli = 3;
 
     protected ComponenteTerna(string nome, string descrizione) : base(nome, descrizione, "Frames") { }
 
@@ -59,7 +59,10 @@ public abstract class ComponenteTerna : ComponenteAirCoDe
         /* 1 */ inputs.AddNumber("Scale", "S",
             "Frame scale in metres, drawn in the Rhino document units; Earth axes are 1, body 0.8 and wind 0.65 of it, so frames at the same origin do not overlap. Connect the airfoil Chord to match it; if empty, 1 m.\n(Scala in metri, disegnata nelle unita del documento Rhino; assi terra 1, corpo 0.8, vento 0.65 della scala, cosi le terne nella stessa origine non si sovrappongono. Collega la Chord del profilo per usare la corda; se vuoto, 1 m.)",
             Access.Item, Requirement.MayBeMissing);
-        /* 2.. */ AggiungiAngoli(inputs);
+        /* 2 */ inputs.AddNumber("Arrow Size", "Tip",
+            "Length of the arrow heads (cones) in metres, e.g. half the root chord; the cone radius is one third of it. If empty, 15% of the axis length.\n(Lunghezza delle punte delle frecce, i coni, in metri, per esempio meta della corda di radice; il raggio del cono e un terzo. Se vuoto, il 15% della lunghezza dell'asse.)",
+            Access.Item, Requirement.MayBeMissing);
+        /* 3.. */ AggiungiAngoli(inputs);
     }
 
     /// <inheritdoc />
@@ -70,7 +73,21 @@ public abstract class ComponenteTerna : ComponenteAirCoDe
         /* 2 */ outputs.AddMesh("Arrow Heads", "Tip", "Arrow heads (cones) of X, Y, Z.\n(Punte delle frecce, coni, di X, Y, Z.)", Access.Twig);
         /* 3 */ outputs.AddDot("Axis Labels", "Lbl",
             "Axis and frame names at the arrow tips, e.g. \"X Body\".\n(Nome dell'asse e della terna sulla punta, per esempio \"X Body\".)", Access.Twig);
+        /* 4.. */ AggiungiUscite(outputs);
     }
+
+    /// <summary>Uscite proprie della terna, dopo le quattro comuni (indice 4 in poi). Di base nessuna.</summary>
+    protected virtual void AggiungiUscite(OutputAdder outputs) { }
+
+    /// <summary>
+    /// Calcola le uscite proprie della terna, dopo quelle comuni. Di base non fa nulla.
+    /// </summary>
+    /// <remarks>
+    /// Riceve la terna gia costruita, l'origine e le lunghezze nelle unita del documento,
+    /// cosi i disegni aggiunti hanno le stesse proporzioni degli assi.
+    /// </remarks>
+    protected virtual void CompletaUscite(IDataAccess accesso, IDiagnostica diagnostica, TernaRiferimento terna,
+        Point3d origine, double lunghezza, double lunghezzaPunta) { }
 
     /// <inheritdoc />
     protected sealed override void Esegui(IDataAccess accesso, IDiagnostica diagnostica, CancellationToken annullamento)
@@ -92,13 +109,44 @@ public abstract class ComponenteTerna : ComponenteAirCoDe
         // Metadato "colore di anteprima": GH2 lo legge e disegna l'elemento con quel colore.
         MetaData meta = MetaData.Empty.Add(StandardNames.Display.Colour, Colore);
 
-        Curve[] assi = [.. terna.Assi(origine, lunghezza).Select(asse => (Curve)new LineCurve(asse))];
-        Mesh[] punte = terna.PunteFrecce(origine, lunghezza);
+        double lunghezzaPunta = LeggiLunghezzaPunta(accesso, diagnostica, lunghezza);
+
+        Curve[] assi = [.. terna.Assi(origine, lunghezza, lunghezzaPunta).Select(asse => (Curve)new LineCurve(asse))];
+        Mesh[] punte = terna.PunteFrecce(origine, lunghezza, lunghezzaPunta);
         TextDot[] etichette = terna.Etichette(origine, lunghezza);
 
         accesso.SetItem(0, terna.AlPiano(origine));
         accesso.SetTwig(1, assi, DatiAggiuntivi.Ripeti(assi.Length, meta), null);
         accesso.SetTwig(2, punte, DatiAggiuntivi.Ripeti(punte.Length, meta), null);
         accesso.SetTwig(3, etichette, DatiAggiuntivi.Ripeti(etichette.Length, meta), null);
+
+        CompletaUscite(accesso, diagnostica, terna, origine, lunghezza, lunghezzaPunta);
+    }
+
+    /// <summary>
+    /// Lunghezza delle punte nelle unita del documento: dall'ingresso Arrow Size (in metri)
+    /// o, se vuoto, la frazione predefinita dell'asse.
+    /// </summary>
+    /// <remarks>
+    /// La punta non puo essere piu lunga dell'asse: in quel caso si limita all'asse e si avvisa.
+    /// </remarks>
+    private static double LeggiLunghezzaPunta(IDataAccess accesso, IDiagnostica diagnostica, double lunghezzaAsse)
+    {
+        if (!accesso.GetItem(2, out double puntaMetri)) return GeometriaTerne.LunghezzaPuntaPredefinita(lunghezzaAsse);
+
+        if (puntaMetri <= 0.0)
+        {
+            diagnostica.Avviso("Punta non valida", "La lunghezza delle punte deve essere positiva: uso quella predefinita.");
+            return GeometriaTerne.LunghezzaPuntaPredefinita(lunghezzaAsse);
+        }
+
+        double punta = puntaMetri * UnitaDocumento.UnMetro();
+        if (punta > lunghezzaAsse)
+        {
+            diagnostica.Avviso("Punta troppo lunga", "Le punte sono piu lunghe degli assi: limitate alla lunghezza dell'asse.");
+            return lunghezzaAsse;
+        }
+
+        return punta;
     }
 }

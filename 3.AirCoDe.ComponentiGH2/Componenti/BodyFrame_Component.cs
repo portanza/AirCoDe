@@ -1,5 +1,6 @@
 using AirCoDe.Aeronautica.Riferimenti;
 using Grasshopper2.Components;
+using Grasshopper2.Types.Numeric;
 using GrasshopperIO;
 
 namespace AirCoDe.Componenti;
@@ -8,8 +9,9 @@ namespace AirCoDe.Componenti;
 /// Terna corpo: X avanti, Y a destra, Z in basso, origine nel baricentro.
 /// </summary>
 /// <remarks>
-/// Nessun angolo: e la terna di riferimento del velivolo, fissa nel disegno. Le altre
-/// terne si orientano rispetto a lei (terra con l'assetto, vento con incidenza e derapata).
+/// Un solo angolo: l'inclinazione del datum della fusoliera rispetto all'asse Y di Rhino
+/// (vuoto = 0, datum parallelo a Y). Le altre terne si orientano rispetto alla terna corpo
+/// orizzontale (terra con l'assetto, vento con incidenza e derapata).
 /// Colore nero, lunghezza 0.8 x scala.
 /// </remarks>
 [IoId("78d50cb3-c3db-470e-af01-70af3c0dd2db")]
@@ -31,9 +33,17 @@ public sealed class BodyFrame_Component : ComponenteTerna
     protected override Eto.Drawing.Color Colore => Eto.Drawing.Colors.Black;
 
     /// <inheritdoc />
-    /// <remarks>La terna corpo non ha angoli propri: nessun ingresso.</remarks>
-    protected override void AggiungiAngoli(InputAdder inputs) { }
+    /// <remarks>L'unico angolo e quello del datum della fusoliera.</remarks>
+    protected override void AggiungiAngoli(InputAdder inputs)
+    {
+        /* 3 */ inputs.AddAngle("Datum Angle", "Dtm",
+            "Inclination of the fuselage datum (X Body) from the Rhino Y axis in the symmetry plane, positive nose up; 0 = datum parallel to Rhino Y.\n(Inclinazione del datum della fusoliera, X corpo, rispetto all'asse Y di Rhino nel piano di simmetria, positiva a muso in su; 0 = datum parallelo a Y di Rhino.)").Set(Angle.Zero);
+    }
 
     /// <inheritdoc />
-    protected override TernaRiferimento CreaTerna(IDataAccess accesso) => TerneVelivolo.Corpo();
+    protected override TernaRiferimento CreaTerna(IDataAccess accesso)
+    {
+        accesso.GetItem(PrimoIngressoAngoli, out Angle angoloDatum);
+        return TerneVelivolo.Corpo(angoloDatum.Radians);
+    }
 }
