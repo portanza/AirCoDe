@@ -21,26 +21,7 @@ VSPAERO, per la generazione di geometrie più articolate e per le analisi aerodi
 | Scrivi Parametro | Data | `AirCoDe.Aeronautica.MasterDati.ServizioScritturaParametro` |
 | Baricentro da masse | Calculate | `AirCoDe.Geometria.Masse.CalcolatoreBaricentro` |
 | Baricentro da densita | Calculate | `AirCoDe.Geometria.Masse.CalcolatoreBaricentro` |
-
-
-## Cosa si usa di Grasshopper 2
-
-| Novita | Dove e perche |
-|---|---|
-| `Access.Item/Twig/Tree` e `Requirement` | distingue "puo mancare" da "puo essere null"; in GH1 c'era solo `Optional` |
-| Tipo `Angle` | beccheggio, freccia, diedro e svergolamento portano la loro unita; in GH1 erano `double` nudi |
-| `ThreadingState.MultiThreaded` | i componenti di calcolo puro risolvono le iterazioni in parallelo. `Scrivi Parametro` resta `SingleThreaded` perche tocca un file condiviso |
-| `AddEnum` | `Chiudi Curva` e un menu con nomi invece di un intero 0..3 |
-| `UiInteger` / `UiNumber` | valore predefinito e intervallo dentro al parametro: i componenti si regolano dal loro pannello senza cablare slider. Non sostituiscono la validazione, perche un filo da monte puo sempre portare valori fuori scala |
-| `SetProgress` e `CancellationToken` | `Airfoil` impiega circa un secondo a profilo: mostra l'avanzamento e si ferma se annulli il ricalcolo. Lo stesso vale per `Wing`, che riporta l'avanzamento sezione per sezione |
-| `MetaData` | le stazioni portano indice, eta, corda e svergolamento; le sezioni dell'ala il loro indice; le curve di profilo il nome del profilo e la corda. I dati viaggiano con la geometria e si leggono a valle |
-| Parametro Surface unificato | in GH2 non esiste piu un parametro Brep: superfici, Brep e SubD condividono `SurfaceParameter`, e `SurfaceBroker` converte |
-| `access.GetTolerance()` | le tolleranze arrivano dal documento tramite Grasshopper, non da `RhinoDoc.ActiveDoc` |
-
-Gli algoritmi ricevono avanzamento e annullamento come `IProgress<int>` e
-`CancellationToken`, che sono tipi della libreria standard: anche questa parte resta
-indipendente da Grasshopper.
-
+| Earth Frame / Body Frame / Wind Frame | Frames | `AirCoDe.Aeronautica.Riferimenti.TerneVelivolo` + `Geometria.Riferimenti.GeometriaTerne` |
 
 ## Target framework
 
@@ -97,8 +78,9 @@ Il diritto d'autore resta di Luca Filippone.
 ## Citazione
 
 La licenza non obbliga chi usa il plugin a citarlo: regola la distribuzione del
-software, non i lavori prodotti con esso. Pero se AirCoDe ti è servito, essere
-citato conta, e te lo chiedo.
+software, non i lavori prodotti con esso. Però se AirCoDe ti è servito, essere
+citato è importante ed è un modo per ringraziarmi del lavoro fatto e del tempo
+dedicato.
 
 > Filippone, L. (2026). *AirCoDe — Aircraft Conceptual Design*.
 > https://github.com/portanza/AirCoDe

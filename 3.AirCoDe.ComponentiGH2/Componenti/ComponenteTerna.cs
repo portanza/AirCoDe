@@ -2,6 +2,7 @@ using System.Threading;
 using AirCoDe.Aeronautica.Diagnostica;
 using AirCoDe.Aeronautica.Riferimenti;
 using AirCoDe.Geometria.Riferimenti;
+using AirCoDe.Geometria.Unita;
 using AirCoDe.Infrastruttura;
 using Grasshopper2.Components;
 using Grasshopper2.Data.Meta;
@@ -30,7 +31,7 @@ public abstract class ComponenteTerna : ComponenteAirCoDe
     /// <summary>Indice del primo ingresso riservato agli angoli della terna.</summary>
     protected const int PrimoIngressoAngoli = 2;
 
-    protected ComponenteTerna(string nome, string descrizione) : base(nome, descrizione, "Draw") { }
+    protected ComponenteTerna(string nome, string descrizione) : base(nome, descrizione, "Frames") { }
 
     protected ComponenteTerna(IReader reader) : base(reader) { }
 
@@ -56,8 +57,8 @@ public abstract class ComponenteTerna : ComponenteAirCoDe
         /* 0 */ inputs.AddPoint("Origin", "O",
             "Origin of the frame, usually the CG; Rhino origin if not connected.\n(Origine della terna, di solito il baricentro; senza, l'origine di Rhino.)").Set(Point3d.Origin);
         /* 1 */ inputs.AddNumber("Scale", "S",
-            "Frame scale in model units; Earth axes are 1, body 0.8 and wind 0.65 of it, so frames at the same origin do not overlap. Connect the airfoil Chord to match it; if empty, 1 m in model units (1000 in a mm file).\n(Scala in unita del modello; assi terra 1, corpo 0.8, vento 0.65 della scala, cosi le terne nella stessa origine non si sovrappongono. Collega la Chord del profilo per usare la corda; se vuoto, 1 m nelle unita del modello.)",
-            Access.Item, Requirement.MayBeNull);
+            "Frame scale in metres, drawn in the Rhino document units; Earth axes are 1, body 0.8 and wind 0.65 of it, so frames at the same origin do not overlap. Connect the airfoil Chord to match it; if empty, 1 m.\n(Scala in metri, disegnata nelle unita del documento Rhino; assi terra 1, corpo 0.8, vento 0.65 della scala, cosi le terne nella stessa origine non si sovrappongono. Collega la Chord del profilo per usare la corda; se vuoto, 1 m.)",
+            Access.Item, Requirement.MayBeMissing);
         /* 2.. */ AggiungiAngoli(inputs);
     }
 
@@ -75,13 +76,15 @@ public abstract class ComponenteTerna : ComponenteAirCoDe
     protected sealed override void Esegui(IDataAccess accesso, IDiagnostica diagnostica, CancellationToken annullamento)
     {
         if (!accesso.GetItem(0, out Point3d origine)) return;
-        // Scala vuota: 1 m convertito nelle unita del documento (1000 se in mm).
-        if (!accesso.GetItem(1, out double scala)) scala = UnMetroNelleUnitaDelModello();
-        if (scala <= 0.0)
+        // La scala si da in metri (vuota = 1 m) e si disegna nelle unita del documento.
+        if (!accesso.GetItem(1, out double scalaMetri)) scalaMetri = 1.0;
+        if (scalaMetri <= 0.0)
         {
             diagnostica.Avviso("Scala non valida", "La scala della terna deve essere positiva: impostata a 1 m.");
-            scala = UnMetroNelleUnitaDelModello();
+            scalaMetri = 1.0;
         }
+
+        double scala = scalaMetri * UnitaDocumento.UnMetro();
 
         TernaRiferimento terna = CreaTerna(accesso);
         double lunghezza = FrazioneScala * scala;
@@ -97,16 +100,5 @@ public abstract class ComponenteTerna : ComponenteAirCoDe
         accesso.SetTwig(1, assi, DatiAggiuntivi.Ripeti(assi.Length, meta), null);
         accesso.SetTwig(2, punte, DatiAggiuntivi.Ripeti(punte.Length, meta), null);
         accesso.SetTwig(3, etichette, DatiAggiuntivi.Ripeti(etichette.Length, meta), null);
-    }
-
-    /// <summary>
-    /// Un metro espresso nelle unita del documento Rhino attivo (1000 in mm, 1 in m).
-    /// Senza documento attivo vale 1.
-    /// </summary>
-    private static double UnMetroNelleUnitaDelModello()
-    {
-        UnitSystem unitaModello = RhinoDoc.ActiveDoc?.ModelUnitSystem ?? UnitSystem.Meters;
-        // UnitScale(da, a): fattore che converte una lunghezza dalle unita "da" alle unita "a".
-        return RhinoMath.UnitScale(UnitSystem.Meters, unitaModello);
     }
 }
