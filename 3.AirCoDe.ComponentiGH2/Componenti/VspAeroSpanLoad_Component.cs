@@ -20,7 +20,7 @@ namespace AirCoDe.Componenti;
 /// Calcola con VSPAERO il carico in apertura dell'ala e lo disegna sopra l'ala in Rhino.
 /// </summary>
 /// <remarks>
-/// Input: definizione dell'ala (Wing Definition), alfa, Mach, cartella di OpenVSP, cartella
+/// Input: definizione dell'ala (Wing Definition), condizione di volo (Wind Frame), cartella di OpenVSP, cartella
 /// di lavoro, scala del disegno, strisce per semiala, Run.
 /// Output: vettori del carico, curva della distribuzione, nastro colorato, ellisse di confronto, CL (di
 /// VSPAERO e integrato), dati per striscia, sintesi, centro di pressione, fuoco, etichette, diario.
@@ -62,20 +62,18 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
     {
         /* 0 */ inputs.AddGeneric("Wing Definition", "WDef",
             "Wing data from Wing Definition.\n(Dati dell'ala da Wing Definition.)");
-        /* 1 */ inputs.AddAngle("Alpha", "AoA",
-            "Angle of attack of the free stream, positive nose up (VSPAERO AlphaStart).\n(Angolo d'attacco della corrente, positivo cabra.)").Set(Angle.FromDegrees(2.0));
-        /* 2 */ inputs.AddNumber("Mach", "M",
-            "Free stream Mach number (compressibility correction); about 0.1 for a sailplane.\n(Numero di Mach della corrente, correzione di compressibilita; circa 0.1 per un aliante.)").Set(0.1);
-        /* 3 */ inputs.AddText("OpenVSP Folder", "VspDir",
+        /* 1 */ inputs.AddGeneric("Flight Condition", "FC",
+            "Flight condition from Wind Frame (output Flight Condition): AoA, Beta, Vinf, Rho, Mach.\n(Condizione di volo dal Wind Frame: incidenza, derapata, Vinf, Rho, Mach.)");
+        /* 2 */ inputs.AddText("OpenVSP Folder", "VspDir",
             "Folder of the OpenVSP installation, containing vspscript.exe and vspaero.exe.\n(Cartella di installazione di OpenVSP, con vspscript.exe e vspaero.exe.)");
-        /* 4 */ inputs.AddText("Work Folder", "Dir",
+        /* 3 */ inputs.AddText("Work Folder", "Dir",
             "Folder for the script, the .vsp3 and the VSPAERO files; empty = %TEMP%\\AirCoDe\\VSPAERO.\n(Cartella per lo script, il .vsp3 e i file di VSPAERO; vuoto = %TEMP%\\AirCoDe\\VSPAERO.)",
             Access.Item, Requirement.MayBeMissing);
-        /* 5 */ inputs.AddNumber("Scale", "Scl",
+        /* 4 */ inputs.AddNumber("Scale", "Scl",
             "Drawn length, in metres, of a load cl*c/cref = 1.\n(Lunghezza disegnata, in metri, di un carico cl*c/cref = 1.)").Set(1.0);
-        /* 6 */ inputs.AddInteger("Span Strips", "N",
+        /* 5 */ inputs.AddInteger("Span Strips", "N",
             "Number of VSPAERO strips along each half wing, shared among the segments by span. More strips: smoother load, longer run.\n(Numero di strisce VSPAERO lungo ogni semiala, ripartite fra i tratti secondo l'apertura. Piu strisce: carico piu liscio, calcolo piu lungo.)").Set(24);
-        /* 7 */ inputs.AddBoolean("Run", "Run",
+        /* 6 */ inputs.AddBoolean("Run", "Run",
             "Run VSPAERO. With a toggle left on, it reruns at every change of wing or flight condition (a few seconds each); with a button, on demand.\n(Esegue VSPAERO. Con un interruttore acceso riparte a ogni modifica dell'ala o delle condizioni, qualche secondo ciascuna; con un pulsante, a richiesta.)").Set(false);
     }
 
@@ -143,21 +141,26 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
             return;
         }
 
-        accesso.GetItem(1, out Angle alfa);
-        accesso.GetItem(2, out double mach);
-        accesso.GetItem(3, out string cartellaOpenVsp);
-        if (!accesso.GetItem(4, out string cartellaLavoro) || string.IsNullOrWhiteSpace(cartellaLavoro))
+        if (!accesso.GetItem(1, out object datoCondizione)) return;
+        if (datoCondizione is not CondizioneVolo condizione)
+        {
+            diagnostica.Errore("Flight Condition", "Collega l'uscita Flight Condition del Wind Frame (con Vinf).");
+            return;
+        }
+
+        accesso.GetItem(2, out string cartellaOpenVsp);
+        if (!accesso.GetItem(3, out string cartellaLavoro) || string.IsNullOrWhiteSpace(cartellaLavoro))
             cartellaLavoro = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "AirCoDe", "VSPAERO");
-        accesso.GetItem(5, out double scala);
-        accesso.GetItem(6, out int strisce);
-        accesso.GetItem(7, out bool esegui);
+        accesso.GetItem(4, out double scala);
+        accesso.GetItem(5, out int strisce);
+        accesso.GetItem(6, out bool esegui);
 
         #endregion
 
         #region Calcolo (o ultimo calcolo, se nulla e cambiato)
 
         string percorsoVsp3 = System.IO.Path.Combine(cartellaLavoro, "AirCoDe_VSPAERO.vsp3");
-        string script = ScrittoreScriptVspAero.ScriviCaricoApertura(ala, new CondizioniVspAero(alfa.Degrees, mach), percorsoVsp3, Math.Max(strisce, 2));
+        string script = ScrittoreScriptVspAero.ScriviCaricoApertura(ala, condizione, percorsoVsp3, Math.Max(strisce, 2));
 
         if (script != _scriptCalcolato)
         {
@@ -267,7 +270,7 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
 
         #endregion
 
-        DatiSintesi dati = new(risultato, _coefficientiCalcolati, caratteristiche, fuocoVsp.X, xCentroPressione, yCentroPressione);
+        DatiSintesi dati = new(risultato, _coefficientiCalcolati, caratteristiche, condizione, fuocoVsp.X, xCentroPressione, yCentroPressione);
         accesso.SetItem(10, Sintesi(dati));
         accesso.SetTwig(11, [.. centriPressione], null, null);
         accesso.SetItem(12, fuoco);
@@ -335,6 +338,7 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
         RisultatoCaricoApertura Carico,
         CoefficientiVspAero? Coefficienti,
         CaratteristicheAla Ala,
+        CondizioneVolo Condizione,
         double XFuoco,
         double? XCentroPressione,
         double? YCentroPressione);
@@ -362,10 +366,13 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
 
         if (coefficienti is not null)
         {
-            testo.AppendLine($"  Alpha {coefficienti.IncidenzaGradi:F2} deg   Mach {coefficienti.Mach:F3}");
-            testo.AppendLine($"  CL  {coefficienti.CL,9:F4}");
+            testo.AppendLine($"  AoA {coefficienti.IncidenzaGradi:F2} deg   Beta {dati.Condizione.DerapataGradi:F2} deg   Mach {coefficienti.Mach:F3}");
+            testo.AppendLine($"  Vinf {dati.Condizione.Corrente.Vinf:F2} m/s   Rho {dati.Condizione.Corrente.Rho:F4} kg/m3   q {dati.Condizione.Corrente.PressioneDinamica:F1} Pa");
+            /* Forze dimensionali dell'ala: L = q S CL, D = q S CD, con la stessa S dei coefficienti. */
+            double qS = dati.Condizione.Corrente.PressioneDinamica * ala.Superficie;
+            testo.AppendLine($"  CL  {coefficienti.CL,9:F4}    L {qS * coefficienti.CL:F0} N ({qS * coefficienti.CL / 9.80665:F1} kgf)");
             testo.AppendLine($"  CDi {coefficienti.CDi,9:F5}    CDo {coefficienti.CDo:F5}    CD {coefficienti.CD:F5}");
-            testo.AppendLine($"  L/D {coefficienti.Efficienza,9:F1}    e   {coefficienti.FattoreOswald:F3}");
+            testo.AppendLine($"  L/D {coefficienti.Efficienza,9:F1}    e   {coefficienti.FattoreOswald:F3}    D {qS * coefficienti.CD:F1} N");
             testo.AppendLine($"  Cm  {coefficienti.Cm,9:F4}    (about datum / attorno al datum, cref {dati.Carico.CordaRiferimento:F4} m)");
         }
         else

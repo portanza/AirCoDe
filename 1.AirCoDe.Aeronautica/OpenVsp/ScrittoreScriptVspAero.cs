@@ -1,4 +1,5 @@
 using System.Text;
+using AirCoDe.Aeronautica.Aerodinamica;
 using AirCoDe.Aeronautica.Ali;
 
 namespace AirCoDe.Aeronautica.OpenVsp;
@@ -18,7 +19,8 @@ namespace AirCoDe.Aeronautica.OpenVsp;
 /// 2. salva e rilegge il .vsp3: VSPAERO lavora sui file accanto al modello, e
 ///    ReadVSPFile fissa il nome del modello;
 /// 3. VSPAEROComputeGeometry con l'ala come superficie sottile (vortex lattice, VLM);
-/// 4. VSPAEROSweep a un solo alfa e un solo Mach, con le grandezze di riferimento
+/// 4. VSPAEROSweep a un solo alfa, beta e Mach, con Vinf, Rho e Reynolds della condizione
+///    di volo e con le grandezze di riferimento
 ///    (Sref, bref, cref) prese dall'ala stessa (RefFlag = 1, WingID = l'ala);
 /// 5. stampa i risultati, una riga per dato, con il prefisso <see cref="Prefisso"/>:
 ///    "AIRCODE;CL;valore" (CLtot, ultimo valore della storia delle iterazioni) e
@@ -39,7 +41,7 @@ public static class ScrittoreScriptVspAero
     /// di strisce in apertura per semiala (ripartite fra i tratti in proporzione all'apertura).
     /// Output: testo dello script.
     /// </remarks>
-    public static string ScriviCaricoApertura(DefinizioneAla ala, CondizioniVspAero condizioni, string percorsoVsp3, int strisceSemiala)
+    public static string ScriviCaricoApertura(DefinizioneAla ala, CondizioneVolo condizioni, string percorsoVsp3, int strisceSemiala)
     {
         IReadOnlyList<string> problemi = ala.Valida();
         if (problemi.Count > 0)
@@ -47,7 +49,15 @@ public static class ScrittoreScriptVspAero
 
         string vsp3 = ScrittoreScriptVsp.Testo(percorsoVsp3);
         string alfa = ScrittoreScriptVsp.Numero(condizioni.IncidenzaGradi);
+        string beta = ScrittoreScriptVsp.Numero(condizioni.DerapataGradi);
         string mach = ScrittoreScriptVsp.Numero(condizioni.Mach);
+        string vinf = ScrittoreScriptVsp.Numero(condizioni.Corrente.Vinf);
+        string rho = ScrittoreScriptVsp.Numero(condizioni.Corrente.Rho);
+
+        /* Con RefFlag = 1 VSPAERO prende cref = Sref / bref (corda media geometrica): il
+           Reynolds si riferisce alla stessa lunghezza. */
+        CaratteristicheAla caratteristiche = CaratteristicheAla.Calcola(ala);
+        string reynolds = ScrittoreScriptVsp.Numero(condizioni.Reynolds(caratteristiche.Superficie / caratteristiche.Apertura));
 
         StringBuilder script = new();
         script.AppendLine("// Calcolo VSPAERO generato da AirCoDe: non modificare a mano, rigenerare da Grasshopper.");
@@ -94,9 +104,20 @@ public static class ScrittoreScriptVspAero
         script.AppendLine("    SetDoubleAnalysisInput( calcolo, \"AlphaStart\", alfa, 0 );");
         script.AppendLine($"    array<double> mach( 1, {mach} );");
         script.AppendLine("    SetDoubleAnalysisInput( calcolo, \"MachStart\", mach, 0 );");
+        script.AppendLine($"    array<double> beta( 1, {beta} );");
+        script.AppendLine("    SetDoubleAnalysisInput( calcolo, \"BetaStart\", beta, 0 );");
+        /* Corrente in SI: i coefficienti non cambiano, ma il Reynolds (stima di CDo) e le
+           grandezze dimensionali di VSPAERO si. Nomi dagli ingressi di VSPAEROSweep (3.57.1). */
+        script.AppendLine($"    array<double> vinf( 1, {vinf} );");
+        script.AppendLine("    SetDoubleAnalysisInput( calcolo, \"Vinf\", vinf, 0 );");
+        script.AppendLine($"    array<double> rho( 1, {rho} );");
+        script.AppendLine("    SetDoubleAnalysisInput( calcolo, \"Rho\", rho, 0 );");
+        script.AppendLine($"    array<double> reynolds( 1, {reynolds} );");
+        script.AppendLine("    SetDoubleAnalysisInput( calcolo, \"ReCref\", reynolds, 0 );");
         script.AppendLine("    array<int> unPunto( 1, 1 );");
         script.AppendLine("    SetIntAnalysisInput( calcolo, \"AlphaNpts\", unPunto, 0 );");
         script.AppendLine("    SetIntAnalysisInput( calcolo, \"MachNpts\", unPunto, 0 );");
+        script.AppendLine("    SetIntAnalysisInput( calcolo, \"BetaNpts\", unPunto, 0 );");
         script.AppendLine("    Update();");
         script.AppendLine("    string risultati = ExecAnalysis( calcolo );");
 
