@@ -12,7 +12,6 @@ using Grasshopper2.UI;
 using GrasshopperIO;
 using AirCoDe.Geometria.Ali;
 using AirCoDe.Geometria.Profili;
-using AirCoDe.Geometria.Unita;
 using Rhino.Geometry;
 
 namespace AirCoDe.Componenti;
@@ -93,7 +92,7 @@ public sealed class WingDefinition_Component : ComponenteAirCoDe
         /* 11 */ inputs.AddNumber("Twist Location", "TwLoc",
             "Chord fraction of the twist axis, same for all sections.\n(Frazione di corda dell'asse del twist, uguale per tutte le sezioni.)").Set(0.25);
         /* 12 */ inputs.AddPoint("Root LE Position", "Pos",
-            "Root leading edge (before twist), as a point of the Rhino document; converted to metres.\n(Bordo d'entrata della radice, prima del twist, come punto del documento Rhino; convertito in metri.)").Set(Point3d.Origin);
+            "Root leading edge (before twist), coordinates in METRES in Rhino axes, whatever the document units: (0, X aft, Z up), as OpenVSP X/Z Location.\n(Bordo d'entrata della radice, prima del twist, coordinate in METRI negli assi Rhino, qualunque sia l'unita del documento: (0, X verso coda, Z su), come X/Z Location di OpenVSP.)").Set(Point3d.Origin);
         /* 13 */ inputs.AddAngle("Incidence", "Inc",
             "Incidence of the whole wing about the root LE, positive nose up (OpenVSP Y Rotation).\n(Calettamento dell'ala attorno al LE di radice, positivo cabra.)").Set(Angle.Zero);
         /* 14 */ inputs.AddBoolean("Symmetric", "Sym",
@@ -208,8 +207,10 @@ public sealed class WingDefinition_Component : ComponenteAirCoDe
 
         #region Ala
 
-        // Il punto viene dal documento Rhino: si riporta in metri come tutti gli altri dati.
-        Point3d posizioneMetri = posizioneRhino / UnitaDocumento.UnMetro();
+        /* Il punto e gia in metri (regola: ingressi di lunghezza in metri), negli assi Rhino:
+           non si divide per le unita del documento, cosi lo stesso file vale in m e in mm.
+           Il disegno (Wing) lo riporta poi nelle unita del documento. */
+        Point3d posizioneMetri = posizioneRhino;
 
         /* Proseguimento: stessa ala, con i tratti nuovi in coda (come aggiungere XSec in OpenVSP). */
         DefinizioneAla definizione = precedente is not null

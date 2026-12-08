@@ -16,7 +16,8 @@ namespace AirCoDe.Componenti;
 /// </summary>
 /// <remarks>
 /// Input: il gruppo (qualsiasi dato trasformabile: curve, superfici, mesh, piani, punti,
-/// blocchi), X Location verso coda e Z Location verso l'alto, in metri come in OpenVSP.
+/// blocchi), X Location verso coda e Z Location verso l'alto, in metri come in OpenVSP,
+/// e facoltativamente la terna corpo (Body Frame) a cui rendere il gruppo solidale.
 /// Output: il gruppo spostato, con la stessa struttura e gli stessi metadati, e la
 /// traslazione usata, da riapplicare ad altri oggetti con il Transform di Grasshopper.
 /// Ogni ramo dell'albero in ingresso diventa un ramo in uscita (accesso Twig), cosi un
@@ -46,6 +47,9 @@ public sealed class MoveGroup_Component : ComponenteAirCoDe
             "Longitudinal shift in metres, positive aft (OpenVSP X).\n(Spostamento longitudinale in metri, positivo verso coda, come X di OpenVSP.)").Set(0.0);
         /* 2 */ inputs.AddNumber("Z Location [m]", "Z",
             "Vertical shift in metres, positive up (OpenVSP Z).\n(Spostamento verticale in metri, positivo verso l'alto, come Z di OpenVSP.)").Set(0.0);
+        /* 3 */ inputs.AddPlane("Body Frame", "BF",
+            "Optional: the Frame output of Body Frame. The group follows it, rotated by the datum angle about the frame origin.\n(Facoltativo: l'uscita Frame del Body Frame. Il gruppo la segue, ruotato del datum attorno all'origine della terna.)",
+            Access.Item, Requirement.MayBeMissing);
     }
 
     /// <inheritdoc />
@@ -53,7 +57,7 @@ public sealed class MoveGroup_Component : ComponenteAirCoDe
     {
         /* 0 */ outputs.AddGeneric("Group", "G", "The moved group, same structure and metadata.\n(Il gruppo spostato, stessa struttura e stessi metadati.)", Access.Twig);
         /* 1 */ outputs.AddTransform("Transform", "T",
-            "The translation applied, to move other objects the same way.\n(La traslazione applicata, per spostare allo stesso modo altri oggetti.)");
+            "The transform applied (translation, then Body Frame if given), to move other objects the same way.\n(La trasformazione applicata, traslazione e poi terna corpo se collegata, per spostare allo stesso modo altri oggetti.)");
     }
 
     /// <inheritdoc />
@@ -63,7 +67,10 @@ public sealed class MoveGroup_Component : ComponenteAirCoDe
         if (!accesso.GetItem(1, out double xMetri)) return;
         if (!accesso.GetItem(2, out double zMetri)) return;
 
+        // Prima la posizione nel velivolo (datum orizzontale), poi, se c'e, la terna corpo.
         Transform traslazione = PosizionamentoVelivolo.TraslazioneNelPianoDiSimmetria(xMetri, zMetri);
+        if (accesso.GetItem(3, out Plane ternaCorpo))
+            traslazione = PosizionamentoVelivolo.SolidaleAllaTernaCorpo(ternaCorpo) * traslazione;
 
         int nonSpostati = 0;
         IPear[] spostati = new IPear[gruppo.Length];

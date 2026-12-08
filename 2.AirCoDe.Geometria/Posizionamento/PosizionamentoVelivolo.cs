@@ -1,5 +1,6 @@
 using AirCoDe.Aeronautica.Geometria;
 using AirCoDe.Aeronautica.Riferimenti;
+using AirCoDe.Geometria.Riferimenti;
 using AirCoDe.Geometria.Unita;
 using Rhino.Geometry;
 
@@ -37,6 +38,27 @@ public static class PosizionamentoVelivolo
     /// <summary>Traslazione Rhino corrispondente a <see cref="SpostamentoNelPianoDiSimmetria"/>.</summary>
     public static Transform TraslazioneNelPianoDiSimmetria(double xMetri, double zMetri) =>
         Transform.Translation(SpostamentoNelPianoDiSimmetria(xMetri, zMetri));
+
+    #endregion
+
+    #region Solidale alla terna corpo
+
+    /// <summary>
+    /// Trasformazione che rende un gruppo solidale alla terna corpo: lo ruota del datum attorno all'origine della terna.
+    /// </summary>
+    /// <remarks>
+    /// Input: la terna corpo come piano Rhino (uscita Frame del Body Frame), nelle unita del documento.
+    /// Output: la trasformazione dalla terna corpo con datum orizzontale, nella stessa origine,
+    /// alla terna data. La geometria si disegna sempre con il datum orizzontale (come la vede
+    /// OpenVSP); qui si porta nella posizione della terna. L'origine (il baricentro) e un punto
+    /// del velivolo: spostarla non sposta il gruppo, perche le due terne hanno la stessa origine.
+    /// Vale solo per il disegno in Rhino: le analisi (VSPAERO, export) restano in assi corpo.
+    /// </remarks>
+    public static Transform SolidaleAllaTernaCorpo(Plane ternaCorpo)
+    {
+        Plane datumOrizzontale = TerneVelivolo.Corpo().AlPiano(ternaCorpo.Origin);
+        return Transform.PlaneToPlane(datumOrizzontale, ternaCorpo);
+    }
 
     #endregion
 }
