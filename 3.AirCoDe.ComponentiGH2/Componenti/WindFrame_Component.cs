@@ -101,7 +101,7 @@ public sealed class WindFrame_Component : ComponenteTerna
         MetaData meta = MetaData.Empty.Add(StandardNames.Display.Colour, ColoreVento);
         accesso.SetItem(4, new LineCurve(fusto), meta);
         accesso.SetItem(5, punta, meta);
-        accesso.SetItem(6, new TextDot(testo, puntoEtichetta), meta);
+        accesso.SetItem(6, GeometriaTerne.Etichetta(testo, puntoEtichetta), meta);
 
         ScriviDiagramma(accesso, terna, origine, lunghezza);
 

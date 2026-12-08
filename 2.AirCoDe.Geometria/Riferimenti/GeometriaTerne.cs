@@ -33,6 +33,12 @@ public static class GeometriaTerne
     /// <summary>Facce attorno al cono: 24 bastano perche sembri tondo anche da vicino.</summary>
     private const int FacceAttornoPunta = 24;
 
+    /// <summary>
+    /// Altezza dei caratteri delle etichette, in pixel dello schermo (Rhino usa 14 come predefinita:
+    /// troppo piccola per leggere u, v, w e gli angoli).
+    /// </summary>
+    public const int AltezzaCaratteriEtichette = 24;
+
     /// <summary>Nomi degli assi, nell'ordine X, Y, Z.</summary>
     private static readonly string[] NomiAssi = ["X", "Y", "Z"];
 
@@ -95,7 +101,7 @@ public static class GeometriaTerne
         return
         [
             .. direzioni.Select((direzione, indice) =>
-                new TextDot($"{NomiAssi[indice]} {terna.Nome}", origine + direzione * distanza)),
+                Etichetta($"{NomiAssi[indice]} {terna.Nome}", origine + direzione * distanza)),
         ];
     }
 
@@ -178,12 +184,12 @@ public static class GeometriaTerne
 
         TextDot[] etichette =
         [
-            new($"V", punta + xw * (0.06 * lunghezza)),
-            new("u", origine + (pu - origine) * 0.5),
-            new("w", pu + (pxz - pu) * 0.5),
-            new("v", pxz + (punta - pxz) * 0.5),
-            new($"\u03b1 = {alfa * 180.0 / Math.PI:0.#}\u00b0", PuntoSuBisettrice(origine, xb, dirXz, 1.15 * raggio)),
-            new($"\u03b2 = {beta * 180.0 / Math.PI:0.#}\u00b0", PuntoSuBisettrice(origine, dirXz, xw, 1.15 * raggio)),
+            Etichetta("V", punta + xw * (0.06 * lunghezza)),
+            Etichetta("u", origine + (pu - origine) * 0.5),
+            Etichetta("w", pu + (pxz - pu) * 0.5),
+            Etichetta("v", pxz + (punta - pxz) * 0.5),
+            Etichetta($"\u03b1 = {alfa * 180.0 / Math.PI:0.#}\u00b0", PuntoSuBisettrice(origine, xb, dirXz, 1.15 * raggio)),
+            Etichetta($"\u03b2 = {beta * 180.0 / Math.PI:0.#}\u00b0", PuntoSuBisettrice(origine, dirXz, xw, 1.15 * raggio)),
         ];
 
         return new DiagrammaVento(segmenti, [.. archi], triangoli, etichette);
@@ -274,7 +280,7 @@ public static class GeometriaTerne
             {
                 foreach (Line tratto in Tratteggio(origine, origine + a * lunghezza, TrattiPerAsse))
                     linee.Add((new LineCurve(tratto), indice));
-                etichette.Add((new TextDot(nome, origine + a * (lunghezza * (1.0 + FrazioneDistanzaEtichetta))), indice));
+                etichette.Add((Etichetta(nome, origine + a * (lunghezza * (1.0 + FrazioneDistanzaEtichetta))), indice));
 
                 if (Arco(origine, da, a, raggio) is not { } arco) continue;
                 foreach (Curve tratto in Tratteggio(new ArcCurve(arco), TrattiPerAsse / 2))
@@ -283,7 +289,7 @@ public static class GeometriaTerne
             }
 
             Point3d posto = PuntoSuBisettrice(origine, rotazioni[indice][0].Da, rotazioni[indice][0].A, 1.15 * raggio);
-            etichette.Add((new TextDot($"{simboli[indice]} = {angoli[indice] * 180.0 / Math.PI:0.#}\u00b0", posto), indice));
+            etichette.Add((Etichetta($"{simboli[indice]} = {angoli[indice] * 180.0 / Math.PI:0.#}\u00b0", posto), indice));
         }
 
         return new DiagrammaEulero([.. linee], [.. settori], [.. etichette]);
@@ -328,6 +334,10 @@ public static class GeometriaTerne
     }
 
     #endregion
+
+    /// <summary>Etichetta (TextDot) con i caratteri grandi delle terne.</summary>
+    public static TextDot Etichetta(string testo, Point3d posizione)
+        => new(testo, posizione) { FontHeight = AltezzaCaratteriEtichette };
 
     /// <summary>Versori X, Y, Z della terna come vettori Rhino.</summary>
     private static Vector3d[] Direzioni(TernaRiferimento terna) =>
