@@ -14,6 +14,11 @@ public readonly record struct Vettore3D(double X, double Y, double Z)
     public static Vettore3D AsseX => new(1.0, 0.0, 0.0);
 
     /// <summary>
+    /// Versore dell'asse verticale positivo.
+    /// </summary>
+    public static Vettore3D AsseZ => new(0.0, 0.0, 1.0);
+
+    /// <summary>
     /// Calcola il modulo del vettore.
     /// </summary>
     /// <remarks>

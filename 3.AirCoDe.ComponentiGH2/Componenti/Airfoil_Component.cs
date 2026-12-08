@@ -1,8 +1,9 @@
-﻿using System.Globalization;
+using System.Globalization;
 using System.Threading;
 using AirCoDe.Aeronautica.Diagnostica;
 using AirCoDe.Aeronautica.Profili;
 using AirCoDe.Geometria.Profili;
+using AirCoDe.Geometria.Unita;
 using AirCoDe.Infrastruttura;
 using AirCoDe.Interfaccia;
 using Grasshopper2.Components;
@@ -66,7 +67,7 @@ public sealed class Airfoil_Component : ComponenteAirCoDe
     /// </remarks>
     private static readonly ParametroFinestra[] ParametriFinestra =
     [
-        new(2, "Chord", TipoParametroFinestra.Numero, 0.001m, 1000m, 1.0m, 3),
+        new(2, "Chord (m)", TipoParametroFinestra.Numero, 0.001m, 1000m, 1.0m, 3),
         new(3, "Incidence (deg)", TipoParametroFinestra.AngoloGradi, -30m, 30m, 0m, 2),
         new(4, "Incidence Loc", TipoParametroFinestra.Numero, 0m, 1m, 0.25m, 3),
         new(5, "LE Points Removed", TipoParametroFinestra.Intero, 0m, 10m, 0m, 0),
@@ -102,7 +103,7 @@ public sealed class Airfoil_Component : ComponenteAirCoDe
         /* 1  */ inputs.AddInteger("Airfoil", "Airfoil",
             "Airfoil to build, as its index in the folder: double-click the component (or right-click > Airfoil Settings) to pick it by name and set all parameters, or wire an index.\n(Profilo da costruire, come indice nella cartella: doppio clic sul componente, oppure tasto destro > Airfoil Settings, per sceglierlo per nome e regolare tutti i parametri; oppure collega un indice.)").Set(0);
         /* 2  */ inputs.AddNumber("Chord", "c",
-            "Chord length, from leading edge to trailing edge.\n(Lunghezza della corda, dal bordo d'entrata al bordo d'uscita.)",
+            "Chord length in metres, from leading edge to trailing edge; drawn in the Rhino document units.\n(Lunghezza della corda in metri, dal bordo d'entrata al bordo d'uscita; disegnata nelle unita del documento Rhino.)",
             Parametro(2).ComeUiNumber());
         /* 3  */ inputs.AddAngle("Incidence", "Inc",
             "Incidence angle of the section; positive is nose up (leading edge raised).\n(Angolo di incidenza della sezione; positivo cabra, il bordo d'entrata sale.)").Set(Angle.Zero);
@@ -151,7 +152,7 @@ public sealed class Airfoil_Component : ComponenteAirCoDe
         /* 7  */ outputs.AddCurve("Chord Line", "Chord", "Chord line from leading edge to trailing edge.\n(Linea di corda dal bordo d'entrata al bordo d'uscita.)");
         /* 8  */ outputs.AddPoint("Incidence Loc", "IncLoc", "Rotation point of the incidence on the chord line.\n(Centro di rotazione dell'incidenza sulla corda.)");
         /* 9  */ outputs.AddPoint("Quarter-Chord Point", "QC", "Point at 25 % of the chord.\n(Punto al quarto di corda.)");
-        /* 10 */ outputs.AddNumber("Chord", "c", "Chord length.\n(Lunghezza della corda.)");
+        /* 10 */ outputs.AddNumber("Chord", "c", "Chord length in metres.\n(Lunghezza della corda in metri.)");
         /* 11 */ outputs.AddPoint("Leading Edge", "LE", "Leading edge point of the file.\n(Bordo d'entrata del file.)");
         /* 12 */ outputs.AddPoint("Trailing Edge", "TE", "Trailing edge point: midpoint of the TE thickness.\n(Bordo d'uscita: punto medio dello spessore.)");
         /* 13 */ outputs.AddText("Log", "Log", "Step by step report of the rebuild.\n(Diario passo per passo della ricostruzione.)", Access.Twig);
@@ -167,7 +168,7 @@ public sealed class Airfoil_Component : ComponenteAirCoDe
         _ultimaCartella = percorsoCartella;
         AggiornaMenuProfili(percorsoCartella);
         if (!accesso.GetItem(1, out int indiceProfilo)) return;
-        if (!accesso.GetItem(2, out double corda)) return;
+        if (!accesso.GetItem(2, out double cordaMetri)) return;
         if (!accesso.GetItem(3, out Angle incidenza)) return;
         if (!accesso.GetItem(4, out double centroIncidenza)) return;
 
@@ -183,6 +184,10 @@ public sealed class Airfoil_Component : ComponenteAirCoDe
         accesso.GetItem(11, out double bulgeUscitaIntradosso);
         accesso.GetItem(12, out double tolleranzaFit);
         accesso.GetItem(13, out int puntiDat);
+
+        // La corda arriva in metri; il profilo si disegna nelle unita del documento.
+        double unMetro = UnitaDocumento.UnMetro();
+        double corda = cordaMetri * unMetro;
 
         OpzioniProfilo opzioni = new(
             percorsoCartella,
@@ -218,7 +223,7 @@ public sealed class Airfoil_Component : ComponenteAirCoDe
         // senza doverli ricablare dal componente.
         MetaData identita = DatiAggiuntivi.Da(
             ("profilo", risultato.NomeSelezionato),
-            ("corda", risultato.LunghezzaCorda));
+            ("corda", risultato.LunghezzaCorda / unMetro));
 
         accesso.SetTwig(0, [.. risultato.NomiProfili], null, null);
         accesso.SetItem(1, risultato.NomeSelezionato);
@@ -230,7 +235,7 @@ public sealed class Airfoil_Component : ComponenteAirCoDe
         accesso.SetItem(7, risultato.Corda, identita);
         accesso.SetItem(8, risultato.CentroIncidenza);
         accesso.SetItem(9, risultato.QuartoCorda);
-        accesso.SetItem(10, risultato.LunghezzaCorda);
+        accesso.SetItem(10, risultato.LunghezzaCorda / unMetro);
         accesso.SetItem(11, risultato.BordoEntrata);
         accesso.SetItem(12, risultato.BordoUscita);
         accesso.SetTwig(13, [.. risultato.Diario], null, null);

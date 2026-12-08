@@ -1,34 +1,37 @@
 using System.Threading;
+using AirCoDe.Aeronautica.Ali;
 using AirCoDe.Aeronautica.Diagnostica;
 using AirCoDe.Geometria.Ali;
+using AirCoDe.Geometria.Unita;
 using AirCoDe.Infrastruttura;
 using Grasshopper2.Components;
-using Grasshopper2.Data;
 using Grasshopper2.Data.Meta;
 using Grasshopper2.Parameters;
 using Grasshopper2.UI;
 using GrasshopperIO;
-using Rhino;
 using Rhino.Geometry;
 
 namespace AirCoDe.Componenti;
 
 /// <summary>
-/// Costruisce la superficie di una semiala interpolando il profilo di radice e quello di estremita
-/// lungo le stazioni della legge alare.
+/// Colloca i profili sulle sezioni dell'ala: i dati vengono da Wing Definition, le curve
+/// da Airfoil From File. Le superfici di dettaglio si costruiscono a valle (loft, raccordi).
 /// </summary>
 /// <remarks>
-/// Input: profili di radice ed estremita con le rispettive linee di corda e punti al quarto di
-/// corda, le serie per stazione prodotte da Wing Law, e i parametri di campionamento.
-/// Output: curve di sezione, superficie dell'ala, albero dei punti per stazione, curve di bordo
-/// d'entrata e d'uscita, curva del quarto di corda e guide longitudinali.
-/// Gli algoritmi stanno in <see cref="CostruttoreAla"/>: qui c'e solo il cablaggio dei parametri.
+/// Input: definizione dell'ala, curve dei profili con le loro linee di corda, superficie si/no.
+/// Output: profili collocati (semiala destra e sinistra), piani di sezione, corde, bordi
+/// d'entrata e d'uscita, superficie di controllo facoltativa. Gli algoritmi stanno in
+/// <see cref="CalcolatoreSezioniAla"/> (dove vanno le sezioni) e <see cref="CostruttoreAla"/>
+/// (come ci si portano le curve): qui c'e solo il cablaggio.
 /// </remarks>
-[IoId("f3a78517-5d74-4b50-96d4-66b8d0c4f2a9")]
+[IoId("6d1c0f7a-2b8e-4c55-9e0d-8a4b1f3c7e21")]
 public sealed class Wing_Component : ComponenteAirCoDe
 {
     public Wing_Component()
-        : base("Wing", "Costruisce l'ala dai profili di radice ed estremita e dalla legge alare.", "Draw")
+        : base(
+            "Wing",
+            "Places the airfoil curves on the wing sections, ready for your own lofts.\n(Colloca le curve dei profili sulle sezioni dell'ala, pronte per i propri loft.)",
+            "Draw")
     {
         // La costruzione e deterministica e non tocca stato condiviso.
         Threading = ThreadingState.MultiThreaded;
@@ -45,148 +48,88 @@ public sealed class Wing_Component : ComponenteAirCoDe
     /// <inheritdoc />
     protected override void AddInputs(InputAdder inputs)
     {
-        /* 0  */ inputs.AddCurve("Root Profile", "Root", "Profilo di radice.");
-        /* 1  */ inputs.AddCurve("Root Chord Line", "RChord", "Linea di corda di radice.");
-        /* 2  */ inputs.AddPoint("Root Quarter-Chord Point", "RQC", "Punto al quarto di corda di radice.");
-        /* 3  */ inputs.AddCurve("Tip Profile", "Tip", "Profilo di estremita.");
-        /* 4  */ inputs.AddCurve("Tip Chord Line", "TChord", "Linea di corda di estremita.");
-        /* 5  */ inputs.AddPoint("Tip Quarter-Chord Point", "TQC", "Punto al quarto di corda di estremita.");
-        /* 6  */ inputs.AddPoint("Quarter-Chord Points", "QC", "Punti al quarto di corda lungo la semiapertura.", Access.Twig);
-        /* 7  */ inputs.AddNumber("Chord Values", "C(y)", "Distribuzione di corda.", Access.Twig);
-        /* 8  */ inputs.AddNumber("Twist Values", "Tw(y)", "Distribuzione di svergolamento.", Access.Twig);
-        /* 9  */ inputs.AddPlane("Section Planes", "Pln", "Piani delle sezioni.", Access.Twig);
-        /* 10 */ inputs.AddInteger("Profile Samples", "S", "Numero di punti campionati su ogni profilo.", new UiInteger(80, 20, 500));
-        /* 11 */ inputs.AddInteger("Spanwise Guide Step", "G", "Usa una guida longitudinale ogni G punti di sezione.", new UiInteger(4, 1, 50));
-        /* 12 */ inputs.AddBoolean("Close Sections", "Close", "Chiude le curve di sezione generate.").Set(true);
-        /* 13 */ inputs.AddBoolean("Build Network Surface", "Net", "Costruisce la superficie dell'ala con le curve di rete.").Set(true);
+        /* 0 */ inputs.AddGeneric("Wing Definition", "WDef",
+            "Wing data from Wing Definition or OpenVSP Import.\n(Dati dell'ala da Wing Definition o OpenVSP Import.)");
+        /* 1 */ inputs.AddCurve("Airfoil Curves", "Crv",
+            "Airfoil curves (Airfoil From File, Rebuilt Curve), in document units; their size does not matter, each is scaled to the section chord. 1 for all sections, or root + one per panel.\n(Curve dei profili, nelle unita del documento; la dimensione non conta, ognuna e scalata sulla corda della sezione. 1 per tutte le sezioni, oppure radice + una per pannello.)",
+            Access.Twig);
+        /* 2 */ inputs.AddCurve("Chord Lines", "Chord",
+            "Chord line of each airfoil curve, LE to TE (Airfoil From File, Chord Line).\n(Linea di corda di ogni curva, dal LE al TE.)",
+            Access.Twig);
+        /* 3 */ inputs.AddBoolean("Build Surface", "Srf",
+            "Also build a straight (ruled) loft between the sections, as a check.\n(Costruisce anche un loft rigato fra le sezioni, come controllo.)").Set(false);
     }
 
     /// <inheritdoc />
     protected override void AddOutputs(OutputAdder outputs)
     {
-        /* 0 */ outputs.AddCurve("Section Curves", "Sec", "Curve di sezione generate.", Access.Twig);
-        /* 1 */ outputs.AddSurface("Wing Surface", "Wing", "Superficie dell'ala costruita come rete.", Access.Twig);
-        /* 2 */ outputs.AddPoint("Section Points", "Pts", "Punti campionati sulle curve di sezione finali, un ramo per stazione.", Access.Tree);
-        /* 3 */ outputs.AddCurve("Leading Edge Curve", "LE", "Curva interpolata del bordo d'entrata.");
-        /* 4 */ outputs.AddCurve("Trailing Edge Curve", "TE", "Curva interpolata del bordo d'uscita.");
-        /* 5 */ outputs.AddCurve("Quarter-Chord Curve", "QC", "Curva interpolata del quarto di corda.");
-        /* 6 */ outputs.AddCurve("Spanwise Guide Curves", "Guides", "Guide longitudinali costruite sui punti ricampionati.", Access.Twig);
+        /* 0 */ outputs.AddCurve("Sections", "Sec", "Airfoil curves placed on the right wing sections, root to tip.\n(Profili collocati sulle sezioni della semiala destra, dalla radice.)", Access.Twig);
+        /* 1 */ outputs.AddCurve("Mirrored Sections", "SecM", "Same sections on the left wing; empty if not symmetric.\n(Le stesse sezioni sulla semiala sinistra; vuoto se non simmetrica.)", Access.Twig);
+        /* 2 */ outputs.AddPlane("Section Planes", "Pln", "Section planes: origin at LE, X along the chord, Y towards the upper surface.\n(Piani di sezione: origine nel LE, X lungo la corda, Y verso l'estradosso.)", Access.Twig);
+        /* 3 */ outputs.AddLine("Chords", "C", "Chord line of each section.\n(Corda di ogni sezione.)", Access.Twig);
+        /* 4 */ outputs.AddCurve("Leading Edge", "LE", "Leading edge of the right wing (straight on each panel).\n(Bordo d'entrata della semiala destra.)");
+        /* 5 */ outputs.AddCurve("Trailing Edge", "TE", "Trailing edge of the right wing.\n(Bordo d'uscita della semiala destra.)");
+        /* 6 */ outputs.AddSurface("Check Surface", "Srf", "Ruled loft between the sections, only if Build Surface is on.\n(Loft rigato fra le sezioni, solo con Build Surface attivo.)", Access.Twig);
     }
 
     /// <inheritdoc />
     protected override void Esegui(IDataAccess accesso, IDiagnostica diagnostica, CancellationToken annullamento)
     {
-        if (!accesso.GetItem(0, out Curve profiloRadice)) return;
-        if (!accesso.GetItem(1, out Curve lineaCordaRadice)) return;
-        if (!accesso.GetItem(2, out Point3d quartoCordaRadice)) return;
-        if (!accesso.GetItem(3, out Curve profiloEstremita)) return;
-        if (!accesso.GetItem(4, out Curve lineaCordaEstremita)) return;
-        if (!accesso.GetItem(5, out Point3d quartoCordaEstremita)) return;
+        if (!accesso.GetItem(0, out object dato)) return;
+        if (dato is not DefinizioneAla ala)
+        {
+            diagnostica.Errore("Wing Definition", "L'ingresso non e una definizione d'ala: collega Wing Definition o OpenVSP Import.");
+            return;
+        }
 
-        if (!accesso.GetItemArray(6, out Point3d[] puntiQuartoCorda)) return;
-        if (!accesso.GetItemArray(7, out double[] valoriCorda)) return;
-        if (!accesso.GetItemArray(8, out double[] valoriTwist)) return;
-        if (!accesso.GetItemArray(9, out Plane[] pianiSezione)) return;
+        if (!accesso.GetItemArray(1, out Curve[] profili)) return;
+        if (!accesso.GetItemArray(2, out Curve[] curveCorda)) return;
+        accesso.GetItem(3, out bool costruisciSuperficie);
 
-        if (!accesso.GetItem(10, out int numeroCampioniProfilo)) return;
-        if (!accesso.GetItem(11, out int passoGuide)) return;
-        if (!accesso.GetItem(12, out bool chiudiSezioni)) return;
-        if (!accesso.GetItem(13, out bool costruisciSuperficie)) return;
+        /*
+         * Unita: la definizione e in metri, le curve arrivano nelle unita del documento.
+         * Si porta tutto in metri, si costruisce, e il risultato si riporta nel documento.
+         */
+        double unMetro = UnitaDocumento.UnMetro();
+        Transform aMetri = UnitaDocumento.AMetri();
 
-        // Le tolleranze vengono dal documento tramite Grasshopper: la libreria non
-        // interroga RhinoDoc.ActiveDoc, cosi resta usabile anche fuori dal canvas.
-        accesso.GetTolerance(out double tolleranzaAssoluta, out double tolleranzaAngolare);
+        Curve[] profiliMetri = [.. profili.Select(curva =>
+        {
+            Curve copia = curva.DuplicateCurve();
+            copia.Transform(aMetri);
+            return copia;
+        })];
 
-        OpzioniAla opzioni = new(
-            profiloRadice,
-            lineaCordaRadice,
-            quartoCordaRadice,
-            profiloEstremita,
-            lineaCordaEstremita,
-            quartoCordaEstremita,
-            puntiQuartoCorda,
-            valoriCorda,
-            valoriTwist,
-            pianiSezione,
-            numeroCampioniProfilo,
-            passoGuide,
-            chiudiSezioni,
-            costruisciSuperficie,
-            tolleranzaAssoluta,
-            tolleranzaAngolare);
+        /* Le linee di corda arrivano come curve: servono come segmenti dal LE al TE. */
+        Line[] lineeCorda = [.. curveCorda.Select(curva => new Line(curva.PointAtStart / unMetro, curva.PointAtEnd / unMetro))];
 
-        RisultatoAla? risultato = CostruttoreAla.Costruisci(
-            opzioni,
-            diagnostica,
-            new AvanzamentoGrasshopper(accesso),
-            annullamento);
+        accesso.GetTolerance(out double tolleranza, out _);
 
-        if (risultato is null)
+        IReadOnlyList<SezioneAla> sezioni = CalcolatoreSezioniAla.Calcola(ala);
+        RisultatoAla? risultatoMetri = CostruttoreAla.Costruisci(
+            sezioni, profiliMetri, lineeCorda, ala.Simmetrica, costruisciSuperficie, tolleranza / unMetro, diagnostica);
+
+        if (risultatoMetri is null)
             return;
 
-        // Ogni sezione porta con se la stazione da cui nasce, con corda e svergolamento.
-        MetaData[] perSezione = DatiPerSezione(risultato.CurveSezione.Count, valoriCorda, valoriTwist);
+        RisultatoAla risultato = CostruttoreAla.Trasforma(risultatoMetri, UnitaDocumento.DaMetri());
 
-        accesso.SetTwig(0, [.. risultato.CurveSezione], perSezione, null);
-        accesso.SetTwig(1, [.. risultato.SuperficiAla], null, null);
-        accesso.SetTree(2, CostruisciAlberoPunti(risultato.PuntiPerSezione, perSezione));
-        accesso.SetItem(3, risultato.CurvaBordoEntrata);
-        accesso.SetItem(4, risultato.CurvaBordoUscita);
-        accesso.SetItem(5, risultato.CurvaQuartoCorda);
-        accesso.SetTwig(6, [.. risultato.CurveGuida], null, null);
-    }
+        // Ogni sezione porta con se i propri dati: si leggono dalla geometria senza ricablare liste.
+        MetaData[] perSezione =
+        [
+            .. sezioni.Select(sezione => DatiAggiuntivi.Da(
+                ("sezione", sezione.Indice),
+                ("corda", sezione.Corda),
+                ("twist", sezione.TwistGradi),
+                ("profilo", sezione.Profilo)))
+        ];
 
-    /// <summary>
-    /// Ramifica i punti di sezione in un albero Grasshopper, un ramo per stazione.
-    /// </summary>
-    /// <remarks>
-    /// Input: matrice dei punti, una lista per stazione.
-    /// Output: albero con percorso pari all'indice della stazione, come faceva il
-    /// componente Grasshopper 1 con GH_Path.
-    /// </remarks>
-    private static ITree CostruisciAlberoPunti(
-        IReadOnlyList<IReadOnlyList<Point3d>> puntiPerSezione,
-        MetaData[] perSezione)
-    {
-        int numeroSezioni = puntiPerSezione.Count;
-
-        Grasshopper2.Data.Path[] percorsi = new Grasshopper2.Data.Path[numeroSezioni];
-        Point3d[][] punti = new Point3d[numeroSezioni][];
-        MetaData[][] dati = new MetaData[numeroSezioni][];
-
-        for (int indiceSezione = 0; indiceSezione < numeroSezioni; indiceSezione++)
-        {
-            percorsi[indiceSezione] = new Grasshopper2.Data.Path(indiceSezione);
-            punti[indiceSezione] = [.. puntiPerSezione[indiceSezione]];
-            dati[indiceSezione] = DatiAggiuntivi.Ripeti(
-                punti[indiceSezione].Length,
-                indiceSezione < perSezione.Length ? perSezione[indiceSezione] : MetaData.Empty);
-        }
-
-        return Garden.TreeFromArrays(new Paths(percorsi), punti, dati);
-    }
-
-    /// <summary>
-    /// Costruisce i metadati di ogni sezione generata.
-    /// </summary>
-    /// <remarks>
-    /// Input: numero di sezioni riuscite e le serie di corda e svergolamento per stazione.
-    /// Output: un metadato per sezione, con indice, corda e svergolamento in gradi. Se una
-    /// stazione e stata scartata le serie sono piu lunghe delle sezioni, e i valori in
-    /// eccesso vengono semplicemente ignorati.
-    /// </remarks>
-    private static MetaData[] DatiPerSezione(int numeroSezioni, double[] valoriCorda, double[] valoriTwist)
-    {
-        MetaData[] dati = new MetaData[numeroSezioni];
-
-        for (int indice = 0; indice < numeroSezioni; indice++)
-        {
-            dati[indice] = DatiAggiuntivi.Da(
-                ("sezione", indice),
-                ("corda", indice < valoriCorda.Length ? valoriCorda[indice] : (object?)null),
-                ("twist", indice < valoriTwist.Length ? RhinoMath.ToDegrees(valoriTwist[indice]) : (object?)null));
-        }
-
-        return dati;
+        accesso.SetTwig(0, [.. risultato.ProfiliDestra], perSezione, null);
+        accesso.SetTwig(1, [.. risultato.ProfiliSinistra], risultato.ProfiliSinistra.Count == 0 ? [] : perSezione, null);
+        accesso.SetTwig(2, [.. risultato.PianiSezione], perSezione, null);
+        accesso.SetTwig(3, [.. risultato.Corde], perSezione, null);
+        accesso.SetItem(4, risultato.BordoEntrata);
+        accesso.SetItem(5, risultato.BordoUscita);
+        accesso.SetTwig(6, [.. risultato.Superfici], null, null);
     }
 }

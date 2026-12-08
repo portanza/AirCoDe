@@ -63,6 +63,25 @@ public static class TerneVelivolo
 
     #endregion
 
+    #region Passaggio fra terna OpenVSP e terna di Rhino
+
+    /* OpenVSP: X verso coda, Y verso l'ala destra, Z in alto.
+       Rhino:   X verso la sinistra del pilota, Y verso coda, Z in alto.
+       Quindi X_rhino = -Y_vsp, Y_rhino = X_vsp, Z_rhino = Z_vsp (rotazione di 90 gradi
+       attorno a Z, nessuno specchio: entrambe le terne sono destrorse). */
+
+    /// <summary>Riscrive un vettore dato in terna OpenVSP con le componenti della terna di Rhino.</summary>
+    public static Vettore3D DaVspARhino(Vettore3D vettoreVsp) => new(-vettoreVsp.Y, vettoreVsp.X, vettoreVsp.Z);
+
+    /// <summary>Riscrive un punto dato in terna OpenVSP con le coordinate della terna di Rhino.</summary>
+    public static Punto3D DaVspARhino(Punto3D puntoVsp) => new(-puntoVsp.Y, puntoVsp.X, puntoVsp.Z);
+
+    /// <summary>Riscrive un punto dato nella terna di Rhino con le coordinate della terna OpenVSP.</summary>
+    /// <remarks>E l'inversa di <see cref="DaVspARhino(Punto3D)"/>: X_vsp = Y_rhino, Y_vsp = -X_rhino.</remarks>
+    public static Punto3D DaRhinoAVsp(Punto3D puntoRhino) => new(puntoRhino.Y, -puntoRhino.X, puntoRhino.Z);
+
+    #endregion
+
     #region Terne
 
     /// <summary>Terna di Rhino: nella terna di Rhino e l'identita.</summary>
