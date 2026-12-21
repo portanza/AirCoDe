@@ -1,0 +1,56 @@
+namespace AirCoDe.Aeronautica.Diagrammi;
+
+/*
+ * Modello di un diagramma 2D, indipendente da come verra disegnato.
+ *
+ * Pattern: SEPARAZIONE DATI / DISEGNO. Qui ci sono solo numeri e testi: cosa si disegna.
+ * Come si disegna (colori, zoom, mouse) lo decide la finestra in 3.AirCoDe.ComponentiGH2.
+ * Cosi lo stesso pannello disegna polare, odografa, resistenze e V-n (DRY), e il calcolo
+ * resta provabile senza Rhino.
+ */
+
+/// <summary>Ruolo di una serie: la finestra lo traduce in colore e tratto.</summary>
+public enum RuoloSerie
+{
+    /// <summary>Curva principale (tratto pieno, blu).</summary>
+    Principale,
+
+    /// <summary>Seconda curva (tratto pieno, verde).</summary>
+    Secondaria,
+
+    /// <summary>Terza curva (tratto pieno, arancio).</summary>
+    Terziaria,
+
+    /// <summary>Linea di costruzione o di riferimento (tratteggio grigio).</summary>
+    Riferimento,
+}
+
+/// <summary>
+/// Un punto del diagramma, con il testo da mostrare al passaggio del mouse.
+/// </summary>
+/// <remarks>Descrizione su piu righe (\n): tutti i valori del punto, non solo X e Y.</remarks>
+public readonly record struct PuntoDiagramma(double X, double Y, string Descrizione);
+
+/// <summary>Una curva del diagramma: spezzata per i punti nell'ordine dato.</summary>
+public sealed record SerieDiagramma(string Nome, RuoloSerie Ruolo, IReadOnlyList<PuntoDiagramma> Punti);
+
+/// <summary>Punto notevole: pallino con il nome accanto.</summary>
+public sealed record PuntoNotevoleDiagramma(string Nome, PuntoDiagramma Punto);
+
+/// <summary>
+/// Diagramma completo: assi, curve, punti notevoli, punto di lavoro e avviso.
+/// </summary>
+/// <remarks>
+/// AsseYVersoIlBasso: true per l'odografa, dove Vz (discesa) cresce verso il basso come
+/// negli appunti. Avviso: testo che la finestra fa lampeggiare in alto a destra (punto
+/// notevole raggiunto, limite superato); null se non c'e niente da segnalare.
+/// </remarks>
+public sealed record Diagramma(
+    string Titolo,
+    string AsseX,
+    string AsseY,
+    bool AsseYVersoIlBasso,
+    IReadOnlyList<SerieDiagramma> Serie,
+    IReadOnlyList<PuntoNotevoleDiagramma> PuntiNotevoli,
+    PuntoDiagramma? PuntoEsercizio,
+    string? Avviso);

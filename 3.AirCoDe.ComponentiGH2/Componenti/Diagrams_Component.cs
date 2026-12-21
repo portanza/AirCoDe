@@ -1,0 +1,294 @@
+using System.Globalization;
+using System.Threading;
+using AirCoDe.Aeronautica.Aerodinamica;
+using AirCoDe.Aeronautica.Diagnostica;
+using AirCoDe.Aeronautica.Diagrammi;
+using AirCoDe.Infrastruttura;
+using AirCoDe.Interfaccia;
+using Grasshopper2.Components;
+using Grasshopper2.Parameters;
+using Grasshopper2.UI;
+using GrasshopperIO;
+
+namespace AirCoDe.Componenti;
+
+/// <summary>
+/// Diagrammi di analisi del velivolo in una finestra: polare parabolica, odografa,
+/// resistenze, diagramma V-n. Ogni diagramma si accende con il suo ingresso.
+/// </summary>
+/// <remarks>
+/// Input: polare (CDmin, CL di CDmin, AR, e, CLmax, CLmin), massa e superficie, densita,
+/// punto di lavoro (CL e, facoltativa, V), limiti di carico, VNE, interruttori dei diagrammi.
+/// Output: numeri principali (Emax, discesa minima, velocita notevoli, n) e una sintesi.
+/// Il calcolo sta in 1.Aeronautica (<see cref="PolareParabolica"/>, <see cref="DiagrammiPrestazioni"/>),
+/// il disegno in <see cref="FinestraDiagrammi"/>: qui c'e solo il cablaggio.
+/// La finestra si apre con doppio clic sul componente o con l'ingresso Show.
+/// Scelta di Luca (21 dic 2026): un solo componente con un ingresso per diagramma.
+/// </remarks>
+[IoId("0534558c-5863-48ff-a344-2f197b7c21d3")]
+public sealed class Diagrams_Component : ComponenteAirCoDe
+{
+    /// <summary>Accelerazione di gravita standard g0 [m/s2].</summary>
+    private const double GravitaStandard = 9.80665;
+
+    #region Indici degli ingressi
+
+    private const int IngressoCDmin = 0;
+    private const int IngressoCLmd = 1;
+    private const int IngressoAR = 2;
+    private const int IngressoOswald = 3;
+    private const int IngressoCLmax = 4;
+    private const int IngressoCLmin = 5;
+    private const int IngressoMassa = 6;
+    private const int IngressoSuperficie = 7;
+    private const int IngressoRho = 8;
+    private const int IngressoCL = 9;
+    private const int IngressoVelocita = 10;
+    private const int IngressoNPos = 11;
+    private const int IngressoNNeg = 12;
+    private const int IngressoVNE = 13;
+    private const int IngressoPolare = 14;
+    private const int IngressoOdografa = 15;
+    private const int IngressoResistenze = 16;
+    private const int IngressoVn = 17;
+    private const int IngressoShow = 18;
+
+    #endregion
+
+    public Diagrams_Component()
+        : base(
+            "Diagrams",
+            "Aircraft analysis diagrams in a zoomable window: parabolic polar, hodograph, drag, V-n. Each input switch turns a diagram on. Double-click to open.\n(Diagrammi di analisi del velivolo in una finestra zoomabile: polare parabolica, odografa, resistenze, V-n. Ogni interruttore accende un diagramma. Doppio clic per aprire.)",
+            "Analysis")
+    {
+    }
+
+    public Diagrams_Component(IReader reader) : base(reader) { }
+
+    /// <inheritdoc />
+    /// <remarks>Provvisoria: icona dedicata da disegnare.</remarks>
+    protected override string NomeIcona => "velivolo.png";
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// Valori predefiniti: AR, massa e superficie dell'MDM-1 (S 12.34 m2, AR 15.88, 435 kg come
+    /// nella polare del manuale di volo). CDmin, e, CLmax sono SEGNAPOSTO da sostituire con dati
+    /// veri (VSPAERO o manuale). Limiti di carico: CS-22 categoria Utility (+5.3 / -2.65).
+    /// </remarks>
+    protected override void AddInputs(InputAdder inputs)
+    {
+        #region Polare
+
+        /* 0 */ inputs.AddNumber("CD min", "CDmin",
+            "Minimum drag coefficient of the aircraft (equals CD0 if the polar is symmetric).\n(Coefficiente di resistenza minimo del velivolo, uguale a CD0 se la polare e simmetrica.)").Set(0.012);
+        /* 1 */ inputs.AddNumber("CL at CD min", "CLmd",
+            "Lift coefficient at minimum drag: 0 = symmetric polar CD = CD0 + CL^2/(pi AR e).\n(CL di resistenza minima: 0 = polare simmetrica.)").Set(0.0);
+        /* 2 */ inputs.AddNumber("Aspect Ratio", "AR",
+            "Wing aspect ratio b^2/S.\n(Allungamento alare b^2/S.)").Set(15.88);
+        /* 3 */ inputs.AddNumber("Oswald Factor", "e",
+            "Oswald span efficiency factor, between 0 and 1.\n(Fattore di Oswald, fra 0 e 1.)").Set(0.85);
+        /* 4 */ inputs.AddNumber("CL max", "CLmax",
+            "Maximum lift coefficient (stall), end of the polar.\n(CL massimo, stallo: fine della polare.)").Set(1.3);
+        /* 5 */ inputs.AddNumber("CL min", "CLmin",
+            "Negative stall lift coefficient (negative number). Optional: without it, no negative branch.\n(CL di stallo negativo, numero negativo. Facoltativo: senza, niente ramo negativo.)",
+            Access.Item, Requirement.MayBeMissing);
+
+        #endregion
+
+        #region Velivolo e aria
+
+        /* 6 */ inputs.AddNumber("Mass", "m",
+            "Aircraft mass in kg.\n(Massa del velivolo in kg.)").Set(435.0);
+        /* 7 */ inputs.AddNumber("Wing Area", "S",
+            "Reference wing area in m2.\n(Superficie alare di riferimento in m2.)").Set(12.34);
+        /* 8 */ inputs.AddNumber("Rho", "Rho",
+            "Air density in kg/m3; if empty, 1.225 (ISA sea level).\n(Densita dell'aria in kg/m3; se vuoto, 1.225, ISA al livello del mare.)",
+            Access.Item, Requirement.MayBeMissing);
+
+        #endregion
+
+        #region Punto di lavoro e limiti
+
+        /* 9 */ inputs.AddNumber("Operating CL", "CL",
+            "Lift coefficient of the operating point: the red dot in every diagram. Text blinks when it reaches a notable point.\n(CL del punto di lavoro: il punto rosso in ogni diagramma. Il testo lampeggia quando arriva su un punto notevole.)").Set(0.6);
+        /* 10 */ inputs.AddNumber("Speed", "V",
+            "Operating speed in m/s. Optional: without it, gliding flight at Operating CL; with it, load factor n = q CL / (W/S).\n(Velocita del punto di lavoro in m/s. Facoltativa: senza, volo librato al CL dato; con, fattore di carico n = q CL / (W/S).)",
+            Access.Item, Requirement.MayBeMissing);
+        /* 11 */ inputs.AddNumber("Load Limit +", "n+",
+            "Positive limit load factor (CS-22 Utility 5.3).\n(Fattore di carico limite positivo, CS-22 Utility 5.3.)").Set(5.3);
+        /* 12 */ inputs.AddNumber("Load Limit -", "n-",
+            "Negative limit load factor (CS-22 Utility -2.65).\n(Fattore di carico limite negativo, CS-22 Utility -2.65.)").Set(-2.65);
+        /* 13 */ inputs.AddNumber("VNE", "VNE",
+            "Never exceed speed in m/s. Optional: without it, the theoretical vertical dive speed of the polar.\n(Velocita da non superare in m/s. Facoltativa: senza, la velocita teorica di picchiata verticale della polare.)",
+            Access.Item, Requirement.MayBeMissing);
+
+        #endregion
+
+        #region Interruttori
+
+        /* 14 */ inputs.AddBoolean("Polar", "Pol",
+            "Show the parabolic polar (CL vs CD).\n(Mostra la polare parabolica, CL in funzione di CD.)").Set(true);
+        /* 15 */ inputs.AddBoolean("Hodograph", "Hod",
+            "Show the gliding hodograph (Vz vs Vx).\n(Mostra l'odografa del volo librato, Vz in funzione di Vx.)").Set(true);
+        /* 16 */ inputs.AddBoolean("Drag", "Drag",
+            "Show drag vs speed in level flight: total, profile, induced.\n(Mostra le resistenze in volo orizzontale: totale, di profilo, indotta.)").Set(true);
+        /* 17 */ inputs.AddBoolean("V-n", "Vn",
+            "Show the manoeuvre envelope (V-n) with the load factor of the operating point.\n(Mostra l'inviluppo di manovra V-n con il fattore di carico del punto di lavoro.)").Set(true);
+        /* 18 */ inputs.AddBoolean("Show", "Show",
+            "Open the diagrams window when switched on (double-click on the component does the same).\n(Apre la finestra dei diagrammi quando si accende; il doppio clic sul componente fa lo stesso.)").Set(false);
+
+        #endregion
+    }
+
+    /// <inheritdoc />
+    protected override void AddOutputs(OutputAdder outputs)
+    {
+        /* 0 */ outputs.AddNumber("E max", "Emax", "Maximum lift-to-drag ratio.\n(Efficienza massima.)");
+        /* 1 */ outputs.AddNumber("V E max", "VEmax", "Gliding speed of maximum L/D in m/s.\n(Velocita di efficienza massima in volo librato, m/s.)");
+        /* 2 */ outputs.AddNumber("Min Sink", "Vzmin", "Minimum sink rate in m/s.\n(Velocita di discesa minima in m/s.)");
+        /* 3 */ outputs.AddNumber("V Min Sink", "VVzmin", "Speed of minimum sink in m/s.\n(Velocita di discesa minima: velocita di volo in m/s.)");
+        /* 4 */ outputs.AddNumber("Stall Speed", "VS1", "Stall speed at n = 1 in m/s.\n(Velocita di stallo a n = 1 in m/s.)");
+        /* 5 */ outputs.AddNumber("Load Factor", "n", "Load factor of the operating point.\n(Fattore di carico del punto di lavoro.)");
+        /* 6 */ outputs.AddText("Summary", "Sum", "Notable points with their values.\n(Punti notevoli con i loro valori.)", Access.Twig);
+    }
+
+    #region Calcolo
+
+    /* Ultimi diagrammi calcolati: servono alla finestra, che si apre fuori dalla soluzione. */
+    private volatile IReadOnlyList<Diagramma> _ultimiDiagrammi = [];
+
+    /* Valore precedente di Show: la finestra si apre quando passa da spento ad acceso. */
+    private bool _showPrecedente;
+
+    /// <inheritdoc />
+    protected override void Esegui(IDataAccess accesso, IDiagnostica diagnostica, CancellationToken annullamento)
+    {
+        if (LeggiDati(accesso, diagnostica) is not DatiPrestazioni dati) return;
+
+        PolareParabolica polare = dati.Polare;
+        PuntoPolare emax = polare.Punto("Emax", polare.CLIndiceMassimo(1.0));
+        PuntoPolare discesaMinima = polare.DiscesaMinima();
+        double vs1 = Math.Sqrt(2.0 * polare.CaricoAlare / (polare.Densita * polare.CLmax));
+
+        List<Diagramma> diagrammi = [];
+        if (Interruttore(accesso, IngressoPolare)) diagrammi.Add(DiagrammiPrestazioni.Polare(dati));
+        if (Interruttore(accesso, IngressoOdografa)) diagrammi.Add(DiagrammiPrestazioni.Odografa(dati));
+        if (Interruttore(accesso, IngressoResistenze)) diagrammi.Add(DiagrammiPrestazioni.Resistenze(dati));
+
+        /* Il V-n serve anche per l'uscita n: si calcola sempre, si mostra solo se acceso. */
+        Diagramma vn = DiagrammiPrestazioni.InviluppoVn(dati);
+        if (Interruttore(accesso, IngressoVn)) diagrammi.Add(vn);
+
+        accesso.SetItem(0, emax.Efficienza);
+        accesso.SetItem(1, emax.Velocita);
+        accesso.SetItem(2, discesaMinima.VelocitaDiscesa);
+        accesso.SetItem(3, discesaMinima.Velocita);
+        accesso.SetItem(4, vs1);
+        accesso.SetItem(5, vn.PuntoEsercizio?.Y ?? double.NaN);
+        accesso.SetTwig(6, [.. Sintesi(polare)], null, null);
+
+        _ultimiDiagrammi = diagrammi;
+
+        // La finestra vive sul thread dell'interfaccia: AsyncInvoke ci porta la chiamata.
+        if (_finestra is FinestraDiagrammi finestra)
+            Eto.Forms.Application.Instance.AsyncInvoke(() => finestra.Mostra(diagrammi));
+
+        bool show = Interruttore(accesso, IngressoShow);
+        if (show && !_showPrecedente)
+            Eto.Forms.Application.Instance.AsyncInvoke(ApriFinestra);
+        _showPrecedente = show;
+    }
+
+    /// <summary>
+    /// Legge e controlla gli ingressi; null (con errore sul componente) se non hanno senso fisico.
+    /// </summary>
+    private static DatiPrestazioni? LeggiDati(IDataAccess accesso, IDiagnostica diagnostica)
+    {
+        accesso.GetItem(IngressoCDmin, out double cdMin);
+        accesso.GetItem(IngressoCLmd, out double clMd);
+        accesso.GetItem(IngressoAR, out double allungamento);
+        accesso.GetItem(IngressoOswald, out double oswald);
+        accesso.GetItem(IngressoCLmax, out double clMax);
+        double? clMin = accesso.GetItem(IngressoCLmin, out double valoreClMin) ? valoreClMin : null;
+        accesso.GetItem(IngressoMassa, out double massa);
+        accesso.GetItem(IngressoSuperficie, out double superficie);
+        double rho = accesso.GetItem(IngressoRho, out double valoreRho) ? valoreRho : CorrenteAsintotica.RhoLivelloMare;
+        accesso.GetItem(IngressoCL, out double clEsercizio);
+        double? velocita = accesso.GetItem(IngressoVelocita, out double valoreV) ? valoreV : null;
+        accesso.GetItem(IngressoNPos, out double nPos);
+        accesso.GetItem(IngressoNNeg, out double nNeg);
+        double? vne = accesso.GetItem(IngressoVNE, out double valoreVne) ? valoreVne : null;
+
+        if (massa <= 0 || superficie <= 0)
+        {
+            diagnostica.Errore("Mass / Wing Area", "Massa e superficie devono essere positive.");
+            return null;
+        }
+        if (nPos <= 1 || nNeg >= 0)
+        {
+            diagnostica.Errore("Load limits", "Serve n+ > 1 e n- < 0.");
+            return null;
+        }
+        if (clMin is double c && c >= 0)
+        {
+            diagnostica.Avviso("CL min", "CL min deve essere negativo: ignorato.");
+            clMin = null;
+        }
+
+        try
+        {
+            double caricoAlare = massa * GravitaStandard / superficie;
+            PolareParabolica polare = new(cdMin, allungamento, oswald, clMax, clMd, caricoAlare, rho);
+            return new DatiPrestazioni(polare, superficie, clEsercizio, velocita, nPos, nNeg, clMin, vne);
+        }
+        catch (ArgumentException errore)
+        {
+            // La polare controlla da se i suoi dati: qui si riporta il motivo sul componente.
+            diagnostica.Errore("Polar", errore.Message);
+            return null;
+        }
+    }
+
+    /// <summary>Valore di un interruttore; spento se manca.</summary>
+    private static bool Interruttore(IDataAccess accesso, int indice) =>
+        accesso.GetItem(indice, out bool acceso) && acceso;
+
+    /// <summary>Una riga per punto notevole: nome, CL, CD, E, V.</summary>
+    private static IEnumerable<string> Sintesi(PolareParabolica polare) =>
+        polare.PuntiNotevoli().Append(polare.DiscesaMinima()).Select(p => string.Format(
+            CultureInfo.InvariantCulture,
+            "{0}: CL {1:0.000}  CD {2:0.0000}  E {3:0.0}  V {4:0.0} m/s ({5:0} km/h)  Vz {6:0.00} m/s",
+            p.Nome, p.CL, p.CD, p.Efficienza, p.Velocita, p.Velocita * 3.6, p.VelocitaDiscesa));
+
+    #endregion
+
+    #region Finestra
+
+    /// <summary>La finestra aperta per questo componente, oppure null.</summary>
+    private volatile FinestraDiagrammi? _finestra;
+
+    /// <inheritdoc />
+    /// <remarks>Doppio clic sul componente = apri la finestra (vedi <see cref="AttributiDoppioClic"/>).</remarks>
+    protected override Grasshopper2.Doc.IAttributes CreateAttributes() => new AttributiDoppioClic(this, ApriFinestra);
+
+    /// <summary>
+    /// Apre la finestra dei diagrammi, oppure la porta davanti se e gia aperta.
+    /// </summary>
+    /// <remarks>Figlia dell'editor di Grasshopper e non modale, come la finestra di Airfoil From File.</remarks>
+    private void ApriFinestra()
+    {
+        if (_finestra is FinestraDiagrammi aperta)
+        {
+            aperta.BringToFront();
+            return;
+        }
+
+        FinestraDiagrammi finestra = new("AirCoDe Diagrams") { Owner = Editor.Instance };
+        finestra.Closed += (_, _) => _finestra = null;
+        _finestra = finestra;
+        finestra.Mostra(_ultimiDiagrammi);
+        finestra.Show();
+    }
+
+    #endregion
+}
