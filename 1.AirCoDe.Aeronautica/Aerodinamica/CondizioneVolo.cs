@@ -14,10 +14,29 @@ namespace AirCoDe.Aeronautica.Aerodinamica;
 /// Convenzioni (verificate con VSPAERO 3.57.1, 8 dic 2026): AoA positiva cabra; Beta positiva
 /// con il vento relativo da destra. Con Beta = +5 gradi e diedro 5 gradi la semiala destra
 /// e piu caricata e la forza laterale va verso sinistra: effetto diedro stabile, come atteso.
+/// Virata: facoltativa (Steady Turn); se presente, le analisi aggiungono l'effetto di p, q, r
+/// attorno al polo dei momenti.
 /// </remarks>
 public sealed record CondizioneVolo(double IncidenzaGradi, double DerapataGradi, CorrenteAsintotica Corrente,
-    Punto3D PoloMomenti = default)
+    Punto3D PoloMomenti = default, VirataStazionaria? Virata = null)
 {
+    /// <summary>
+    /// Velocita del baricentro in assi corpo [m/s]: u = V cos(a) cos(b), v = V sin(b), w = V sin(a) cos(b).
+    /// </summary>
+    /// <remarks>Stesse formule di <see cref="Riferimenti.TerneVelivolo.Vento"/> (asse X vento in assi corpo) per V.</remarks>
+    public Vettore3D VelocitaCorpo
+    {
+        get
+        {
+            double alfa = IncidenzaGradi * Math.PI / 180.0, beta = DerapataGradi * Math.PI / 180.0;
+            double v = Corrente.Vinf;
+            return new Vettore3D(v * Math.Cos(alfa) * Math.Cos(beta), v * Math.Sin(beta), v * Math.Sin(alfa) * Math.Cos(beta));
+        }
+    }
+
+    /// <summary>Vero se c'e una virata con velocita angolare non nulla.</summary>
+    public bool InVirata => Virata is { VelocitaAngolare: not 0.0 };
+
     /// <summary>Viscosita dinamica dell'aria ISA al livello del mare [Pa s] (ISA, 15 gradi C).</summary>
     public const double ViscositaLivelloMare = 1.7894e-5;
 
@@ -39,5 +58,6 @@ public sealed record CondizioneVolo(double IncidenzaGradi, double DerapataGradi,
 
     /// <summary>Riassunto leggibile, mostrato da Grasshopper.</summary>
     public override string ToString()
-        => $"Flight condition: AoA {IncidenzaGradi:0.##} deg, Beta {DerapataGradi:0.##} deg, Vinf {Corrente.Vinf:0.##} m/s, Rho {Corrente.Rho:0.####} kg/m3, Mach {Mach:0.###}, moment ref. ({PoloMomenti.X:0.###}, {PoloMomenti.Y:0.###}, {PoloMomenti.Z:0.###}) m";
+        => $"Flight condition: AoA {IncidenzaGradi:0.##} deg, Beta {DerapataGradi:0.##} deg, Vinf {Corrente.Vinf:0.##} m/s, Rho {Corrente.Rho:0.####} kg/m3, Mach {Mach:0.###}, moment ref. ({PoloMomenti.X:0.###}, {PoloMomenti.Y:0.###}, {PoloMomenti.Z:0.###}) m"
+           + (InVirata ? $", turn rate {Virata!.VelocitaAngolare * 180.0 / Math.PI:0.##} deg/s (R {Virata.Raggio(Corrente.Vinf):0.#} m)" : "");
 }

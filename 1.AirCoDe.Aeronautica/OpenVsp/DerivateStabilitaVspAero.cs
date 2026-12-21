@@ -1,0 +1,69 @@
+using System.Globalization;
+using AirCoDe.Aeronautica.Geometria;
+
+namespace AirCoDe.Aeronautica.OpenVsp;
+
+/// <summary>
+/// Coefficienti e derivate di stabilita di un calcolo VSPAERO "-stab" (risultato "VSPAERO_Stab", file .stab).
+/// </summary>
+/// <remarks>
+/// Input: coppie nome -> valore come le crea OpenVSP leggendo la tabella del .stab
+/// (VSPAEROMgr::ReadStabFile): "riga_colonna", per esempio "CL_Total", "CL_Alpha", "CMl_p", "CMn_r".
+/// Righe: CFx CFy CFz CMx CMy CMz CL CD CS CMl CMm CMn. Colonne: Total (caso base), Alpha, Beta,
+/// p, q, r, Mach, U.
+/// Le derivate rispetto a p, q, r sono per le velocita angolari adimensionali
+/// p^ = p b/2V, q^ = q c/2V, r^ = r b/2V (vspaero.C, calcolo delle derivate), con differenze in avanti
+/// di 0.01 rad/s attorno al caso base: valgono per piccole velocita angolari (modello lineare).
+/// I momenti sono attorno a Xcg, Ycg, Zcg del calcolo.
+/// </remarks>
+public sealed record DerivateStabilitaVspAero(IReadOnlyDictionary<string, double> Valori)
+{
+    /// <summary>Coefficienti usati in virata: portanza, resistenza, forza laterale, rollio, beccheggio, imbardata.</summary>
+    public static readonly string[] CoefficientiVirata = ["CL", "CD", "CS", "CMl", "CMm", "CMn"];
+
+    /// <summary>Valore di un coefficiente o di una derivata; null se VSPAERO non l'ha scritto.</summary>
+    public double? Valore(string coefficiente, string colonna)
+        => Valori.TryGetValue($"{coefficiente}_{colonna}", out double valore) ? valore : null;
+
+    /// <summary>
+    /// Coefficiente in virata, sviluppo lineare attorno al caso base: C = C0 + C_p p^ + C_q q^ + C_r r^.
+    /// </summary>
+    /// <remarks>
+    /// Input: nome del coefficiente (CL, CD, ...), velocita angolari adimensionali (p^, q^, r^).
+    /// Output: coefficiente, oppure null se manca il caso base o una delle derivate.
+    /// </remarks>
+    public double? InVirata(string coefficiente, Vettore3D adimensionali)
+    {
+        if (Valore(coefficiente, "Total") is not double valoreBase
+            || Valore(coefficiente, "p") is not double rispettoP
+            || Valore(coefficiente, "q") is not double rispettoQ
+            || Valore(coefficiente, "r") is not double rispettoR)
+            return null;
+
+        return valoreBase + rispettoP * adimensionali.X + rispettoQ * adimensionali.Y + rispettoR * adimensionali.Z;
+    }
+
+    /// <summary>Vero se ci sono caso base e derivate rispetto a p, q, r di tutti i coefficienti della virata.</summary>
+    public bool Completa => CoefficientiVirata.All(c => InVirata(c, default) is not null);
+
+    /// <summary>
+    /// Legge le righe "AIRCODE;STAB;nome;valore" stampate dallo script.
+    /// </summary>
+    /// <remarks>
+    /// Input: uscita di vspscript. Output: derivate, oppure null se non c'e nessuna riga STAB.
+    /// </remarks>
+    public static DerivateStabilitaVspAero? Leggi(string uscita)
+    {
+        Dictionary<string, double> valori = [];
+        foreach (string riga in uscita.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            string[] campi = riga.Split(';');
+            if (campi.Length < 4 || campi[0] != ScrittoreScriptVspAero.Prefisso || campi[1] != "STAB")
+                continue;
+            if (double.TryParse(campi[3], NumberStyles.Float, CultureInfo.InvariantCulture, out double valore) && double.IsFinite(valore))
+                valori[campi[2].Trim()] = valore;
+        }
+
+        return valori.Count == 0 ? null : new DerivateStabilitaVspAero(valori);
+    }
+}

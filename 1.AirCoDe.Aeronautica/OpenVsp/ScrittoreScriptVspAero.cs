@@ -48,11 +48,6 @@ public static class ScrittoreScriptVspAero
             throw new ArgumentException(string.Join(" ", problemi), nameof(ala));
 
         string vsp3 = ScrittoreScriptVsp.Testo(percorsoVsp3);
-        string alfa = ScrittoreScriptVsp.Numero(condizioni.IncidenzaGradi);
-        string beta = ScrittoreScriptVsp.Numero(condizioni.DerapataGradi);
-        string mach = ScrittoreScriptVsp.Numero(condizioni.Mach);
-        string vinf = ScrittoreScriptVsp.Numero(condizioni.Corrente.Vinf);
-        string rho = ScrittoreScriptVsp.Numero(condizioni.Corrente.Rho);
 
         /* Con RefFlag = 1 VSPAERO prende cref = Sref / bref (corda media geometrica): il
            Reynolds si riferisce alla stessa lunghezza. */
@@ -90,7 +85,74 @@ public static class ScrittoreScriptVspAero
 
         #endregion
 
-        #region 4. Calcolo a un punto
+        #region 4. Derivate di stabilita (solo in virata) e calcolo a un punto
+
+        /* In virata VSPAERO non accetta p, q, r come ingresso: si calcolano le derivate di stabilita
+           (-stab, UnsteadyType = STABILITY_DEFAULT) e si stampano. Va PRIMA del calcolo normale:
+           OpenVSP cancella i file di uscita (.polar, .lod, .stab) a ogni esecuzione, e il .polar e il
+           carico letti dopo devono essere quelli del caso base. Blocco { } a parte: le variabili
+           dello script non si scontrano con quelle del calcolo normale. */
+        if (condizioni.InVirata)
+        {
+            script.AppendLine("    {");
+            AggiungiCalcolo(script, ala, condizioni, reynolds, stabilita: true);
+            script.AppendLine("    string stab = FindLatestResultsID( \"VSPAERO_Stab\" );");
+            script.AppendLine("    array<string> nomiStab = GetAllDataNames( stab );");
+            script.AppendLine("    for ( uint i = 0; i < nomiStab.length(); i++ )");
+            script.AppendLine("    {");
+            script.AppendLine("        if ( GetResultsType( stab, nomiStab[i] ) == DOUBLE_DATA )");
+            script.AppendLine("        {");
+            script.AppendLine("            array<double> valore = GetDoubleResults( stab, nomiStab[i] );");
+            script.AppendLine($"            if ( valore.length() > 0 ) Print( \"{Prefisso};STAB;\" + nomiStab[i] + \";\" + valore[0] );");
+            script.AppendLine("        }");
+            script.AppendLine("    }");
+            script.AppendLine("    }");
+        }
+
+        AggiungiCalcolo(script, ala, condizioni, reynolds, stabilita: false);
+
+        #endregion
+
+        #region 5. Stampa dei risultati
+
+        /* CLtot e un vettore: un valore per iterazione della scia; vale l'ultimo. */
+        script.AppendLine("    array<string> casi = GetStringResults( risultati, \"ResultsVec\" );");
+        script.AppendLine("    array<double> cl = GetDoubleResults( casi[0], \"CLtot\" );");
+        script.AppendLine($"    Print( \"{Prefisso};CL;\" + cl[ cl.length() - 1 ] );");
+
+        script.AppendLine("    string carichi = FindLatestResultsID( \"VSPAERO_Load\" );");
+        script.AppendLine("    array<double> y = GetDoubleResults( carichi, \"Yavg\" );");
+        script.AppendLine("    array<double> clSezione = GetDoubleResults( carichi, \"cl\" );");
+        script.AppendLine("    array<double> cdiSezione = GetDoubleResults( carichi, \"cdi\" );");
+        script.AppendLine("    for ( uint i = 0; i < y.length(); i++ )");
+        script.AppendLine("    {");
+        script.AppendLine($"        Print( \"{Prefisso};LOAD;\" + y[i] + \";\" + clSezione[i] + \";\" + cdiSezione[i] );");
+        script.AppendLine("    }");
+
+        #endregion
+
+        ScrittoreScriptVsp.AggiungiControlloErrori(script);
+        script.AppendLine("}");
+
+        return script.ToString();
+    }
+
+    #region Calcolo VSPAERO
+
+    /// <summary>
+    /// Imposta ed esegue VSPAEROSweep a un solo alfa, beta e Mach (variabile "calcolo", "risultati").
+    /// </summary>
+    /// <remarks>
+    /// Input: script, ala, condizioni, Reynolds gia formattato, stabilita = true per il calcolo delle
+    /// derivate (UnsteadyType = STABILITY_DEFAULT, file .stab). Output: righe aggiunte allo script.
+    /// </remarks>
+    private static void AggiungiCalcolo(StringBuilder script, DefinizioneAla ala, CondizioneVolo condizioni, string reynolds, bool stabilita)
+    {
+        string alfa = ScrittoreScriptVsp.Numero(condizioni.IncidenzaGradi);
+        string beta = ScrittoreScriptVsp.Numero(condizioni.DerapataGradi);
+        string mach = ScrittoreScriptVsp.Numero(condizioni.Mach);
+        string vinf = ScrittoreScriptVsp.Numero(condizioni.Corrente.Vinf);
+        string rho = ScrittoreScriptVsp.Numero(condizioni.Corrente.Rho);
 
         script.AppendLine("    string calcolo = \"VSPAEROSweep\";");
         script.AppendLine("    SetAnalysisInputDefaults( calcolo );");
@@ -122,34 +184,13 @@ public static class ScrittoreScriptVspAero
         script.AppendLine("    SetIntAnalysisInput( calcolo, \"AlphaNpts\", unPunto, 0 );");
         script.AppendLine("    SetIntAnalysisInput( calcolo, \"MachNpts\", unPunto, 0 );");
         script.AppendLine("    SetIntAnalysisInput( calcolo, \"BetaNpts\", unPunto, 0 );");
+        if (stabilita)
+            script.AppendLine("    SetIntAnalysisInput( calcolo, \"UnsteadyType\", {STABILITY_DEFAULT}, 0 );");
         script.AppendLine("    Update();");
         script.AppendLine("    string risultati = ExecAnalysis( calcolo );");
-
-        #endregion
-
-        #region 5. Stampa dei risultati
-
-        /* CLtot e un vettore: un valore per iterazione della scia; vale l'ultimo. */
-        script.AppendLine("    array<string> casi = GetStringResults( risultati, \"ResultsVec\" );");
-        script.AppendLine("    array<double> cl = GetDoubleResults( casi[0], \"CLtot\" );");
-        script.AppendLine($"    Print( \"{Prefisso};CL;\" + cl[ cl.length() - 1 ] );");
-
-        script.AppendLine("    string carichi = FindLatestResultsID( \"VSPAERO_Load\" );");
-        script.AppendLine("    array<double> y = GetDoubleResults( carichi, \"Yavg\" );");
-        script.AppendLine("    array<double> clSezione = GetDoubleResults( carichi, \"cl\" );");
-        script.AppendLine("    array<double> cdiSezione = GetDoubleResults( carichi, \"cdi\" );");
-        script.AppendLine("    for ( uint i = 0; i < y.length(); i++ )");
-        script.AppendLine("    {");
-        script.AppendLine($"        Print( \"{Prefisso};LOAD;\" + y[i] + \";\" + clSezione[i] + \";\" + cdiSezione[i] );");
-        script.AppendLine("    }");
-
-        #endregion
-
-        ScrittoreScriptVsp.AggiungiControlloErrori(script);
-        script.AppendLine("}");
-
-        return script.ToString();
     }
+
+    #endregion
 
     #region Ingressi
 

@@ -59,4 +59,29 @@ public readonly record struct Vettore3D(double X, double Y, double Z)
             Y * coseno + (k.Z * X - k.X * Z) * seno + k.Y * prodottoScalare * (1.0 - coseno),
             Z * coseno + (k.X * Y - k.Y * X) * seno + k.Z * prodottoScalare * (1.0 - coseno));
     }
+
+    #region Operazioni vettoriali
+
+    /// <summary>Somma componente per componente.</summary>
+    public static Vettore3D operator +(Vettore3D a, Vettore3D b) => new(a.X + b.X, a.Y + b.Y, a.Z + b.Z);
+
+    /// <summary>Differenza componente per componente.</summary>
+    public static Vettore3D operator -(Vettore3D a, Vettore3D b) => new(a.X - b.X, a.Y - b.Y, a.Z - b.Z);
+
+    /// <summary>Prodotto per uno scalare.</summary>
+    public static Vettore3D operator *(Vettore3D vettore, double scalare) => new(vettore.X * scalare, vettore.Y * scalare, vettore.Z * scalare);
+
+    /// <summary>
+    /// Prodotto vettoriale this x altro (regola della mano destra).
+    /// </summary>
+    /// <remarks>
+    /// Input: secondo vettore. Output: vettore perpendicolare a entrambi, di modulo |a| |b| sin(angolo).
+    /// Serve per esempio per la velocita di un punto di un corpo rigido che ruota: omega x r.
+    /// </remarks>
+    public Vettore3D Vettoriale(Vettore3D altro) => new(
+        Y * altro.Z - Z * altro.Y,
+        Z * altro.X - X * altro.Z,
+        X * altro.Y - Y * altro.X);
+
+    #endregion
 }
