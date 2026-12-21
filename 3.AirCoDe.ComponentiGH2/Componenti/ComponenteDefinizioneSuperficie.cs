@@ -119,6 +119,9 @@ public abstract class ComponenteDefinizioneSuperficie : ComponenteAirCoDe
         /* 15 */ inputs.AddGeneric("Inboard Segment", "In",
             "Optional: the Wing Definition of the segment next to this one towards the root. This segment starts at its tip section (same chord, twist and airfoil) and adds its own tip section, free; position, incidence, symmetry and Twist Location also come from it. Leave empty for the root segment. Use the output of the outermost segment for Wing and OpenVSP Export.\n(Facoltativo: la Wing Definition del tratto accanto, verso la radice. Questo tratto parte dalla sua sezione d'estremita (stessa corda, twist e profilo) e aggiunge la propria sezione d'estremita, libera; anche posizione, calettamento, simmetria e Twist Location vengono da lei. Vuoto per il tratto di radice. Per Wing e OpenVSP Export usa l'uscita del tratto piu esterno.)",
             Access.Item, Requirement.MayBeMissing);
+        /* 16 */ inputs.AddGeneric("Control Surfaces", "CS",
+            "Optional: control surfaces (output of Control Surface) on this wing: ailerons, flaps, elevator, rudder. Positions are fractions of the whole half span, so connect them to the outermost segment; those of the Inboard Segment are kept.\n(Facoltativo: superfici mobili (uscita di Control Surface) su quest'ala. Le posizioni sono frazioni dell'intera semiapertura: collegale al tratto piu esterno; quelle dell'Inboard Segment restano.)",
+            Access.Tree, Requirement.MayBeMissing);
 
         #endregion
     }
@@ -156,6 +159,9 @@ public abstract class ComponenteDefinizioneSuperficie : ComponenteAirCoDe
         accesso.GetItem(12, out Point3d posizioneRhino);
         accesso.GetItem(13, out Angle incidenza);
         accesso.GetItem(14, out bool simmetrica);
+        object[] datiMobili = accesso.GetTree(16, out Tree<object> alberoMobili) && alberoMobili is not null
+            ? [.. alberoMobili.AllItems.Where(dato => dato is not null)]
+            : [];
 
         /* Ala da proseguire: se collegata, qui si danno solo i tratti nuovi. */
         AlaConProfili? precedente = null;
@@ -245,6 +251,22 @@ public abstract class ComponenteDefinizioneSuperficie : ComponenteAirCoDe
                 incidenza.Degrees,
                 simmetrica,
                 RotazioneXGradi);
+
+        #region Superfici mobili
+
+        List<SuperficieMobile> mobili = [.. definizione.Mobili];
+        foreach (object dato in datiMobili)
+        {
+            if (dato is not SuperficieMobile mobile)
+            {
+                diagnostica.Errore("Control Surfaces", "Serve l'uscita di Control Surface.");
+                return;
+            }
+            mobili.Add(mobile);
+        }
+        definizione = definizione with { SuperficiMobili = mobili };
+
+        #endregion
 
         IReadOnlyList<string> problemi = definizione.Valida();
         if (problemi.Count > 0)

@@ -19,6 +19,7 @@ namespace AirCoDe.Aeronautica.Ali;
 ///   IncidenzaGradi   -> Y_Rel_Rotation (XForm), positiva cabra
 ///   RotazioneXGradi  -> X_Rel_Rotation (XForm): 0 per ala e piano orizzontale, 90 per la deriva
 ///   Simmetrica       -> Sym_Planar_Flag = XZ (Sym)
+///   SuperficiMobili  -> sub-surface SS_CONTROL e gruppi di comando VSPAERO (vedi SuperficieMobile)
 ///
 /// La terna e quella di OpenVSP (X verso coda, Y verso l'ala destra, Z in alto): la mappa
 /// dei parametri resta un'identita, e il passaggio alla terna Rhino si fa una volta sola,
@@ -46,8 +47,14 @@ public sealed record DefinizioneAla(
     /* Rotazione dell'intera superficie attorno all'asse X (rollio), positiva destrorsa, attorno al LE
        di radice. 90 = deriva: l'apertura (Y locale) diventa verticale verso l'alto (+Z), come
        X_Rel_Rotation = 90 di OpenVSP. Facoltativa: le ali gia scritte restano a 0. */
-    double RotazioneXGradi = 0.0)
+    double RotazioneXGradi = 0.0,
+    /* Superfici mobili di bordo d'uscita (alettoni, flap, equilibratore, timone), come i
+       sub-surface SS_CONTROL di OpenVSP. Facoltative: null = nessuna. */
+    IReadOnlyList<SuperficieMobile>? SuperficiMobili = null)
 {
+    /// <summary>Le superfici mobili, mai null.</summary>
+    public IReadOnlyList<SuperficieMobile> Mobili => SuperficiMobili ?? [];
+
     #region Orientamento
 
     /// <summary>
@@ -134,6 +141,32 @@ public sealed record DefinizioneAla(
             if (Math.Abs(tratto.DiedroGradi) >= 90.0)
                 problemi.Add($"{quale}: diedro di {tratto.DiedroGradi} gradi non costruibile.");
         }
+
+        #region Superfici mobili
+
+        List<SuperficieMobile> mobili = [.. Mobili];
+        foreach (SuperficieMobile mobile in mobili)
+            problemi.AddRange(mobile.Valida());
+
+        /* Il nome identifica il sub-surface e il suo gruppo di comando in OpenVSP. */
+        foreach (IGrouping<string, SuperficieMobile> doppio in mobili.GroupBy(m => m.Nome, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1))
+            problemi.Add($"Due superfici mobili si chiamano \"{doppio.Key}\": i nomi devono essere diversi.");
+
+        /* In OpenVSP le superfici si scelgono per nome (findFirst): un nome contenuto in un altro
+           prenderebbe anche quella superficie nel suo gruppo di comando. */
+        for (int i = 0; i < mobili.Count; i++)
+            for (int j = 0; j < mobili.Count; j++)
+                if (i != j && !string.Equals(mobili[i].Nome, mobili[j].Nome, StringComparison.OrdinalIgnoreCase)
+                    && mobili[j].Nome.Contains(mobili[i].Nome, StringComparison.OrdinalIgnoreCase))
+                    problemi.Add($"Il nome \"{mobili[i].Nome}\" e contenuto in \"{mobili[j].Nome}\": usa nomi che non si contengano (es. Flap_In, Flap_Out).");
+
+        /* Due superfici non possono occupare lo stesso tratto di apertura. */
+        List<SuperficieMobile> ordinate = [.. mobili.OrderBy(m => m.InizioApertura)];
+        for (int i = 1; i < ordinate.Count; i++)
+            if (ordinate[i].InizioApertura < ordinate[i - 1].FineApertura - 1e-9)
+                problemi.Add($"{ordinate[i - 1].Nome} e {ordinate[i].Nome} si sovrappongono in apertura.");
+
+        #endregion
 
         return problemi;
     }

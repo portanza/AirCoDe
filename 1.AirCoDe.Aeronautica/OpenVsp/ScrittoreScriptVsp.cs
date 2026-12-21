@@ -36,6 +36,7 @@ public static class ScrittoreScriptVsp
         script.AppendLine("{");
 
         AggiungiAla(script, ala);
+        AggiungiComandi(script, ala);
 
         #region Salvataggio ed errori
 
@@ -142,7 +143,79 @@ public static class ScrittoreScriptVsp
         script.AppendLine("    Update();");
 
         #endregion
+
+        #region Superfici mobili (sub-surface SS_CONTROL)
+
+        /* Gli ID dei sub-surface restano nell'array "mobili", nello stesso ordine di ala.Mobili:
+           li usa AggiungiComandi per i gruppi di VSPAERO. */
+        script.AppendLine("    array<string> mobili;");
+        for (int k = 0; k < ala.Mobili.Count; k++)
+        {
+            SuperficieMobile mobile = ala.Mobili[k];
+            script.AppendLine("    mobili.push_back( AddSubSurf( ala, SS_CONTROL, 0 ) );");
+            script.AppendLine($"    SetSubSurfName( ala, mobili[{k}], {Testo(mobile.Nome)} );");
+            /* Posizione in apertura come frazione dalla radice all'estremita (Eta). */
+            script.AppendLine(ParametroMobile(k, "EtaFlag", 1.0));
+            script.AppendLine(ParametroMobile(k, "EtaStart", mobile.InizioApertura));
+            script.AppendLine(ParametroMobile(k, "EtaEnd", mobile.FineApertura));
+            /* Profondita costante, in frazione della corda locale, dal bordo d'uscita. */
+            script.AppendLine(ParametroMobile(k, "LE_Flag", 0.0));
+            script.AppendLine($"    SetParmVal( mobili[{k}], \"Abs_Rel_Flag\", \"SS_Control\", REL );");
+            script.AppendLine(ParametroMobile(k, "SE_Const_Flag", 1.0));
+            script.AppendLine(ParametroMobile(k, "Length_C_Start", mobile.ProfonditaCorda));
+            script.AppendLine(ParametroMobile(k, "Length_C_End", mobile.ProfonditaCorda));
+        }
+        if (ala.Mobili.Count > 0)
+            script.AppendLine("    Update();");
+
+        #endregion
     }
+
+    /// <summary>
+    /// Aggiunge un gruppo di comando VSPAERO per ogni superficie mobile, con la sua deflessione.
+    /// </summary>
+    /// <remarks>
+    /// Input: script in costruzione, dopo <see cref="AggiungiAla"/> (che riempie l'array "mobili").
+    /// Output: nessuno. Ricetta dello script ufficiale VSPAERO_ActuatorDisk_CSGroup di OpenVSP
+    /// 3.57.1: CreateVSPAEROControlSurfaceGroup, AddSelectedToCSGroup (indici da 1), poi
+    /// guadagni e DeflectionAngle nel contenitore "VSPAEROSettings". Ogni copia simmetrica e una
+    /// superficie a se: guadagno +1 su entrambe = alettone; -1 sulla copia = flap/equilibratore.
+    /// Va chiamata prima di WriteVSPFile, cosi i gruppi restano salvati nel .vsp3.
+    /// </remarks>
+    internal static void AggiungiComandi(StringBuilder script, DefinizioneAla ala)
+    {
+        if (ala.Mobili.Count == 0)
+            return;
+
+        script.AppendLine("    string impostazioniVspAero = FindContainer( \"VSPAEROSettings\", 0 );");
+        for (int k = 0; k < ala.Mobili.Count; k++)
+        {
+            SuperficieMobile mobile = ala.Mobili[k];
+            double guadagnoCopia = mobile.Antisimmetrica ? 1.0 : -1.0;
+
+            script.AppendLine("    {");
+            script.AppendLine("        int gruppo = CreateVSPAEROControlSurfaceGroup();");
+            script.AppendLine($"        SetVSPAEROControlGroupName( {Testo(mobile.Nome)}, gruppo );");
+            /* Le superfici disponibili si scelgono per nome: le due copie simmetriche portano lo stesso. */
+            script.AppendLine("        array<string> disponibili = GetAvailableCSNameVec( gruppo );");
+            script.AppendLine("        array<int> scelte;");
+            script.AppendLine("        for ( uint i = 0; i < disponibili.size(); i++ )");
+            script.AppendLine($"            if ( disponibili[i].findFirst( {Testo(mobile.Nome)} ) >= 0 ) scelte.push_back( i + 1 );");
+            script.AppendLine("        AddSelectedToCSGroup( scelte, gruppo );");
+            script.AppendLine("        Update();");
+            script.AppendLine("        string nomeGruppo = \"ControlSurfaceGroup_\" + gruppo;");
+            script.AppendLine($"        SetParmVal( FindParm( impostazioniVspAero, \"Surf_\" + mobili[{k}] + \"_0_Gain\", nomeGruppo ), 1 );");
+            if (ala.Simmetrica)
+                script.AppendLine($"        SetParmVal( FindParm( impostazioniVspAero, \"Surf_\" + mobili[{k}] + \"_1_Gain\", nomeGruppo ), {Numero(guadagnoCopia)} );");
+            script.AppendLine($"        SetParmVal( FindParm( impostazioniVspAero, \"DeflectionAngle\", nomeGruppo ), {Numero(mobile.DeflessioneGradi)} );");
+            script.AppendLine("    }");
+        }
+        script.AppendLine("    Update();");
+    }
+
+    /// <summary>Riga SetParmVal per il sub-surface k dell'array "mobili", gruppo SS_Control.</summary>
+    private static string ParametroMobile(int k, string nome, double valore)
+        => $"    SetParmVal( mobili[{k}], \"{nome}\", \"SS_Control\", {Numero(valore)} );";
 
     /// <summary>
     /// Aggiunge il ciclo che stampa gli errori accumulati dall'API di OpenVSP.

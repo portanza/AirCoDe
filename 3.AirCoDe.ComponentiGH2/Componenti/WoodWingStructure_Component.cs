@@ -23,7 +23,7 @@ namespace AirCoDe.Componenti;
 /// <remarks>
 /// Input: Wing Definition (la stessa di Wing), campate per tratto, spessore e materiale delle
 /// centine, longheroni (Spar), rivestimenti (Skin), gioco minimo.
-/// Output: solidi e superfici con i metadati di massa, gli elementi per Mass Properties,
+/// Output: solidi e superfici con i metadati di massa, gli elementi di massa (per il futuro calcolo del CG),
 /// i controlli di gioco. Gli algoritmi sono in <see cref="CostruttoreStrutturaLegno"/>:
 /// qui c'e solo il cablaggio. E il primo tipo di struttura; gli altri (composito) avranno
 /// un componente loro con gli stessi ingressi principali.
@@ -72,7 +72,7 @@ public sealed class WoodWingStructure_Component : ComponenteAirCoDe
         /* 1 */ outputs.AddSurface("Spars", "Spars", "Spar solids, one per wing segment.\n(Longheroni, un solido per tratto.)", Access.Twig);
         /* 2 */ outputs.AddSurface("Skins", "Skins", "Skin surfaces.\n(Superfici dei rivestimenti.)", Access.Twig);
         /* 3 */ outputs.AddGeneric("Elements", "El",
-            "Mass and CG of every part, for Mass Properties.\n(Massa e baricentro di ogni pezzo, per Mass Properties.)", Access.Twig);
+            "Mass and CG of every part, for the aircraft CG.\n(Massa e baricentro di ogni pezzo, per il baricentro del velivolo.)", Access.Twig);
         /* 4 */ outputs.AddText("Clearances", "Clr",
             "Spar to airfoil clearance at every rib: top, bottom, Ok / Warning / Error.\n(Gioco fra longherone e profilo su ogni centina.)", Access.Twig);
     }

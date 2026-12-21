@@ -36,12 +36,14 @@ public static class GeometriaQuote
     ///   asse            direzione di misura (versore), per esempio l'asse longitudinale;
     ///   verso           direzione in cui si sposta la linea di quota (perpendicolare all'asse);
     ///   scostamento     distanza della linea di quota da <paramref name="da"/>, lungo <paramref name="verso"/>;
-    ///   testo           cosa scrivere ("l_H = 4.512 m").
+    ///   testo           cosa scrivere ("l_H = 4.512 m");
+    ///   punta           lunghezza dei coni delle frecce (null = 35% dello scostamento), come
+    ///                   Arrow Size delle terne; il raggio del cono e un terzo.
     /// Output: la quota; null se la distanza lungo l'asse e minore della tolleranza.
     /// La linea di quota va da P1 = da + verso*scostamento a P2 = P1 + asse*(a - da)·asse:
     /// la sua lunghezza e proprio la componente della distanza lungo l'asse, cioe il braccio.
     /// </remarks>
-    public static Quota? Lineare(Point3d da, Point3d a, Vector3d asse, Vector3d verso, double scostamento, string testo, double tolleranza)
+    public static Quota? Lineare(Point3d da, Point3d a, Vector3d asse, Vector3d verso, double scostamento, string testo, double tolleranza, double? punta = null)
     {
         asse.Unitize();
         verso.Unitize();
@@ -61,7 +63,7 @@ public static class GeometriaQuote
         /* Frecce dentro la quota, con il vertice sulle linee di richiamo. Se la quota e piu corta
            di due frecce si accorciano, cosi non si sovrappongono. */
         Vector3d versoMisura = asse * Math.Sign(misura);
-        double lunghezzaFreccia = Math.Min(FrazioneFreccia * Math.Abs(scostamento), 0.4 * Math.Abs(misura));
+        double lunghezzaFreccia = Math.Min(punta ?? FrazioneFreccia * Math.Abs(scostamento), 0.4 * Math.Abs(misura));
         Mesh[] frecce = lunghezzaFreccia > tolleranza
             ? [GeometriaTerne.Punta(p1, -versoMisura, lunghezzaFreccia), GeometriaTerne.Punta(p2, versoMisura, lunghezzaFreccia)]
             : [];

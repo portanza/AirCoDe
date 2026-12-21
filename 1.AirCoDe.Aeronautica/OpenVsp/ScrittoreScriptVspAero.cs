@@ -62,6 +62,7 @@ public static class ScrittoreScriptVspAero
         #region 1-2. Ala, salvata e riletta
 
         ScrittoreScriptVsp.AggiungiAla(script, ala);
+        ScrittoreScriptVsp.AggiungiComandi(script, ala);
 
         int[] puntiTratti = PuntiTassellazione(ala, strisceSemiala);
         for (int i = 0; i < puntiTratti.Length; i++)

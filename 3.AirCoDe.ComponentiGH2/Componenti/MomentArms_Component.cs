@@ -76,6 +76,9 @@ public sealed class MomentArms_Component : ComponenteAirCoDe
             Access.Item, Requirement.MayBeMissing);
         /* 4 */ inputs.AddNumber("Dimension Offset [m]", "Off",
             "Distance in metres between the measured points and the dimension lines; the arrows are about one third of it.\n(Distanza in metri fra i punti misurati e le linee di quota; le frecce sono circa un terzo.)").Set(0.3);
+        /* 5 */ inputs.AddNumber("Arrow Size", "Tip",
+            "Optional: length of the arrow heads (cones) in metres, as Arrow Size of the frames; the cone radius is one third of it. If empty, one sixth of the wing root chord. A short dimension shortens its arrows so they do not overlap.\n(Facoltativo: lunghezza delle punte delle frecce, i coni, in metri, come Arrow Size delle terne; il raggio e un terzo. Se vuoto, un sesto della corda di radice dell'ala. Su una quota corta le frecce si accorciano per non sovrapporsi.)",
+            Access.Item, Requirement.MayBeMissing);
     }
 
     /// <inheritdoc />
@@ -134,6 +137,16 @@ public sealed class MomentArms_Component : ComponenteAirCoDe
             scostamentoMetri = 0.3;
         }
 
+        /* Coni: un sesto della corda di radice dell'ala, salvo valore dato. */
+        double puntaMetri = ala.CordaRadice / 6.0;
+        if (accesso.GetItem(5, out double puntaLetta))
+        {
+            if (puntaLetta > 0.0)
+                puntaMetri = puntaLetta;
+            else
+                diagnostica.Avviso("Arrow Size", "La lunghezza delle punte deve essere positiva: uso quella predefinita.");
+        }
+
         #endregion
 
         #region Calcolo (dominio, metri, assi OpenVSP)
@@ -146,6 +159,7 @@ public sealed class MomentArms_Component : ComponenteAirCoDe
 
         Point3d riferimento = NelDocumento(bracci.Riferimento, unMetro);
         double scostamento = scostamentoMetri * unMetro;
+        double punta = puntaMetri * unMetro;
         double tolleranza = 1e-6 * unMetro;
 
         /* Asse longitudinale (X OpenVSP, verso coda) = +Y di Rhino; verticale = +Z di Rhino. */
@@ -163,12 +177,12 @@ public sealed class MomentArms_Component : ComponenteAirCoDe
                 ? Math.Max(0.0, fuoco.Z - riferimento.Z)
                 : Math.Max(0.0, riferimento.Z - fuoco.Z);
             Quota? quotaL = GeometriaQuote.Lineare(riferimento, fuoco, longitudinale, sopra ? verticale : -verticale,
-                dislivello + livello * scostamento, $"l_{pedice} = {braccio.BraccioLongitudinale:0.000} m", tolleranza);
+                dislivello + livello * scostamento, $"l_{pedice} = {braccio.BraccioLongitudinale:0.000} m", tolleranza, punta);
 
             /* Quota verticale: appena dietro il centro aerodinamico. */
             double distanzaLongitudinale = Math.Max(0.0, fuoco.Y - riferimento.Y);
             Quota? quotaH = GeometriaQuote.Lineare(riferimento, fuoco, verticale, longitudinale,
-                distanzaLongitudinale + scostamento, $"h_{pedice} = {braccio.BraccioVerticale:0.000} m", tolleranza);
+                distanzaLongitudinale + scostamento, $"h_{pedice} = {braccio.BraccioVerticale:0.000} m", tolleranza, punta);
 
             if (quotaL is not null) quote.Add((quotaL, colore));
             if (quotaH is not null) quote.Add((quotaH, colore));

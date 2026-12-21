@@ -109,6 +109,17 @@ public sealed class Wing_Component : ComponenteAirCoDe
         /* 21 */ outputs.AddNumber("Wetted Area", "Swet", "Area of the Surfaces in m2 (both sides of the skin, no fuselage cut-out); empty without surfaces.\n(Area delle superfici in m2, tutta la pelle, senza togliere la fusoliera; vuota senza superfici.)");
 
         #endregion
+
+        #region Superfici mobili
+
+        /* 22 */ outputs.AddSurface("Control Surfaces", "CSrf",
+            "Moving parts of the control surfaces (Control Surfaces of the definition), cut from Surfaces and turned by their deflection; one per half wing. Empty without control surfaces or with Build Surface off.\n(Parti mobili delle superfici mobili, tagliate da Surfaces e ruotate della loro deflessione; una per semiala.)",
+            Access.Twig);
+        /* 23 */ outputs.AddLine("Hinge Lines", "Hng",
+            "Hinge line of each control surface, inboard to outboard, one per half wing.\n(Cerniera di ogni superficie mobile, dall'interno all'esterno, una per semiala.)",
+            Access.Twig);
+
+        #endregion
     }
 
     /// <inheritdoc />
@@ -142,7 +153,38 @@ public sealed class Wing_Component : ComponenteAirCoDe
         if (risultatoMetri is null)
             return;
 
+        /* Superfici mobili: si tagliano in metri, come il resto della costruzione. */
+        IReadOnlyList<SuperficieMobileCostruita> mobiliCostruite = [];
+        if (ala.Mobili.Count > 0 && risultatoMetri.Superfici.Count > 0)
+        {
+            AlaConSuperficiMobili? tagliata = CostruttoreSuperficiMobili.Costruisci(
+                ala, risultatoMetri, tolleranza / UnitaDocumento.UnMetro(), diagnostica);
+            if (tagliata is null)
+                return;
+
+            risultatoMetri = risultatoMetri with { Superfici = tagliata.Fissa };
+            mobiliCostruite = tagliata.Mobili;
+        }
+
         RisultatoAla risultato = CostruttoreAla.Trasforma(risultatoMetri, UnitaDocumento.DaMetri());
+        Transform inDocumento = UnitaDocumento.DaMetri();
+        Brep[] partiMobili = [.. mobiliCostruite.Select(mobile =>
+        {
+            Brep copia = mobile.Parte.DuplicateBrep();
+            copia.Transform(inDocumento);
+            return copia;
+        })];
+        Line[] cerniere = [.. mobiliCostruite.Select(mobile =>
+        {
+            Line cerniera = mobile.Cerniera;
+            cerniera.Transform(inDocumento);
+            return cerniera;
+        })];
+        MetaData[] perMobile = [.. mobiliCostruite.Select(mobile => DatiAggiuntivi.Da(
+            ("nome", mobile.Mobile.Nome),
+            ("tipo", mobile.Mobile.Tipo.ToString()),
+            ("semiala", mobile.Destra ? "destra" : "sinistra"),
+            ("deflessione", mobile.DeflessioneGradi)))];
 
         // Ogni sezione porta con se i propri dati: si leggono dalla geometria senza ricablare liste.
         MetaData[] perSezione =
@@ -169,6 +211,8 @@ public sealed class Wing_Component : ComponenteAirCoDe
         accesso.SetItem(9, risultato.BordoUscita);
         accesso.SetItem(10, risultato.LineaQuartiCorda);
         accesso.SetTwig(11, [.. risultato.Superfici], null, null);
+        accesso.SetTwig(22, partiMobili, perMobile, null);
+        accesso.SetTwig(23, cerniere, perMobile, null);
 
         #region Corda media, fuoco e dati
 
@@ -197,7 +241,7 @@ public sealed class Wing_Component : ComponenteAirCoDe
         if (risultato.Superfici.Count > 0)
         {
             /* L'area esce nelle unita del documento al quadrato: si riporta in m2. */
-            double area = risultato.Superfici.Sum(superficie => superficie.GetArea());
+            double area = risultato.Superfici.Sum(superficie => superficie.GetArea()) + partiMobili.Sum(parte => parte.GetArea());
             double unMetro = UnitaDocumento.UnMetro();
             accesso.SetItem(21, area / (unMetro * unMetro));
         }
