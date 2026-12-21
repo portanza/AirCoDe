@@ -22,10 +22,11 @@ fa piacere sapere come lo usi e cosa ti servirebbe.
 | Wing Definition | Draw | `AirCoDe.Aeronautica.Ali.DefinizioneAla` + `Geometria.Ali.AlaConProfili` |
 | Horizontal Tail / Vertical Tail | Draw | come Wing Definition (`Componenti.ComponenteDefinizioneSuperficie`); la deriva e un Wing ruotato di 90 gradi attorno a X, come in OpenVSP |
 | Wing | Draw | `AirCoDe.Geometria.Ali.CostruttoreAla` + `Aeronautica.Ali.CordaMediaAerodinamica` |
+| Fuselage | Draw | `AirCoDe.Geometria.Fusoliera.CostruttoreFusoliera` (tagli normali all'asse Y di Rhino, o curve di sezione) + `Aeronautica.Fusoliera.DefinizioneFusoliera`, `CaratteristicheFusoliera` |
 | OpenVSP Wing Export | VSP | `AirCoDe.Aeronautica.OpenVsp.ScrittoreScriptVsp` + `EsecutoreVspScript` |
 | OpenVSP Wing Import | VSP | `AirCoDe.Aeronautica.OpenVsp.LettoreVsp3` |
 | VSPAERO Span Load | VSP | `AirCoDe.Aeronautica.OpenVsp.ScrittoreScriptVspAero.ScriviCaricoApertura` + `LettoreUscitaVspAero` + `Geometria.Aerodinamica.GeometriaCaricoApertura` |
-| VSPAERO Polar | VSP | `AirCoDe.Aeronautica.OpenVsp.ScrittoreScriptVspAero.ScriviPolare` + `PolareVspAero` (tabella per `Aeronautica.Equilibrio.SolutorePlanata`) |
+| VSPAERO Polar | VSP | `AirCoDe.Aeronautica.OpenVsp.ScrittoreScriptVspAero.ScriviPolare` + `PolareVspAero` (tabella per `Aeronautica.Equilibrio.SolutorePlanata`); con la fusoliera, ParasiteDrag di OpenVSP in SI (`ResistenzaParassitaVsp`): il CD0 della fusoliera si aggiunge alla tabella |
 | Move Group | Layout | `AirCoDe.Geometria.Posizionamento.PosizionamentoVelivolo` |
 | Moment Arms | Layout | `AirCoDe.Aeronautica.Equilibrio.BracciMomento` + `Geometria.Equilibrio.GeometriaQuote` |
 | Leggi Parametro | Data | `AirCoDe.Aeronautica.MasterDati.LettoreMasterDatiExcel` |

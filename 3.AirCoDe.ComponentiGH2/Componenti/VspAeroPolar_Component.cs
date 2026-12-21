@@ -2,6 +2,7 @@ using System.Threading;
 using AirCoDe.Aeronautica.Aerodinamica;
 using AirCoDe.Aeronautica.Ali;
 using AirCoDe.Aeronautica.Diagnostica;
+using AirCoDe.Aeronautica.Fusoliera;
 using AirCoDe.Aeronautica.OpenVsp;
 using AirCoDe.Geometria.Ali;
 using AirCoDe.Infrastruttura;
@@ -21,11 +22,21 @@ namespace AirCoDe.Componenti;
 /// Input: superfici (Wing Definition; la prima e l'ala di riferimento: Sref = S, bref = b, cref = S/b),
 /// condizione di volo (Wind Frame: Vinf, Rho, Mach e Reynolds della quota, polo dei momenti = baricentro),
 /// incidenze da/a e numero, deflessioni del gruppo di comando (vuote = nessuno sweep in deflessione),
-/// nome del gruppo (vuoto = il primo Elevator), Stability, cartella di OpenVSP, cartella di lavoro, Run.
+/// nome del gruppo (vuoto = il primo Elevator), Stability, cartella di OpenVSP, cartella di lavoro, Run;
+/// in coda (aggiunta dopo, per non rompere i canvas salvati) la fusoliera (componente Fuselage).
 /// Output: tabella aerodinamica (<see cref="TabellaAerodinamica"/>, alfa_B = Alpha di VSPAERO, delta_e,
-/// CL = CLtot, CD = CDtot, Cm = CMytot al baricentro), polare (<see cref="PolareVspAero"/>), alberi di
-/// Alpha, CL, CD, Cm con un ramo per deflessione, riferimenti, punto neutro X_np e margine statico SM
-/// del .stab (solo con Stability), diario, sintesi.
+/// CL = CLtot, CD = CDtot + CD0 della fusoliera, Cm = CMytot al baricentro), polare
+/// (<see cref="PolareVspAero"/>), alberi di Alpha, CL, CD (di VSPAERO), Cm con un ramo per deflessione,
+/// riferimenti, punto neutro X_np e margine statico SM del .stab (solo con Stability), diario, sintesi;
+/// in coda il CD0 parassita della fusoliera e il CD0 di ogni componente (analisi ParasiteDrag).
+///
+/// Resistenza: VSPAERO stima nel CDo l'attrito delle sole superfici portanti. Lo stesso script esegue
+/// ParasiteDrag di OpenVSP (unita SI esplicite, <see cref="ResistenzaParassitaVsp"/>) su tutti i Geom:
+/// alla tabella si aggiunge il CD dei componenti che non sono superfici portanti (la fusoliera), mai
+/// quello delle superfici, gia nel CDo di VSPAERO.
+/// La fusoliera non entra nel calcolo di VSPAERO: portanza e momento restano quelli delle superfici
+/// portanti. Come corpo spesso insieme alle superfici sottili VSPAERO la accetta, ma il margine
+/// statico non regge (prova nel remarks di ScrittoreScriptVspAero.AggiungiModello): non supportato.
 /// Funzionamento, come VSPAERO Span Load: scrive lo script (<see cref="ScrittoreScriptVspAero.ScriviPolare"/>),
 /// lo esegue con vspscript.exe (<see cref="EsecutoreVspScript"/>) senza aprire finestre e legge le righe
 /// stampate (<see cref="PolareVspAero.Leggi"/>, che rifiuta l'uscita se lo script ha segnalato un
@@ -90,13 +101,16 @@ public sealed class VspAeroPolar_Component : ComponenteAirCoDe
             Access.Item, Requirement.MayBeMissing);
         /* 10 */ inputs.AddBoolean("Run", "Run",
             "Run VSPAERO. A polar takes from tens of seconds to minutes (with Stability): use a button, or a toggle you switch off after the run.\n(Esegue VSPAERO. Una polare richiede da decine di secondi a minuti, con Stability: usa un pulsante, o un interruttore da spegnere dopo il calcolo.)").Set(false);
+        /* 11 */ inputs.AddGeneric("Fuselage", "Fus",
+            "Optional fuselage from Fuselage. It goes into the OpenVSP model only for the parasite drag analysis (ParasiteDrag, SI units): its CD0, which VSPAERO lacks, is added to the Aero Table. Lift and moment stay those of the lifting surfaces (fuselage as a VSPAERO thick body: not supported).\n(Fusoliera facoltativa dal componente Fuselage. Entra nel modello OpenVSP solo per l'analisi della resistenza parassita, ParasiteDrag in unita SI: il suo CD0, che a VSPAERO manca, si aggiunge alla Aero Table. Portanza e momento restano quelli delle superfici portanti; la fusoliera come corpo spesso in VSPAERO non e supportata.)",
+            Access.Item, Requirement.MayBeMissing);
     }
 
     /// <inheritdoc />
     protected override void AddOutputs(OutputAdder outputs)
     {
         /* 0 */ outputs.AddGeneric("Aero Table", "Aero",
-            "Aerodynamic table CL, CD, Cm (alpha_B, delta_e) about the CG, Sref and cref = S/b, for the glide trim solver. Empty with fewer than two deflections.\n(Tabella aerodinamica CL, CD, Cm in funzione di alfa_B e delta_e, al baricentro, con Sref e cref = S/b, per il solutore della planata. Vuota con meno di due deflessioni.)");
+            "Aerodynamic table CL, CD, Cm (alpha_B, delta_e) about the CG, Sref and cref = S/b, for the glide trim solver; CD includes the fuselage Parasite CD0 as DeltaCD0. Empty with fewer than two deflections.\n(Tabella aerodinamica CL, CD, Cm in funzione di alfa_B e delta_e, al baricentro, con Sref e cref = S/b, per il solutore della planata; il CD comprende il Parasite CD0 della fusoliera come DeltaCD0. Vuota con meno di due deflessioni.)");
         /* 1 */ outputs.AddGeneric("Polar", "Pol",
             "The VSPAERO polar: every point (deflection, alpha, CL, CDo, CDi, CD, CMy), the references and, with Stability, the derivatives.\n(La polare di VSPAERO: ogni punto, deflessione, alfa, CL, CDo, CDi, CD, CMy, i riferimenti e, con Stability, le derivate.)");
         /* 2 */ outputs.AddNumber("Alpha", "A",
@@ -104,7 +118,7 @@ public sealed class VspAeroPolar_Component : ComponenteAirCoDe
         /* 3 */ outputs.AddNumber("CL", "CL",
             "Lift coefficient CLtot on Sref, same tree as Alpha.\n(Coefficiente di portanza CLtot su Sref, stesso albero di Alpha.)", Access.Tree);
         /* 4 */ outputs.AddNumber("CD", "CD",
-            "Drag coefficient CDtot = CDo + CDi on Sref, same tree as Alpha. Fuselage drag is not included.\n(Coefficiente di resistenza CDtot = CDo + CDi su Sref, stesso albero di Alpha. La fusoliera non c'e.)", Access.Tree);
+            "VSPAERO drag coefficient CDtot = CDo + CDi on Sref, same tree as Alpha. The fuselage CD0 (Parasite CD0) is not included here; the Aero Table includes it.\n(Coefficiente di resistenza di VSPAERO CDtot = CDo + CDi su Sref, stesso albero di Alpha. Il CD0 della fusoliera, Parasite CD0, qui non c'e; la Aero Table lo comprende.)", Access.Tree);
         /* 5 */ outputs.AddNumber("Cm", "Cm",
             "Pitching moment coefficient CMytot about the CG (moment reference), on Sref and cref, positive nose up; same tree as Alpha.\n(Coefficiente di momento di beccheggio CMytot attorno al baricentro, su Sref e cref, positivo cabrante; stesso albero di Alpha.)", Access.Tree);
         /* 6 */ outputs.AddNumber("Sref", "Sref", "Reference area in m2: area of the first surface.\n(Superficie di riferimento in m2: quella della prima superficie.)");
@@ -117,7 +131,11 @@ public sealed class VspAeroPolar_Component : ComponenteAirCoDe
         /* 11 */ outputs.AddText("Log", "Log",
             "Files written and what OpenVSP / VSPAERO printed.\n(File scritti e cosa hanno stampato OpenVSP e VSPAERO.)", Access.Twig);
         /* 12 */ outputs.AddText("Summary", "Sum",
-            "Short summary: references, flight condition, and per deflection CL_alpha, maximum L/D and -dCm/dCL (static margin from the polar).\n(Sintesi: riferimenti, condizione di volo e, per deflessione, CL_alfa, efficienza massima e -dCm/dCL, margine statico dalla polare.)");
+            "Short summary: references, flight condition, per deflection CL_alpha, maximum L/D (VSPAERO, and with the fuselage CD0) and -dCm/dCL (static margin from the polar), and which drag is included.\n(Sintesi: riferimenti, condizione di volo, per deflessione CL_alfa, efficienza massima, di VSPAERO e con il CD0 della fusoliera, e -dCm/dCL, margine statico dalla polare, e quale resistenza e compresa.)");
+        /* 13 */ outputs.AddNumber("Parasite CD0", "CD0p",
+            "Parasite drag coefficient on Sref of the components VSPAERO does not count in its CDo (the fuselage), from OpenVSP ParasiteDrag; added to the Aero Table. 0 without a fuselage.\n(Coefficiente di resistenza parassita su Sref dei componenti che VSPAERO non conta nel suo CDo, la fusoliera, dall'analisi ParasiteDrag di OpenVSP; si aggiunge alla Aero Table. 0 senza fusoliera.)");
+        /* 14 */ outputs.AddText("Parasite Components", "CD0c",
+            "ParasiteDrag of every component: CD0 on Sref, Swet, reference length, fineness, form factor, Reynolds, Cf; and whether it is added (fuselage) or already in the VSPAERO CDo (lifting surfaces).\n(ParasiteDrag di ogni componente: CD0 su Sref, Swet, lunghezza di riferimento, snellezza, fattore di forma, Reynolds, Cf; e se si aggiunge, la fusoliera, o se e gia nel CDo di VSPAERO, le superfici portanti.)", Access.Twig);
     }
 
     /// <inheritdoc />
@@ -155,6 +173,17 @@ public sealed class VspAeroPolar_Component : ComponenteAirCoDe
             cartellaLavoro = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "AirCoDe", "VSPAERO");
         accesso.GetItem(10, out bool esegui);
 
+        DefinizioneFusoliera? fusoliera = null;
+        if (accesso.GetItem(11, out object datoFusoliera) && datoFusoliera is not null)
+        {
+            fusoliera = datoFusoliera as DefinizioneFusoliera;
+            if (fusoliera is null)
+            {
+                diagnostica.Errore("Fuselage", "Collega l'uscita Fuselage del componente Fuselage.");
+                return;
+            }
+        }
+
         #endregion
 
         #region Script e calcolo (o ultimo calcolo, se nulla e cambiato)
@@ -163,7 +192,7 @@ public sealed class VspAeroPolar_Component : ComponenteAirCoDe
         try
         {
             script = ScrittoreScriptVspAero.ScriviPolare(superfici, condizione, alfaDa.Degrees, alfaA.Degrees, numeroAlfa,
-                deflessioni, gruppo, cartellaLavoro, calcolaDerivate: stabilita, nomeFile: NomeFile);
+                deflessioni, gruppo, cartellaLavoro, calcolaDerivate: stabilita, nomeFile: NomeFile, fusoliera: fusoliera);
         }
         catch (ArgumentException eccezione)
         {
@@ -198,9 +227,14 @@ public sealed class VspAeroPolar_Component : ComponenteAirCoDe
 
         #region Uscite
 
+        /* Resistenza dei componenti che VSPAERO non vede: la fusoliera, da ParasiteDrag. */
+        double cd0Corpi = polare.Parassita?.CDCorpi ?? 0.0;
+        if (fusoliera is not null && polare.Parassita is null)
+            diagnostica.Avviso("Parasite CD0", "OpenVSP non ha stampato la resistenza parassita (righe AIRCODE;PARASITE): la Aero Table non contiene la fusoliera. Vedi il diario.");
+
         IReadOnlyList<string> problemiTabella = polare.ValidaTabella();
         if (problemiTabella.Count == 0)
-            accesso.SetItem(0, polare.Tabella(0.0, "VSPAERO"));
+            accesso.SetItem(0, polare.Tabella(cd0Corpi, cd0Corpi > 0.0 ? "VSPAERO + ParasiteDrag (fuselage CD0)" : "VSPAERO"));
         else
             diagnostica.Avviso("Aero Table", "Tabella non costruita: " + string.Join(" ", problemiTabella) + " Servono almeno due Elevator Deflections.");
 
@@ -232,7 +266,11 @@ public sealed class VspAeroPolar_Component : ComponenteAirCoDe
         }
 
         accesso.SetTwig(11, _diarioCalcolo, null, null);
-        accesso.SetItem(12, Sintesi(polare, condizione, curve));
+        accesso.SetItem(12, Sintesi(polare, condizione, curve, cd0Corpi));
+        accesso.SetItem(13, cd0Corpi);
+        string[] componenti = polare.Parassita is null ? [] : [.. polare.Parassita.Voci.Select(voce =>
+            (voce.SuperficiePortante ? "[in VSPAERO CDo, not added] " : "[added to Aero Table] ") + voce)];
+        accesso.SetTwig(14, componenti, null, null);
 
         #endregion
     }
@@ -286,13 +324,16 @@ public sealed class VspAeroPolar_Component : ComponenteAirCoDe
     /// Testo di sintesi: riferimenti, condizione di volo e una riga per deflessione.
     /// </summary>
     /// <remarks>
-    /// Input: polare, condizione di volo, curve per deflessione (incidenza crescente).
+    /// Input: polare, condizione di volo, curve per deflessione (incidenza crescente), CD0 dei corpi
+    /// aggiunto alla tabella.
     /// Output: righe di testo. Per ogni deflessione: CL_alfa [1/grado] e -dCm/dCL dalla retta dei
     /// minimi quadrati sui punti della curva (per un velivolo lineare -dCm/dCL = (X_np - X_cg)/cref,
-    /// il margine statico), efficienza massima CL/CD fra i punti e la sua incidenza; con Stability,
-    /// X_np e SM medi di VSPAERO.
+    /// il margine statico), efficienza massima CL/CD fra i punti (di VSPAERO e con il CD0 dei corpi)
+    /// e la sua incidenza; con Stability, X_np e SM medi di VSPAERO. Poi la resistenza: cosa c'e
+    /// nella tabella, ParasiteDrag per componente, e il confronto fra il CDo di VSPAERO e il CD0 che
+    /// ParasiteDrag da alle superfici portanti (non sommato).
     /// </remarks>
-    private static string Sintesi(PolareVspAero polare, CondizioneVolo condizione, RigaPolareVspAero[][] curve)
+    private static string Sintesi(PolareVspAero polare, CondizioneVolo condizione, RigaPolareVspAero[][] curve, double cd0Corpi)
     {
         System.Text.StringBuilder testo = new();
         RiferimentiVspAero riferimenti = polare.Riferimenti;
@@ -304,7 +345,7 @@ public sealed class VspAeroPolar_Component : ComponenteAirCoDe
         testo.AppendLine($"  Vinf {corrente.Vinf:F2} m/s   Rho {corrente.Rho:F5} kg/m3   Mach {corrente.Mach:F4}   Re(cref) {corrente.Reynolds(riferimenti.Cref):0}"
                          + (corrente.Quota is double quota ? $"   ISA h {quota:0} m" : "   (sea level a, mu / a, mu al livello del mare)"));
         testo.AppendLine();
-        testo.AppendLine("  de [deg]  CL_alpha [1/deg]  -dCm/dCL   (L/D)max  at alpha" + (polare.Derivate.Count > 0 ? "   X_np [m]   SM" : ""));
+        testo.AppendLine("  de [deg]  CL_alpha [1/deg]  -dCm/dCL   (L/D)max  at alpha   +CD0 fus" + (polare.Derivate.Count > 0 ? "   X_np [m]   SM" : ""));
 
         foreach (RigaPolareVspAero[] curva in curve)
         {
@@ -313,15 +354,37 @@ public sealed class VspAeroPolar_Component : ComponenteAirCoDe
             double pendenzaCL = curva.Length > 1 ? Pendenza(curva.Select(r => r.IncidenzaGradi), curva.Select(r => r.CL)) : double.NaN;
             double pendenzaCm = curva.Length > 1 ? Pendenza(curva.Select(r => r.CL), curva.Select(r => r.CMy)) : double.NaN;
             RigaPolareVspAero migliore = curva.Where(r => r.CD > 0).MaxBy(r => r.CL / r.CD) ?? curva[0];
+            double efficienzaConCorpi = curva.Where(r => r.CD + cd0Corpi > 0).Select(r => r.CL / (r.CD + cd0Corpi)).DefaultIfEmpty(double.NaN).Max();
 
-            string riga = $"  {deflessione,7:0.##}   {pendenzaCL,12:F5}     {-pendenzaCm,8:F4}   {migliore.CL / migliore.CD,8:F2}  {migliore.IncidenzaGradi,6:0.##}";
+            string riga = $"  {deflessione,7:0.##}   {pendenzaCL,12:F5}     {-pendenzaCm,8:F4}   {migliore.CL / migliore.CD,8:F2}  {migliore.IncidenzaGradi,6:0.##}   {efficienzaConCorpi,8:F2}";
             PuntoDerivateVspAero[] punti = [.. polare.Derivate.Where(p => Math.Abs(p.DeflessioneGradi - deflessione) < 1e-9 && p.PuntoNeutroX is not null && p.MargineStatico is not null)];
             if (punti.Length > 0)
                 riga += $"   {punti.Average(p => p.PuntoNeutroX!.Value),8:F4}   {punti.Average(p => p.MargineStatico!.Value),6:F4}";
             testo.AppendLine(riga);
         }
 
-        testo.Append("  CD without fuselage / senza fusoliera: add DeltaCD0 in the trim if needed");
+        #region Resistenza: cosa e compreso
+
+        testo.AppendLine();
+        ResistenzaParassitaVsp? parassita = polare.Parassita;
+        if (parassita is null)
+        {
+            testo.Append("  DRAG / RESISTENZA: VSPAERO CDtot only (no ParasiteDrag result) / solo CDtot di VSPAERO");
+            return testo.ToString();
+        }
+
+        testo.AppendLine($"  DRAG in the Aero Table / RESISTENZA nella tabella: VSPAERO CDtot (CDo of the lifting surfaces + CDi) + bodies CD0 {cd0Corpi:F6}");
+        testo.AppendLine($"  ParasiteDrag (OpenVSP, SI): rho {parassita.Densita:F5} kg/m3, T {parassita.Temperatura:F2} K, Vinf {parassita.Vinf:F2} m/s, Mach {parassita.Mach:F4}, Sref {parassita.Sref:F3} m2; Cf turbulent unless PercLam > 0");
+        foreach (VoceResistenzaParassita voce in parassita.Voci)
+            testo.AppendLine($"    {(voce.SuperficiePortante ? "not added" : "ADDED    ")}  {voce.Nome}: CD0 {voce.CD:F6}, Swet {voce.SuperficieBagnata:F3} m2, f = CD0 Sref {voce.CD * parassita.Sref:F4} m2");
+        double cdoMinimo = polare.Righe.Min(r => r.CDo);
+        testo.AppendLine($"  Lifting surfaces / superfici portanti: VSPAERO CDo min {cdoMinimo:F6} vs ParasiteDrag {parassita.CDSuperficiPortanti:F6} (comparison only / solo confronto)");
+        testo.Append(cd0Corpi > 0.0
+            ? "  Fuselage: drag only; its lift and pitching moment are NOT in CL, Cm (not supported as a VSPAERO thick body) / fusoliera: solo resistenza, portanza e momento NON in CL, Cm"
+            : "  No fuselage / nessuna fusoliera: CD0 of the bodies = 0");
+
+        #endregion
+
         return testo.ToString();
     }
 

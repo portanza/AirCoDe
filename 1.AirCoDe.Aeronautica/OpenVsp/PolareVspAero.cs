@@ -94,7 +94,9 @@ public sealed record PuntoDerivateVspAero(double DeflessioneGradi, double Incide
 /// Input: prodotta da <see cref="Leggi"/> sull'uscita dello script di
 /// <see cref="ScrittoreScriptVspAero.ScriviPolare"/>.
 /// Output: valore immutabile; righe ordinate per deflessione e poi per incidenza. Derivate vuote
-/// se il calcolo -stab non e stato chiesto.
+/// se il calcolo -stab non e stato chiesto. Parassita: resistenza parassita per componente
+/// dell'analisi ParasiteDrag eseguita nello stesso script (<see cref="ResistenzaParassitaVsp"/>),
+/// null se lo script non l'ha stampata.
 /// Righe lette (prefisso <see cref="ScrittoreScriptVspAero.Prefisso"/>):
 ///   "AIRCODE;REF;Sref;bref;cref;Xcg;Ycg;Zcg"
 ///   "AIRCODE;POLAR;de;alfa;CL;CDo;CDi;CD;CMy"
@@ -107,7 +109,8 @@ public sealed record PuntoDerivateVspAero(double DeflessioneGradi, double Incide
 public sealed record PolareVspAero(
     RiferimentiVspAero Riferimenti,
     IReadOnlyList<RigaPolareVspAero> Righe,
-    IReadOnlyList<PuntoDerivateVspAero> Derivate)
+    IReadOnlyList<PuntoDerivateVspAero> Derivate,
+    ResistenzaParassitaVsp? Parassita = null)
 {
     /// <summary>Deflessioni calcolate, in ordine crescente.</summary>
     public IReadOnlyList<double> Deflessioni => [.. Righe.Select(riga => riga.DeflessioneGradi).Distinct().Order()];
@@ -182,7 +185,8 @@ public sealed record PolareVspAero(
             riferimenti!,
             [.. righe.OrderBy(riga => riga.DeflessioneGradi).ThenBy(riga => riga.IncidenzaGradi)],
             [.. derivate.OrderBy(d => d.Key.De).ThenBy(d => d.Key.Alfa)
-                .Select(d => new PuntoDerivateVspAero(d.Key.De, d.Key.Alfa, new DerivateStabilitaVspAero(d.Value)))]);
+                .Select(d => new PuntoDerivateVspAero(d.Key.De, d.Key.Alfa, new DerivateStabilitaVspAero(d.Value)))],
+            ResistenzaParassitaVsp.Leggi(uscita!));
     }
 
     /// <summary>
@@ -226,5 +230,6 @@ public sealed record PolareVspAero(
     /// <summary>Riassunto leggibile, mostrato da Grasshopper.</summary>
     public override string ToString()
         => $"VSPAERO polar: {Righe.Count} point(s), {Deflessioni.Count} deflection(s); {Riferimenti}"
-           + (Derivate.Count > 0 ? $"; stability derivatives at {Derivate.Count} point(s)" : "");
+           + (Derivate.Count > 0 ? $"; stability derivatives at {Derivate.Count} point(s)" : "")
+           + (Parassita is not null ? $"; parasite drag of {Parassita.Voci.Count} component(s)" : "");
 }

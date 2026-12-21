@@ -1,0 +1,259 @@
+using AirCoDe.Aeronautica.Diagnostica;
+using AirCoDe.Aeronautica.Fusoliera;
+using AirCoDe.Aeronautica.Geometria;
+using AirCoDe.Aeronautica.Riferimenti;
+using AirCoDe.Geometria.Ali;
+using Rhino.Geometry;
+using Rhino.Geometry.Intersect;
+
+namespace AirCoDe.Geometria.Fusoliera;
+
+/// <summary>
+/// Ricava la definizione della fusoliera (<see cref="DefinizioneFusoliera"/>) da una superficie o da curve di sezione.
+/// </summary>
+/// <remarks>
+/// Input: geometria in METRI nella terna di Rhino (il componente la porta in metri con
+/// UnitaDocumento.AMetri): una superficie gia convertita da Grasshopper (Brep chiuso o aperto,
+/// per esempio da una SubD), oppure curve di sezione piane, chiuse, normali all'asse.
+/// Output: definizione in terna OpenVSP, metri; le curve delle sezioni per il disegno con
+/// <see cref="CurveSezioni"/>.
+///
+/// Asse longitudinale: +Y di Rhino (verso coda), cioe X di OpenVSP (TerneVelivolo: X_vsp = Y_rhino,
+/// Y_vsp = -X_rhino, Z_vsp = Z_rhino). Le sezioni sono tagli con piani normali a Y.
+/// Le conversioni geometriche (SubD, mesh) restano a Grasshopper: qui arrivano solo Brep e curve.
+/// </remarks>
+public static class CostruttoreFusoliera
+{
+    /// <summary>Stazioni predefinite lungo l'asse, naso e coda compresi.</summary>
+    public const int StazioniPredefinite = 25;
+
+    /// <summary>Punti predefiniti per sezione.</summary>
+    public const int PuntiPredefiniti = 40;
+
+    /// <summary>Distanza dal naso e dalla coda del taglio che trova la punta, in frazione della lunghezza.</summary>
+    public const double FrazionePunta = 1e-3;
+
+    #region Dalla superficie
+
+    /// <summary>
+    /// Taglia la superficie con N piani normali all'asse e campiona ogni sezione in M punti.
+    /// </summary>
+    /// <remarks>
+    /// Input: nome; superficie in metri, terna di Rhino; N stazioni (almeno 3, naso e coda compresi);
+    /// M punti per sezione (almeno 8); tolleranza in metri; diagnostica.
+    /// Output: definizione, oppure null con l'errore se una sezione intermedia non e una curva chiusa.
+    ///
+    /// Lunghezza ed estremi: dal riquadro della superficie lungo Y (naso = Y minimo, coda = Y massimo).
+    /// Stazioni a coseno, x_i = L/2 (1 - cos(pi i / (N-1))): fitte vicino al naso e alla coda, dove la
+    /// sezione cambia in fretta (stesso criterio dei punti di Chebyshev-Lobatto).
+    /// Estremi: se la superficie e chiusa a quell'estremo (nessun bordo libero li vicino) la sezione
+    /// e un punto, la punta, preso nel centro dell'area del taglio a <see cref="FrazionePunta"/> L
+    /// dall'estremo; se e aperta (bordo libero), la sezione e il taglio stesso, assegnato all'estremo.
+    /// Ogni sezione intermedia: curve del taglio unite; se i contorni chiusi sono piu di uno si tiene
+    /// il piu grande (avviso). Campionamento a passo d'arco costante (DivideByCount).
+    /// L'asse passa per il centro della punta del naso (o della prima sezione se il naso e aperto).
+    /// </remarks>
+    public static DefinizioneFusoliera? DaCorpo(string nome, Brep corpo, int stazioni, int puntiSezione, double tolleranza, IDiagnostica diagnostica)
+    {
+        if (corpo is null || !corpo.IsValid)
+        {
+            diagnostica.Errore("Body", "La superficie non e valida.");
+            return null;
+        }
+
+        BoundingBox riquadro = corpo.GetBoundingBox(true);
+        double yNaso = riquadro.Min.Y, lunghezza = riquadro.Max.Y - riquadro.Min.Y;
+        if (!(lunghezza > 10.0 * tolleranza))
+        {
+            diagnostica.Errore("Body", "La superficie non ha lunghezza lungo l'asse Y di Rhino (asse della fusoliera).");
+            return null;
+        }
+
+        stazioni = Math.Max(3, stazioni);
+        puntiSezione = Math.Max(8, puntiSezione);
+
+        /* Bordi liberi vicino agli estremi: la superficie e aperta li. */
+        Curve[] bordi = corpo.DuplicateNakedEdgeCurves(true, false) ?? [];
+        double vicino = FrazionePunta * lunghezza;
+        bool nasoAperto = bordi.Any(bordo => bordo.GetBoundingBox(true).Min.Y < yNaso + vicino);
+        bool codaAperta = bordi.Any(bordo => bordo.GetBoundingBox(true).Max.Y > riquadro.Max.Y - vicino);
+
+        #region Tagli in coordinate di Rhino
+
+        /* Per ogni stazione: il contorno (null = punta) e il centro (punta o centro del contorno). */
+        List<(double X, Curve? Contorno, Point3d Centro)> tagli = [];
+        for (int i = 0; i < stazioni; i++)
+        {
+            bool estremo = i == 0 || i == stazioni - 1;
+            double x = i == stazioni - 1 ? lunghezza : lunghezza / 2.0 * (1.0 - Math.Cos(Math.PI * i / (stazioni - 1)));
+            double xTaglio = !estremo ? x : (i == 0 ? vicino : lunghezza - vicino);
+
+            Curve? contorno = Taglio(corpo, yNaso + xTaglio, tolleranza, diagnostica);
+            if (contorno is null)
+            {
+                diagnostica.Errore("Body", $"Il taglio a {xTaglio:0.###} m dal naso non da una curva chiusa: la superficie deve essere un corpo intero (non una meta) attorno all'asse Y.");
+                return null;
+            }
+
+            Point3d centro = AreaMassProperties.Compute(contorno)?.Centroid ?? contorno.GetBoundingBox(true).Center;
+            bool punta = estremo && !(i == 0 ? nasoAperto : codaAperta);
+            tagli.Add((x, punta ? null : contorno, new Point3d(centro.X, yNaso + x, centro.Z)));
+        }
+
+        #endregion
+
+        #region Terna OpenVSP: naso, sezioni
+
+        Punto3D naso = TerneVelivolo.DaRhinoAVsp(new Punto3D(tagli[0].Centro.X, yNaso, tagli[0].Centro.Z));
+        List<SezioneFusoliera> sezioni = [];
+        foreach ((double x, Curve? contorno, Point3d centro) in tagli)
+        {
+            IEnumerable<Point3d> puntiRhino = contorno is null ? [centro] : Campiona(contorno, puntiSezione);
+            sezioni.Add(new SezioneFusoliera(x, [.. puntiRhino.Select(p => PuntoSezione(p, naso))]));
+        }
+
+        #endregion
+
+        DefinizioneFusoliera fusoliera = new(nome, naso, lunghezza, sezioni);
+        return Controlla(fusoliera, diagnostica);
+    }
+
+    /// <summary>
+    /// Contorno chiuso del taglio della superficie con il piano normale a Y passante per y.
+    /// </summary>
+    /// <remarks>
+    /// Input: superficie, quota y del piano, tolleranza, diagnostica. Output: la curva chiusa piu
+    /// grande (per area) fra quelle del taglio unite, oppure null se non ce n'e nessuna chiusa.
+    /// </remarks>
+    private static Curve? Taglio(Brep corpo, double y, double tolleranza, IDiagnostica diagnostica)
+    {
+        Plane piano = new(new Point3d(0.0, y, 0.0), Vector3d.YAxis);
+        if (!Intersection.BrepPlane(corpo, piano, tolleranza, out Curve[] curve, out _) || curve is null || curve.Length == 0)
+            return null;
+
+        Curve[] unite = Curve.JoinCurves(curve, 2.0 * tolleranza);
+        Curve[] chiuse = [.. unite.Where(c => c.IsClosed || c.PointAtStart.DistanceTo(c.PointAtEnd) <= 2.0 * tolleranza)];
+        if (chiuse.Length == 0)
+            return null;
+
+        if (chiuse.Length > 1)
+            diagnostica.Avviso("Body", $"Il taglio a y = {y:0.###} m ha {chiuse.Length} contorni chiusi: si tiene il piu grande.");
+
+        return chiuse.MaxBy(c => AreaMassProperties.Compute(c)?.Area ?? 0.0);
+    }
+
+    #endregion
+
+    #region Dalle curve di sezione
+
+    /// <summary>
+    /// Definizione della fusoliera da curve di sezione gia fatte.
+    /// </summary>
+    /// <remarks>
+    /// Input: nome; curve in metri, terna di Rhino, piane, chiuse, normali all'asse Y (in qualunque
+    /// ordine: si ordinano per Y); M punti per sezione; tolleranza; diagnostica.
+    /// Output: definizione, oppure null con l'errore. Naso alla prima curva, coda all'ultima: le
+    /// estremita sono quelle delle curve (piatte); per un naso a punta si usa una superficie
+    /// (<see cref="DaCorpo"/>). L'asse passa per il centro dell'area della prima curva.
+    /// </remarks>
+    public static DefinizioneFusoliera? DaSezioni(string nome, IReadOnlyList<Curve> curve, int puntiSezione, double tolleranza, IDiagnostica diagnostica)
+    {
+        puntiSezione = Math.Max(8, puntiSezione);
+        List<(double Y, Curve Curva)> ordinate = [];
+
+        for (int i = 0; i < curve.Count; i++)
+        {
+            Curve curva = curve[i];
+            if (curva is null || !curva.IsValid)
+            {
+                diagnostica.Errore("Sections", $"La curva {i} non e valida.");
+                return null;
+            }
+            if (!curva.IsClosed)
+            {
+                diagnostica.Errore("Sections", $"La curva {i} non e chiusa.");
+                return null;
+            }
+            if (!curva.TryGetPlane(out Plane piano, tolleranza))
+            {
+                diagnostica.Errore("Sections", $"La curva {i} non e piana.");
+                return null;
+            }
+            /* Normale parallela all'asse Y entro un grado. */
+            if (Math.Abs(piano.Normal * Vector3d.YAxis) < Math.Cos(Math.PI / 180.0))
+            {
+                diagnostica.Errore("Sections", $"La curva {i} non e normale all'asse Y di Rhino (asse della fusoliera): il suo piano e inclinato di piu di un grado.");
+                return null;
+            }
+
+            ordinate.Add((curva.GetBoundingBox(true).Center.Y, curva));
+        }
+
+        if (ordinate.Count < 3)
+        {
+            diagnostica.Errore("Sections", "Servono almeno tre curve di sezione.");
+            return null;
+        }
+
+        ordinate.Sort((a, b) => a.Y.CompareTo(b.Y));
+        double yNaso = ordinate[0].Y, lunghezza = ordinate[^1].Y - yNaso;
+        Point3d centroNaso = AreaMassProperties.Compute(ordinate[0].Curva)?.Centroid ?? ordinate[0].Curva.GetBoundingBox(true).Center;
+        Punto3D naso = TerneVelivolo.DaRhinoAVsp(new Punto3D(centroNaso.X, yNaso, centroNaso.Z));
+
+        List<SezioneFusoliera> sezioni = [.. ordinate.Select(sezione => new SezioneFusoliera(
+            sezione.Y - yNaso,
+            [.. Campiona(sezione.Curva, puntiSezione).Select(p => PuntoSezione(p, naso))]))];
+
+        return Controlla(new DefinizioneFusoliera(nome, naso, lunghezza, sezioni), diagnostica);
+    }
+
+    #endregion
+
+    #region Disegno
+
+    /// <summary>
+    /// Curve delle sezioni come le riceve OpenVSP, per il disegno.
+    /// </summary>
+    /// <remarks>
+    /// Input: definizione. Output: una polilinea chiusa per sezione non degenere, in metri, terna di
+    /// Rhino (i punti campionati, nell'ordine della definizione). Le punte non si disegnano.
+    /// </remarks>
+    public static IReadOnlyList<Curve> CurveSezioni(DefinizioneFusoliera fusoliera)
+        => [.. fusoliera.Sezioni.Where(sezione => !sezione.Degenere).Select(sezione => (Curve)new PolylineCurve(
+            sezione.Punti.Select(p => CostruttoreAla.PuntoRhino(new Punto3D(
+                fusoliera.PosizioneNaso.X + sezione.Stazione, fusoliera.PosizioneNaso.Y + p.X, fusoliera.PosizioneNaso.Z + p.Y)))))];
+
+    #endregion
+
+    #region Appoggio
+
+    /// <summary>M punti a passo d'arco costante su una curva chiusa, piu il primo ripetuto in fondo (contorno chiuso).</summary>
+    private static IEnumerable<Point3d> Campiona(Curve contorno, int punti)
+    {
+        double[] parametri = contorno.DivideByCount(punti, true) ?? [];
+        List<Point3d> campioni = [.. parametri.Select(contorno.PointAt)];
+        if (campioni.Count > 0)
+            campioni.Add(campioni[0]);
+        return campioni;
+    }
+
+    /// <summary>Punto di Rhino come punto della sezione: (Y, Z) di OpenVSP misurati dall'asse per il naso.</summary>
+    private static Punto2D PuntoSezione(Point3d puntoRhino, Punto3D naso)
+    {
+        Punto3D vsp = TerneVelivolo.DaRhinoAVsp(new Punto3D(puntoRhino.X, puntoRhino.Y, puntoRhino.Z));
+        return new Punto2D(vsp.Y - naso.Y, vsp.Z - naso.Z);
+    }
+
+    /// <summary>Restituisce la fusoliera se valida, altrimenti null con i problemi come errore.</summary>
+    private static DefinizioneFusoliera? Controlla(DefinizioneFusoliera fusoliera, IDiagnostica diagnostica)
+    {
+        IReadOnlyList<string> problemi = fusoliera.Valida();
+        if (problemi.Count == 0)
+            return fusoliera;
+
+        diagnostica.Errore("Fuselage", string.Join(" ", problemi));
+        return null;
+    }
+
+    #endregion
+}
