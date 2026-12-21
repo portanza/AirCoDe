@@ -5,98 +5,97 @@ using AirCoDe.Aeronautica.Ali;
 namespace AirCoDe.Aeronautica.OpenVsp;
 
 /// <summary>
-/// Scrive lo script OpenVSP che costruisce l'ala, la analizza con VSPAERO e stampa il carico in apertura.
+/// Script di una polare VSPAERO pronto da scrivere ed eseguire, con i percorsi dei suoi file.
 /// </summary>
 /// <remarks>
-/// Input: definizione dell'ala, condizioni di volo, percorso del .vsp3 di lavoro.
+/// Input: prodotto da <see cref="ScrittoreScriptVspAero.ScriviPolare"/>.
+/// Output: testo dello script; percorso dove scriverlo (.vspscript); percorso del modello (.vsp3),
+/// accanto al quale VSPAERO scrive i suoi file (.vspaero, .polar, .lod, .stab, ...); riferimenti
+/// passati a VSPAERO. I nomi dei file sono unici per chiamata: due polari non si sovrascrivono.
+/// </remarks>
+public sealed record ScriptPolareVspAero(string Testo, string PercorsoScript, string PercorsoVsp3, RiferimentiVspAero Riferimenti);
+
+/// <summary>
+/// Scrive gli script OpenVSP che costruiscono le superfici portanti, le analizzano con VSPAERO e stampano i risultati.
+/// </summary>
+/// <remarks>
+/// Input: definizioni delle superfici, condizioni di volo, percorsi di lavoro.
 /// Output: testo dello script (.vspscript), da eseguire con <see cref="EsecutoreVspScript"/>.
 ///
 /// Passi dello script, gli stessi degli script di prova di OpenVSP 3.57.1
 /// (scripts/TestAnalysisVSPAERO, scripts/Master_VSP_VV_Script, vspaero_ex/Swept_Wing_API):
-/// 1. costruisce l'ala (stesse righe di <see cref="ScrittoreScriptVsp"/>) e infittisce le
-///    strisce in apertura (SectTess_U di ogni tratto): con il default di OpenVSP sono 5 per
-///    semiala, troppo poche per disegnare il carico (prova sull'MDM, 8 dic 2026);
+/// 1. costruisce ogni superficie nel suo blocco { } (stesse righe di <see cref="ScrittoreScriptVsp"/>),
+///    con i gruppi di comando delle superfici mobili, e infittisce le strisce in apertura
+///    (SectTess_U di ogni tratto): con il default di OpenVSP sono 5 per semiala, troppo poche per
+///    disegnare il carico (prova sull'MDM, 8 dic 2026);
 /// 2. salva e rilegge il .vsp3: VSPAERO lavora sui file accanto al modello, e
 ///    ReadVSPFile fissa il nome del modello;
-/// 3. VSPAEROComputeGeometry con l'ala come superficie sottile (vortex lattice, VLM);
-/// 4. VSPAEROSweep a un solo alfa, beta e Mach, con Vinf, Rho e Reynolds della condizione
-///    di volo, il polo dei momenti (Xcg, Ycg, Zcg, di solito il baricentro) e le grandezze di riferimento
-///    (Sref, bref, cref) prese dall'ala stessa (RefFlag = 1, WingID = l'ala);
-/// 5. stampa i risultati, una riga per dato, con il prefisso <see cref="Prefisso"/>:
-///    "AIRCODE;CL;valore" (CLtot, ultimo valore della storia delle iterazioni) e
-///    "AIRCODE;LOAD;Yavg;cl;cdi" per ogni striscia (risultato VSPAERO_Load).
+/// 3. VSPAEROComputeGeometry con le superfici sottili (vortex lattice, VLM) dell'insieme SET_SHOWN;
+/// 4. VSPAEROSweep con Vinf, Rho e Reynolds della condizione di volo, il polo dei momenti
+///    (Xcg, Ycg, Zcg, di solito il baricentro) e i riferimenti espliciti Sref, bref, cref
+///    (RefFlag = 0, vedi <see cref="RiferimentiVspAero"/>);
+/// 5. stampa i risultati, una riga per dato, con il prefisso <see cref="Prefisso"/>.
 /// Si stampa invece di leggere i file .lod/.history perche i nomi dei campi dell'API
-/// (Yavg, cl, cdi, CLtot) sono verificati negli script di OpenVSP, il formato dei file no.
+/// (Yavg, cl, cdi, CLtot, Alpha, CMytot) sono verificati con vspscript, il formato dei file no.
+///
+/// Insieme delle superfici: SET_SHOWN, non SET_ALL. Prova con vspscript 3.57.1 (21 dic 2026): con
+/// ThinGeomSet = SET_ALL, VSPAEROComputeGeometry svuota l'elenco delle superfici mobili
+/// (GetCompleteCSNameVec passa da 2 a 0) e il .vspaero esce con NumberOfControlGroups = 0, sia con
+/// ComputeGeometry dopo WriteVSPFile/ClearVSPModel/ReadVSPFile sia prima (anche lo script ufficiale
+/// VSPAERO_ActuatorDisk_CSGroup da 0 gruppi). Con SET_SHOWN l'elenco resta e NumberOfControlGroups = 1.
+/// Le superfici create dallo script sono tutte visibili, quindi SET_SHOWN le comprende tutte.
 /// </remarks>
 public static class ScrittoreScriptVspAero
 {
     /// <summary>Prefisso delle righe di risultato: le distingue dal resto della stampa di OpenVSP.</summary>
     public const string Prefisso = "AIRCODE";
 
+    /// <summary>Strisce per semiala predefinite della polare.</summary>
+    public const int StrisceSemialaPolare = 20;
+
+    #region Carico in apertura (una superficie, un punto)
+
     /// <summary>
     /// Genera lo script del calcolo del carico in apertura.
     /// </summary>
     /// <remarks>
     /// Input: ala valida, condizioni di volo, percorso assoluto del .vsp3 di lavoro, numero
-    /// di strisce in apertura per semiala (ripartite fra i tratti in proporzione all'apertura).
-    /// Output: testo dello script.
+    /// di strisce in apertura per semiala (ripartite fra i tratti in proporzione all'apertura),
+    /// calcolaDerivate = true per stampare anche le derivate di stabilita (-stab, righe
+    /// "AIRCODE;STAB;nome;valore" lette da <see cref="DerivateStabilitaVspAero.Leggi"/>): servono
+    /// per la virata, ma le chiede chi chiama, non le decide la condizione di volo.
+    /// Output: testo dello script. Righe stampate: "AIRCODE;CL;valore" (CLtot, ultimo valore della
+    /// storia delle iterazioni) e "AIRCODE;LOAD;Yavg;cl;cdi" per ogni striscia (risultato VSPAERO_Load).
+    /// Riferimenti: Sref = S, bref = b, cref = S/b dell'ala (<see cref="RiferimentiVspAero.Da"/>);
+    /// VSPAERO li stampa nel diario ("Setting Cref to: ...").
     /// </remarks>
-    public static string ScriviCaricoApertura(DefinizioneAla ala, CondizioneVolo condizioni, string percorsoVsp3, int strisceSemiala)
+    public static string ScriviCaricoApertura(DefinizioneAla ala, CondizioneVolo condizioni, string percorsoVsp3, int strisceSemiala, bool calcolaDerivate)
     {
         IReadOnlyList<string> problemi = ala.Valida();
         if (problemi.Count > 0)
             throw new ArgumentException(string.Join(" ", problemi), nameof(ala));
 
-        string vsp3 = ScrittoreScriptVsp.Testo(percorsoVsp3);
-
-        /* Con RefFlag = 1 VSPAERO prende cref = Sref / bref (corda media geometrica): il
-           Reynolds si riferisce alla stessa lunghezza. */
-        CaratteristicheAla caratteristiche = CaratteristicheAla.Calcola(ala);
-        string reynolds = ScrittoreScriptVsp.Numero(condizioni.Reynolds(caratteristiche.Superficie / caratteristiche.Apertura));
+        RiferimentiVspAero riferimenti = RiferimentiVspAero.Da(ala, condizioni.PoloMomenti);
+        IntervalloIncidenze unaIncidenza = new(condizioni.IncidenzaGradi, condizioni.IncidenzaGradi, 1);
 
         StringBuilder script = new();
         script.AppendLine("// Calcolo VSPAERO generato da AirCoDe: non modificare a mano, rigenerare da Grasshopper.");
         script.AppendLine("void main()");
         script.AppendLine("{");
 
-        #region 1-2. Ala, salvata e riletta
+        AggiungiModello(script, [ala], percorsoVsp3, strisceSemiala);
 
-        ScrittoreScriptVsp.AggiungiAla(script, ala);
-        ScrittoreScriptVsp.AggiungiComandi(script, ala);
+        #region Derivate di stabilita (a richiesta) e calcolo a un punto
 
-        int[] puntiTratti = PuntiTassellazione(ala, strisceSemiala);
-        for (int i = 0; i < puntiTratti.Length; i++)
-            script.AppendLine(ScrittoreScriptVsp.Parametro("SectTess_U", $"XSec_{i + 1}", puntiTratti[i]));
-        script.AppendLine("    Update();");
-
-        script.AppendLine($"    WriteVSPFile( {vsp3}, SET_ALL );");
-        script.AppendLine("    ClearVSPModel();");
-        script.AppendLine($"    ReadVSPFile( {vsp3} );");
-        script.AppendLine("    Update();");
-
-        #endregion
-
-        #region 3. Geometria per VSPAERO (superficie sottile, VLM)
-
-        script.AppendLine("    string geometria = \"VSPAEROComputeGeometry\";");
-        script.AppendLine("    SetAnalysisInputDefaults( geometria );");
-        script.AppendLine("    SetIntAnalysisInput( geometria, \"GeomSet\", {SET_NONE}, 0 );");
-        script.AppendLine("    SetIntAnalysisInput( geometria, \"ThinGeomSet\", {SET_ALL}, 0 );");
-        script.AppendLine("    ExecAnalysis( geometria );");
-
-        #endregion
-
-        #region 4. Derivate di stabilita (solo in virata) e calcolo a un punto
-
-        /* In virata VSPAERO non accetta p, q, r come ingresso: si calcolano le derivate di stabilita
+        /* VSPAERO non accetta p, q, r come ingresso: per la virata si calcolano le derivate di stabilita
            (-stab, UnsteadyType = STABILITY_DEFAULT) e si stampano. Va PRIMA del calcolo normale:
            OpenVSP cancella i file di uscita (.polar, .lod, .stab) a ogni esecuzione, e il .polar e il
            carico letti dopo devono essere quelli del caso base. Blocco { } a parte: le variabili
            dello script non si scontrano con quelle del calcolo normale. */
-        if (condizioni.InVirata)
+        if (calcolaDerivate)
         {
             script.AppendLine("    {");
-            AggiungiCalcolo(script, ala, condizioni, reynolds, stabilita: true);
+            AggiungiCalcolo(script, condizioni, riferimenti, unaIncidenza, stabilita: true);
             script.AppendLine("    string stab = FindLatestResultsID( \"VSPAERO_Stab\" );");
             script.AppendLine("    array<string> nomiStab = GetAllDataNames( stab );");
             script.AppendLine("    for ( uint i = 0; i < nomiStab.length(); i++ )");
@@ -110,11 +109,11 @@ public static class ScrittoreScriptVspAero
             script.AppendLine("    }");
         }
 
-        AggiungiCalcolo(script, ala, condizioni, reynolds, stabilita: false);
+        AggiungiCalcolo(script, condizioni, riferimenti, unaIncidenza, stabilita: false);
 
         #endregion
 
-        #region 5. Stampa dei risultati
+        #region Stampa dei risultati
 
         /* CLtot e un vettore: un valore per iterazione della scia; vale l'ultimo. */
         script.AppendLine("    array<string> casi = GetStringResults( risultati, \"ResultsVec\" );");
@@ -138,51 +137,294 @@ public static class ScrittoreScriptVspAero
         return script.ToString();
     }
 
-    #region Calcolo VSPAERO
+    #endregion
+
+    #region Polare del velivolo (piu superfici, sweep in alfa, piu deflessioni)
 
     /// <summary>
-    /// Imposta ed esegue VSPAEROSweep a un solo alfa, beta e Mach (variabile "calcolo", "risultati").
+    /// Genera lo script della polare del velivolo: per ogni deflessione del gruppo di comando, uno sweep in alfa.
     /// </summary>
     /// <remarks>
-    /// Input: script, ala, condizioni, Reynolds gia formattato, stabilita = true per il calcolo delle
-    /// derivate (UnsteadyType = STABILITY_DEFAULT, file .stab). Output: righe aggiunte allo script.
+    /// Input:
+    ///   superfici: ala, piani di coda, ...; la PRIMA e l'ala di riferimento (Sref, bref, cref = S/b);
+    ///   condizioni: Vinf, Rho, Mach, derapata e polo dei momenti (il baricentro); l'incidenza no,
+    ///     la danno alfaDaGradi, alfaAGradi, numeroAlfa (passo costante, estremi compresi:
+    ///     AlphaStart, AlphaEnd, AlphaNpts di VSPAEROSweep);
+    ///   deflessioniGradi: valori di DeflectionAngle del gruppo di comando, uno sweep per valore;
+    ///     vuota = un solo sweep con le deflessioni scritte nelle superfici mobili;
+    ///   gruppoComando: nome della superficie mobile (= gruppo di comando VSPAERO) da muovere;
+    ///     null = la prima superficie mobile di tipo Elevator;
+    ///   cartellaLavoro: dove vanno script, modello e file di VSPAERO;
+    ///   strisceSemiala: strisce in apertura per semiala, per ogni superficie;
+    ///   calcolaDerivate: true = per ogni deflessione anche uno sweep -stab (derivate di stabilita in
+    ///     ogni punto, compresi punto neutro X_np e margine statico SM di VSPAERO);
+    ///   nomeFile: radice dei nomi dei file; null = nome unico generato (data, ora e un codice casuale).
+    /// Output: <see cref="ScriptPolareVspAero"/>; chi chiama scrive il testo in PercorsoScript, lo
+    /// esegue (<see cref="EsecutoreVspScript"/>) e legge l'uscita con <see cref="PolareVspAero.Leggi"/>.
+    /// Righe stampate: "AIRCODE;REF;Sref;bref;cref;Xcg;Ycg;Zcg", "AIRCODE;POLAR;de;alfa;CL;CDo;CDi;CD;CMy"
+    /// (campi Alpha, CLtot, CDo, CDi, CDtot, CMytot del risultato VSPAERO_Polar) e, a richiesta,
+    /// "AIRCODE;DERIV;de;alfa;nome;valore" (risultati VSPAERO_Stab, uno per alfa, alfa dal campo FC_AoA_).
+    /// Solleva ArgumentException con i problemi in italiano se i dati non sono validi.
     /// </remarks>
-    private static void AggiungiCalcolo(StringBuilder script, DefinizioneAla ala, CondizioneVolo condizioni, string reynolds, bool stabilita)
+    public static ScriptPolareVspAero ScriviPolare(
+        IReadOnlyList<DefinizioneAla> superfici,
+        CondizioneVolo condizioni,
+        double alfaDaGradi,
+        double alfaAGradi,
+        int numeroAlfa,
+        IReadOnlyList<double> deflessioniGradi,
+        string? gruppoComando,
+        string cartellaLavoro,
+        int strisceSemiala = StrisceSemialaPolare,
+        bool calcolaDerivate = false,
+        string? nomeFile = null)
     {
-        string alfa = ScrittoreScriptVsp.Numero(condizioni.IncidenzaGradi);
-        string beta = ScrittoreScriptVsp.Numero(condizioni.DerapataGradi);
-        string mach = ScrittoreScriptVsp.Numero(condizioni.Mach);
-        string vinf = ScrittoreScriptVsp.Numero(condizioni.Corrente.Vinf);
-        string rho = ScrittoreScriptVsp.Numero(condizioni.Corrente.Rho);
+        IntervalloIncidenze incidenze = new(alfaDaGradi, alfaAGradi, numeroAlfa);
+        (SuperficieMobile? gruppo, List<string> problemi) = ControllaPolare(superfici, incidenze, deflessioniGradi, gruppoComando, cartellaLavoro, strisceSemiala);
+        if (problemi.Count > 0)
+            throw new ArgumentException(string.Join(" ", problemi));
 
+        string radice = string.IsNullOrWhiteSpace(nomeFile)
+            ? $"AirCoDe_Polare_{DateTime.Now:yyyyMMdd_HHmmss}_{Guid.NewGuid().ToString("N")[..8]}"
+            : nomeFile;
+        string cartella = Path.GetFullPath(cartellaLavoro);
+        string percorsoVsp3 = Path.Combine(cartella, radice + ".vsp3");
+        string percorsoScript = Path.Combine(cartella, radice + ".vspscript");
+
+        RiferimentiVspAero riferimenti = RiferimentiVspAero.Da(superfici[0], condizioni.PoloMomenti);
+
+        /* Senza deflessioni chieste: un solo sweep, con la deflessione gia scritta nel gruppo (o 0). */
+        bool muovi = deflessioniGradi.Count > 0;
+        IReadOnlyList<double> deflessioni = muovi ? deflessioniGradi : [gruppo?.DeflessioneGradi ?? 0.0];
+
+        StringBuilder script = new();
+        script.AppendLine("// Polare VSPAERO generata da AirCoDe: non modificare a mano, rigenerare da Grasshopper.");
+        script.AppendLine("void main()");
+        script.AppendLine("{");
+
+        AggiungiModello(script, superfici, percorsoVsp3, strisceSemiala);
+
+        script.AppendLine($"    Print( {Riga("REF", riferimenti.Sref, riferimenti.Bref, riferimenti.Cref, riferimenti.Polo.X, riferimenti.Polo.Y, riferimenti.Polo.Z)} );");
+
+        #region Parametro della deflessione del gruppo, trovato per nome dopo la rilettura del .vsp3
+
+        if (muovi)
+        {
+            /* I gruppi di comando sono salvati nel .vsp3 con il loro nome (ControlSurfaceGroupCount e
+               Control_Surface_Group nel file): dopo ReadVSPFile si ritrovano per nome. */
+            script.AppendLine("    string impostazioniVspAero = FindContainer( \"VSPAEROSettings\", 0 );");
+            script.AppendLine("    string deflessione = \"\";");
+            script.AppendLine("    for ( int i = 0; i < GetNumControlSurfaceGroups(); i++ )");
+            script.AppendLine($"        if ( GetVSPAEROControlGroupName( i ) == {ScrittoreScriptVsp.Testo(gruppo!.Nome)} )");
+            script.AppendLine("            deflessione = FindParm( impostazioniVspAero, \"DeflectionAngle\", \"ControlSurfaceGroup_\" + i );");
+            script.AppendLine($"    if ( deflessione == \"\" ) Print( {ScrittoreScriptVsp.Testo($"ERRORE AirCoDe: gruppo di comando {gruppo.Nome} non trovato.")} );");
+        }
+
+        #endregion
+
+        #region Uno sweep in alfa per deflessione
+
+        foreach (double deflessioneGradi in deflessioni)
+        {
+            string de = ScrittoreScriptVsp.Numero(deflessioneGradi);
+
+            /* Blocco { } per deflessione: le variabili del calcolo rinascono a ogni giro. */
+            script.AppendLine("    {");
+            if (muovi)
+            {
+                script.AppendLine($"    SetParmVal( deflessione, {de} );");
+                script.AppendLine("    Update();");
+            }
+
+            AggiungiCalcolo(script, condizioni, riferimenti, incidenze, stabilita: false);
+            script.AppendLine("    string polare = FindLatestResultsID( \"VSPAERO_Polar\" );");
+            script.AppendLine("    array<double> alfaPolare = GetDoubleResults( polare, \"Alpha\" );");
+            script.AppendLine("    array<double> clPolare = GetDoubleResults( polare, \"CLtot\" );");
+            script.AppendLine("    array<double> cdoPolare = GetDoubleResults( polare, \"CDo\" );");
+            script.AppendLine("    array<double> cdiPolare = GetDoubleResults( polare, \"CDi\" );");
+            script.AppendLine("    array<double> cdPolare = GetDoubleResults( polare, \"CDtot\" );");
+            script.AppendLine("    array<double> cmyPolare = GetDoubleResults( polare, \"CMytot\" );");
+            script.AppendLine("    for ( uint i = 0; i < alfaPolare.length(); i++ )");
+            script.AppendLine($"        Print( \"{Prefisso};POLAR;{de};\" + {Cifre("alfaPolare[i]")} + \";\" + {Cifre("clPolare[i]")} + \";\" + {Cifre("cdoPolare[i]")} + \";\" + {Cifre("cdiPolare[i]")} + \";\" + {Cifre("cdPolare[i]")} + \";\" + {Cifre("cmyPolare[i]")} );");
+            script.AppendLine("    }");
+
+            if (calcolaDerivate)
+            {
+                /* Lo sweep -stab non da il risultato VSPAERO_Polar ma un VSPAERO_Stab per alfa (prova
+                   vspscript 3.57.1): si stampano quelli nati in questo giro, dall'indice "primo" in poi. */
+                script.AppendLine("    {");
+                script.AppendLine("    int primo = GetNumResults( \"VSPAERO_Stab\" );");
+                AggiungiCalcolo(script, condizioni, riferimenti, incidenze, stabilita: true);
+                script.AppendLine("    for ( int k = primo; k < GetNumResults( \"VSPAERO_Stab\" ); k++ )");
+                script.AppendLine("    {");
+                script.AppendLine("        string stab = FindResultsID( \"VSPAERO_Stab\", k );");
+                script.AppendLine("        array<double> alfaStab = GetDoubleResults( stab, \"FC_AoA_\" );");
+                script.AppendLine("        array<string> nomiStab = GetAllDataNames( stab );");
+                script.AppendLine("        for ( uint i = 0; i < nomiStab.length(); i++ )");
+                script.AppendLine("        {");
+                script.AppendLine("            if ( GetResultsType( stab, nomiStab[i] ) != DOUBLE_DATA ) continue;");
+                script.AppendLine("            array<double> valore = GetDoubleResults( stab, nomiStab[i] );");
+                script.AppendLine($"            if ( valore.length() > 0 && alfaStab.length() > 0 ) Print( \"{Prefisso};DERIV;{de};\" + {Cifre("alfaStab[0]")} + \";\" + nomiStab[i] + \";\" + {Cifre("valore[0]")} );");
+                script.AppendLine("        }");
+                script.AppendLine("    }");
+                script.AppendLine("    }");
+            }
+        }
+
+        #endregion
+
+        ScrittoreScriptVsp.AggiungiControlloErrori(script);
+        script.AppendLine("}");
+
+        return new ScriptPolareVspAero(script.ToString(), percorsoScript, percorsoVsp3, riferimenti);
+    }
+
+    /// <summary>
+    /// Controlla i dati della polare e trova il gruppo di comando da muovere.
+    /// </summary>
+    /// <remarks>
+    /// Input: gli stessi di <see cref="ScriviPolare"/>. Output: superficie mobile del gruppo (null se
+    /// non c'e) e problemi in italiano, vuoti se tutto va bene.
+    /// </remarks>
+    private static (SuperficieMobile? Gruppo, List<string> Problemi) ControllaPolare(
+        IReadOnlyList<DefinizioneAla> superfici, IntervalloIncidenze incidenze, IReadOnlyList<double> deflessioni,
+        string? gruppoComando, string cartellaLavoro, int strisceSemiala)
+    {
+        List<string> problemi = [];
+
+        if (superfici is null || superfici.Count == 0)
+        {
+            problemi.Add("Serve almeno una superficie (la prima e l'ala di riferimento).");
+            return (null, problemi);
+        }
+
+        foreach (DefinizioneAla superficie in superfici)
+            problemi.AddRange(superficie.Valida().Select(problema => $"{superficie.Nome}: {problema}"));
+
+        /* Il nome del Geom entra nei nomi delle superfici mobili ("<Geom>_Surf0_<nome>"): deve essere unico. */
+        foreach (IGrouping<string, DefinizioneAla> doppio in superfici.GroupBy(s => s.Nome, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1))
+            problemi.Add($"Due superfici si chiamano \"{doppio.Key}\": i nomi devono essere diversi.");
+
+        problemi.AddRange(incidenze.Valida());
+
+        if (deflessioni.Any(d => !double.IsFinite(d) || Math.Abs(d) >= 60.0))
+            problemi.Add("Le deflessioni devono essere numeri finiti con |d| < 60 gradi.");
+
+        if (strisceSemiala < 2)
+            problemi.Add("Servono almeno 2 strisce per semiala.");
+
+        if (string.IsNullOrWhiteSpace(cartellaLavoro))
+            problemi.Add("Serve la cartella di lavoro.");
+
+        List<SuperficieMobile> mobili = [.. superfici.SelectMany(s => s.Mobili)];
+        string? nomeGruppo = gruppoComando ?? mobili.FirstOrDefault(m => m.Tipo == TipoSuperficieMobile.Elevator)?.Nome;
+        if (nomeGruppo is null)
+        {
+            if (deflessioni.Count > 0)
+                problemi.Add("Deflessioni chieste ma nessun equilibratore (superficie mobile di tipo Elevator): indica il gruppo di comando per nome.");
+            return (null, problemi);
+        }
+
+        /* Il gruppo si ritrova nello script per nome esatto: deve esserci una volta sola. */
+        List<SuperficieMobile> trovati = [.. mobili.Where(m => string.Equals(m.Nome, nomeGruppo, StringComparison.Ordinal))];
+        if (trovati.Count == 0)
+            problemi.Add($"Nessuna superficie mobile si chiama \"{nomeGruppo}\".");
+        else if (trovati.Count > 1)
+            problemi.Add($"Piu superfici mobili si chiamano \"{nomeGruppo}\": il gruppo di comando da muovere deve essere unico.");
+
+        return (trovati.FirstOrDefault(), problemi);
+    }
+
+    #endregion
+
+    #region Parti comuni dello script
+
+    /// <summary>
+    /// Costruisce le superfici, le salva e le rilegge, e prepara la geometria VLM di VSPAERO.
+    /// </summary>
+    /// <remarks>
+    /// Input: script dentro main(), superfici valide, percorso del .vsp3, strisce per semiala.
+    /// Output: nessuno. Ogni superficie sta nel suo blocco { }: ala, superfici mobili con i loro
+    /// gruppi di comando, SectTess_U dei tratti. I gruppi si creano prima di WriteVSPFile, cosi
+    /// restano nel .vsp3 riletto; VSPAEROComputeGeometry usa SET_SHOWN (vedi il remarks della classe).
+    /// </remarks>
+    private static void AggiungiModello(StringBuilder script, IReadOnlyList<DefinizioneAla> superfici, string percorsoVsp3, int strisceSemiala)
+    {
+        #region 1-2. Superfici, salvate e rilette
+
+        foreach (DefinizioneAla superficie in superfici)
+        {
+            ScrittoreScriptVsp.AggiungiBlocco(script, blocco =>
+            {
+                ScrittoreScriptVsp.AggiungiAla(blocco, superficie);
+                ScrittoreScriptVsp.AggiungiComandi(blocco, superficie);
+
+                int[] puntiTratti = PuntiTassellazione(superficie, strisceSemiala);
+                for (int i = 0; i < puntiTratti.Length; i++)
+                    blocco.AppendLine(ScrittoreScriptVsp.Parametro("SectTess_U", $"XSec_{i + 1}", puntiTratti[i]));
+                blocco.AppendLine("    Update();");
+            });
+        }
+
+        string vsp3 = ScrittoreScriptVsp.Testo(percorsoVsp3);
+        script.AppendLine($"    WriteVSPFile( {vsp3}, SET_ALL );");
+        script.AppendLine("    ClearVSPModel();");
+        script.AppendLine($"    ReadVSPFile( {vsp3} );");
+        script.AppendLine("    Update();");
+
+        #endregion
+
+        #region 3. Geometria per VSPAERO (superfici sottili, VLM)
+
+        script.AppendLine("    {");
+        script.AppendLine("    string geometria = \"VSPAEROComputeGeometry\";");
+        script.AppendLine("    SetAnalysisInputDefaults( geometria );");
+        script.AppendLine("    SetIntAnalysisInput( geometria, \"GeomSet\", {SET_NONE}, 0 );");
+        script.AppendLine("    SetIntAnalysisInput( geometria, \"ThinGeomSet\", {SET_SHOWN}, 0 );");
+        script.AppendLine("    ExecAnalysis( geometria );");
+        script.AppendLine("    }");
+
+        #endregion
+    }
+
+    /// <summary>
+    /// Imposta ed esegue VSPAEROSweep sulle incidenze indicate, a un solo beta e Mach (variabili "calcolo", "risultati").
+    /// </summary>
+    /// <remarks>
+    /// Input: script, condizioni, riferimenti espliciti, incidenze, stabilita = true per il calcolo delle
+    /// derivate (UnsteadyType = STABILITY_DEFAULT, file .stab). Output: righe aggiunte allo script.
+    /// Nomi degli ingressi di VSPAEROSweep verificati con PrintAnalysisInputs (OpenVSP 3.57.1):
+    /// RefFlag, Sref, bref, cref, AlphaStart, AlphaEnd, AlphaNpts, MachStart, BetaStart, Vinf, Rho,
+    /// Xcg, Ycg, Zcg, ReCref, UnsteadyType.
+    /// </remarks>
+    private static void AggiungiCalcolo(StringBuilder script, CondizioneVolo condizioni, RiferimentiVspAero riferimenti, IntervalloIncidenze incidenze, bool stabilita)
+    {
         script.AppendLine("    string calcolo = \"VSPAEROSweep\";");
         script.AppendLine("    SetAnalysisInputDefaults( calcolo );");
         script.AppendLine("    SetIntAnalysisInput( calcolo, \"GeomSet\", {SET_NONE}, 0 );");
-        script.AppendLine("    SetIntAnalysisInput( calcolo, \"ThinGeomSet\", {SET_ALL}, 0 );");
-        /* RefFlag = 1: Sref, bref e cref le calcola OpenVSP dall'ala indicata in WingID. */
-        script.AppendLine("    SetIntAnalysisInput( calcolo, \"RefFlag\", {1}, 0 );");
-        script.AppendLine($"    array<string> idAla = FindGeomsWithName( {ScrittoreScriptVsp.Testo(ala.Nome)} );");
-        script.AppendLine("    SetStringAnalysisInput( calcolo, \"WingID\", idAla, 0 );");
-        script.AppendLine($"    array<double> alfa( 1, {alfa} );");
-        script.AppendLine("    SetDoubleAnalysisInput( calcolo, \"AlphaStart\", alfa, 0 );");
-        script.AppendLine($"    array<double> mach( 1, {mach} );");
-        script.AppendLine("    SetDoubleAnalysisInput( calcolo, \"MachStart\", mach, 0 );");
-        script.AppendLine($"    array<double> beta( 1, {beta} );");
-        script.AppendLine("    SetDoubleAnalysisInput( calcolo, \"BetaStart\", beta, 0 );");
+        script.AppendLine("    SetIntAnalysisInput( calcolo, \"ThinGeomSet\", {SET_SHOWN}, 0 );");
+        /* RefFlag = 0: Sref, bref e cref sono quelli scritti qui, non quelli che OpenVSP ricaverebbe da un'ala. */
+        script.AppendLine("    SetIntAnalysisInput( calcolo, \"RefFlag\", {0}, 0 );");
+        AggiungiNumero(script, "Sref", riferimenti.Sref);
+        AggiungiNumero(script, "bref", riferimenti.Bref);
+        AggiungiNumero(script, "cref", riferimenti.Cref);
+        AggiungiNumero(script, "AlphaStart", incidenze.DaGradi);
+        AggiungiNumero(script, "AlphaEnd", incidenze.Numero > 1 ? incidenze.AGradi : incidenze.DaGradi);
+        script.AppendLine($"    array<int> puntiAlfa( 1, {incidenze.Numero} );");
+        script.AppendLine("    SetIntAnalysisInput( calcolo, \"AlphaNpts\", puntiAlfa, 0 );");
+        AggiungiNumero(script, "MachStart", condizioni.Mach);
+        AggiungiNumero(script, "BetaStart", condizioni.DerapataGradi);
         /* Corrente in SI: i coefficienti non cambiano, ma il Reynolds (stima di CDo) e le
-           grandezze dimensionali di VSPAERO si. Nomi dagli ingressi di VSPAEROSweep (3.57.1). */
-        script.AppendLine($"    array<double> vinf( 1, {vinf} );");
-        script.AppendLine("    SetDoubleAnalysisInput( calcolo, \"Vinf\", vinf, 0 );");
-        script.AppendLine($"    array<double> rho( 1, {rho} );");
-        script.AppendLine("    SetDoubleAnalysisInput( calcolo, \"Rho\", rho, 0 );");
+           grandezze dimensionali di VSPAERO si. */
+        AggiungiNumero(script, "Vinf", condizioni.Corrente.Vinf);
+        AggiungiNumero(script, "Rho", condizioni.Corrente.Rho);
         /* Polo dei momenti (Xcg, Ycg, Zcg): Cm, Cl e Cn escono attorno a questo punto. */
-        AggiungiNumero(script, "Xcg", condizioni.PoloMomenti.X);
-        AggiungiNumero(script, "Ycg", condizioni.PoloMomenti.Y);
-        AggiungiNumero(script, "Zcg", condizioni.PoloMomenti.Z);
-        script.AppendLine($"    array<double> reynolds( 1, {reynolds} );");
-        script.AppendLine("    SetDoubleAnalysisInput( calcolo, \"ReCref\", reynolds, 0 );");
+        AggiungiNumero(script, "Xcg", riferimenti.Polo.X);
+        AggiungiNumero(script, "Ycg", riferimenti.Polo.Y);
+        AggiungiNumero(script, "Zcg", riferimenti.Polo.Z);
+        /* Il Reynolds si riferisce alla stessa lunghezza dei coefficienti: cref = S/b. */
+        AggiungiNumero(script, "ReCref", condizioni.Reynolds(riferimenti.Cref));
         script.AppendLine("    array<int> unPunto( 1, 1 );");
-        script.AppendLine("    SetIntAnalysisInput( calcolo, \"AlphaNpts\", unPunto, 0 );");
         script.AppendLine("    SetIntAnalysisInput( calcolo, \"MachNpts\", unPunto, 0 );");
         script.AppendLine("    SetIntAnalysisInput( calcolo, \"BetaNpts\", unPunto, 0 );");
         if (stabilita)
@@ -193,7 +435,7 @@ public static class ScrittoreScriptVspAero
 
     #endregion
 
-    #region Ingressi
+    #region Ingressi e righe
 
     /// <summary>Imposta un ingresso numerico di VSPAERO con un solo valore.</summary>
     private static void AggiungiNumero(StringBuilder script, string nome, double valore)
@@ -202,6 +444,20 @@ public static class ScrittoreScriptVspAero
         script.AppendLine($"    array<double> {variabile}( 1, {ScrittoreScriptVsp.Numero(valore)} );");
         script.AppendLine($"    SetDoubleAnalysisInput( calcolo, \"{nome}\", {variabile}, 0 );");
     }
+
+    /// <summary>
+    /// Espressione AngelScript che scrive un numero con 13 cifre significative.
+    /// </summary>
+    /// <remarks>
+    /// Input: espressione double dello script. Output: formatFloat( x, "e", 0, 12 ), per esempio
+    /// "3.824194473070e-01". La concatenazione semplice ("" + x) da solo 6 cifre ("0.382419"):
+    /// prova con vspscript 3.57.1. Il formato esponenziale si legge con NumberStyles.Float.
+    /// </remarks>
+    private static string Cifre(string espressione) => $"formatFloat( {espressione}, \"e\", 0, 12 )";
+
+    /// <summary>Riga di risultato con numeri noti gia in C#: stringa AngelScript "AIRCODE;tipo;n1;n2;...".</summary>
+    private static string Riga(string tipo, params double[] valori)
+        => ScrittoreScriptVsp.Testo($"{Prefisso};{tipo};" + string.Join(";", valori.Select(ScrittoreScriptVsp.Numero)));
 
     #endregion
 

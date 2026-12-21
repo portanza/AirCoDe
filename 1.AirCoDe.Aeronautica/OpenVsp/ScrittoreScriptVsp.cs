@@ -61,6 +61,10 @@ public static class ScrittoreScriptVsp
     /// Output: nessuno (le righe si aggiungono allo script). Separata da <see cref="Scrivi"/>
     /// perche anche <see cref="ScrittoreScriptVspAero"/> deve costruire la stessa ala:
     /// cosi le regole di traduzione verso OpenVSP stanno in un posto solo (DRY).
+    /// Le variabili AngelScript ("ala", "superficie", "mobili", poi "impostazioniVspAero" di
+    /// <see cref="AggiungiComandi"/>) hanno nomi fissi: per mettere piu superfici nello stesso
+    /// script ognuna va nel suo blocco { } (vedi <see cref="AggiungiBlocco"/>), dove le variabili
+    /// nascono e muoiono senza scontrarsi con quelle della superficie successiva.
     /// </remarks>
     internal static void AggiungiAla(StringBuilder script, DefinizioneAla ala)
     {
@@ -181,26 +185,38 @@ public static class ScrittoreScriptVsp
     /// guadagni e DeflectionAngle nel contenitore "VSPAEROSettings". Ogni copia simmetrica e una
     /// superficie a se: guadagno +1 su entrambe = alettone; -1 sulla copia = flap/equilibratore.
     /// Va chiamata prima di WriteVSPFile, cosi i gruppi restano salvati nel .vsp3.
+    ///
+    /// Scelta delle superfici: confronto ESATTO con il nome che OpenVSP da a ogni copia,
+    /// "&lt;Geom&gt;_Surf&lt;k&gt;_&lt;sub-surface&gt;" (k = 0 la superficie, k = 1 la copia
+    /// simmetrica). Formato stampato da GetAvailableCSNameVec con vspscript 3.57.1 (21 dic 2026):
+    /// "Ala_Surf0_Equilibratore", "Ala_Surf1_Equilibratore", "Piano Orizz_1_Surf0_Equil sx_A",
+    /// "Deriva_Surf0_Timone" (spazi e trattini bassi restano come sono). Cosi un nome contenuto in
+    /// un altro ("Flap" in "Flap_Out") non prende la superficie sbagliata. Se le copie trovate
+    /// non sono quante ci si aspetta, lo script stampa un errore.
     /// </remarks>
     internal static void AggiungiComandi(StringBuilder script, DefinizioneAla ala)
     {
         if (ala.Mobili.Count == 0)
             return;
 
+        int copie = ala.Simmetrica ? 2 : 1;
+
         script.AppendLine("    string impostazioniVspAero = FindContainer( \"VSPAEROSettings\", 0 );");
         for (int k = 0; k < ala.Mobili.Count; k++)
         {
             SuperficieMobile mobile = ala.Mobili[k];
             double guadagnoCopia = mobile.Antisimmetrica ? 1.0 : -1.0;
+            IEnumerable<string> nomiCopie = Enumerable.Range(0, copie).Select(copia => $"disponibili[i] == {Testo($"{ala.Nome}_Surf{copia}_{mobile.Nome}")}");
 
             script.AppendLine("    {");
             script.AppendLine("        int gruppo = CreateVSPAEROControlSurfaceGroup();");
             script.AppendLine($"        SetVSPAEROControlGroupName( {Testo(mobile.Nome)}, gruppo );");
-            /* Le superfici disponibili si scelgono per nome: le due copie simmetriche portano lo stesso. */
+            /* Le superfici disponibili si scelgono per nome esatto, una per copia simmetrica. */
             script.AppendLine("        array<string> disponibili = GetAvailableCSNameVec( gruppo );");
             script.AppendLine("        array<int> scelte;");
             script.AppendLine("        for ( uint i = 0; i < disponibili.size(); i++ )");
-            script.AppendLine($"            if ( disponibili[i].findFirst( {Testo(mobile.Nome)} ) >= 0 ) scelte.push_back( i + 1 );");
+            script.AppendLine($"            if ( {string.Join(" || ", nomiCopie)} ) scelte.push_back( i + 1 );");
+            script.AppendLine($"        if ( scelte.size() != {copie} ) Print( {Testo($"ERRORE AirCoDe: superficie mobile {mobile.Nome} di {ala.Nome}: trovate ")} + scelte.size() + {Testo($" copie su {copie}.")} );");
             script.AppendLine("        AddSelectedToCSGroup( scelte, gruppo );");
             script.AppendLine("        Update();");
             script.AppendLine("        string nomeGruppo = \"ControlSurfaceGroup_\" + gruppo;");
@@ -211,6 +227,26 @@ public static class ScrittoreScriptVsp
             script.AppendLine("    }");
         }
         script.AppendLine("    Update();");
+    }
+
+    /// <summary>
+    /// Aggiunge allo script un blocco { } con le righe scritte da <paramref name="contenuto"/>, rientrate di un livello.
+    /// </summary>
+    /// <remarks>
+    /// Input: script in costruzione, gia dentro main(); azione che scrive il contenuto del blocco
+    /// (con il rientro di main, quattro spazi). Output: nessuno. In AngelScript le variabili
+    /// dichiarate nel blocco valgono solo li: due superfici costruite in due blocchi possono
+    /// usare entrambe la variabile "ala" (regole di visibilita del C++, che AngelScript segue).
+    /// </remarks>
+    internal static void AggiungiBlocco(StringBuilder script, Action<StringBuilder> contenuto)
+    {
+        StringBuilder blocco = new();
+        contenuto(blocco);
+
+        script.AppendLine("    {");
+        foreach (string riga in blocco.ToString().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries))
+            script.AppendLine("    " + riga);
+        script.AppendLine("    }");
     }
 
     /// <summary>Riga SetParmVal per il sub-surface k dell'array "mobili", gruppo SS_Control.</summary>

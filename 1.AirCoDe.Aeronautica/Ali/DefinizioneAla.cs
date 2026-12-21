@@ -152,13 +152,8 @@ public sealed record DefinizioneAla(
         foreach (IGrouping<string, SuperficieMobile> doppio in mobili.GroupBy(m => m.Nome, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1))
             problemi.Add($"Due superfici mobili si chiamano \"{doppio.Key}\": i nomi devono essere diversi.");
 
-        /* In OpenVSP le superfici si scelgono per nome (findFirst): un nome contenuto in un altro
-           prenderebbe anche quella superficie nel suo gruppo di comando. */
-        for (int i = 0; i < mobili.Count; i++)
-            for (int j = 0; j < mobili.Count; j++)
-                if (i != j && !string.Equals(mobili[i].Nome, mobili[j].Nome, StringComparison.OrdinalIgnoreCase)
-                    && mobili[j].Nome.Contains(mobili[i].Nome, StringComparison.OrdinalIgnoreCase))
-                    problemi.Add($"Il nome \"{mobili[i].Nome}\" e contenuto in \"{mobili[j].Nome}\": usa nomi che non si contengano (es. Flap_In, Flap_Out).");
+        /* Un nome contenuto in un altro ("Flap" e "Flap_Out") va bene: lo script OpenVSP sceglie le
+           superfici del gruppo di comando con il nome esatto (ScrittoreScriptVsp.AggiungiComandi). */
 
         /* Due superfici non possono occupare lo stesso tratto di apertura. */
         List<SuperficieMobile> ordinate = [.. mobili.OrderBy(m => m.InizioApertura)];

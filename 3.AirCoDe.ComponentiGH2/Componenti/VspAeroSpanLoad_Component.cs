@@ -175,7 +175,7 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
         #region Calcolo (o ultimo calcolo, se nulla e cambiato)
 
         string percorsoVsp3 = System.IO.Path.Combine(cartellaLavoro, "AirCoDe_VSPAERO.vsp3");
-        string script = ScrittoreScriptVspAero.ScriviCaricoApertura(ala, condizione, percorsoVsp3, Math.Max(strisce, 2));
+        string script = ScrittoreScriptVspAero.ScriviCaricoApertura(ala, condizione, percorsoVsp3, Math.Max(strisce, 2), calcolaDerivate: condizione.InVirata);
 
         if (script != _scriptCalcolato)
         {
