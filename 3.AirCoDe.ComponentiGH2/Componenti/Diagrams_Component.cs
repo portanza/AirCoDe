@@ -3,6 +3,7 @@ using System.Threading;
 using AirCoDe.Aeronautica.Aerodinamica;
 using AirCoDe.Aeronautica.Diagnostica;
 using AirCoDe.Aeronautica.Diagrammi;
+using AirCoDe.Aeronautica.Equilibrio;
 using AirCoDe.Infrastruttura;
 using AirCoDe.Interfaccia;
 using Grasshopper2.Components;
@@ -18,8 +19,15 @@ namespace AirCoDe.Componenti;
 /// </summary>
 /// <remarks>
 /// Input: polare (CDmin, CL di CDmin, AR, e, CLmax, CLmin), massa e superficie, densita,
-/// punto di lavoro (CL e, facoltativa, V), limiti di carico, VNE, interruttori dei diagrammi.
+/// punto di lavoro (CL e, facoltativa, V), limiti di carico, VNE, interruttori dei diagrammi,
+/// in coda la planata equilibrata facoltativa (uscita di Glide Trim).
 /// Output: numeri principali (Emax, discesa minima, velocita notevoli, n) e una sintesi.
+/// Con Glide Trim collegato (diagrammi equilibrati): la polare e quella equilibrata, interpolata sui
+/// punti in trim (<see cref="PolareEquilibrata"/>: CD = c0 + c1 CL + c2 CL^2 -> k = c2,
+/// CLmd = -c1 / (2 c2), CDmin = c0 - c1^2 / (4 c2)), con massa, superficie, densita, gravita e CLmax
+/// della planata; CD min, CL at CD min, Oswald, CL max, Mass, Wing Area e Rho sono ignorati (AR serve
+/// solo a riportare il fattore di Oswald equivalente). I diagrammi disegnano sopra le curve i punti
+/// in trim veri e si aggiunge il diagramma delta_e(V). Senza Glide Trim tutto come prima.
 /// Il calcolo sta in 1.Aeronautica (<see cref="PolareParabolica"/>, <see cref="DiagrammiPrestazioni"/>),
 /// il disegno in <see cref="FinestraDiagrammi"/>: qui c'e solo il cablaggio.
 /// La finestra si apre con doppio clic sul componente o con l'ingresso Show.
@@ -52,6 +60,7 @@ public sealed class Diagrams_Component : ComponenteAirCoDe
     private const int IngressoResistenze = 16;
     private const int IngressoVn = 17;
     private const int IngressoShow = 18;
+    private const int IngressoPlanata = 19;
 
     #endregion
 
@@ -138,6 +147,14 @@ public sealed class Diagrams_Component : ComponenteAirCoDe
             "Open the diagrams window when switched on (double-click on the component does the same).\n(Apre la finestra dei diagrammi quando si accende; il doppio clic sul componente fa lo stesso.)").Set(false);
 
         #endregion
+
+        #region Planata equilibrata
+
+        /* 19 */ inputs.AddGeneric("Glide Trim", "Trim",
+            "Trimmed glide from Glide Trim. Optional: if connected, the polar is fitted on the trimmed points (CD = c0 + c1 CL + c2 CL^2) with their mass, area, density and CL max, the trimmed points are drawn on the curves and the elevator-to-trim diagram is added.\n(Planata equilibrata da Glide Trim. Facoltativa: se collegata, la polare e interpolata sui punti in trim con massa, superficie, densita e CL max della planata, i punti in trim si disegnano sulle curve e si aggiunge il diagramma dell'equilibratore.)",
+            Access.Item, Requirement.MayBeMissing);
+
+        #endregion
     }
 
     /// <inheritdoc />
@@ -179,13 +196,16 @@ public sealed class Diagrams_Component : ComponenteAirCoDe
         Diagramma vn = DiagrammiPrestazioni.InviluppoVn(dati);
         if (Interruttore(accesso, IngressoVn)) diagrammi.Add(vn);
 
+        /* Con la planata equilibrata: diagramma dell'equilibratore di trim. */
+        if (DiagrammiPrestazioni.Equilibratore(dati) is Diagramma equilibratore) diagrammi.Add(equilibratore);
+
         accesso.SetItem(0, emax.Efficienza);
         accesso.SetItem(1, emax.Velocita);
         accesso.SetItem(2, discesaMinima.VelocitaDiscesa);
         accesso.SetItem(3, discesaMinima.Velocita);
         accesso.SetItem(4, vs1);
         accesso.SetItem(5, vn.PuntoEsercizio?.Y ?? double.NaN);
-        accesso.SetTwig(6, [.. Sintesi(polare)], null, null);
+        accesso.SetTwig(6, [.. SintesiPlanata(dati), .. Sintesi(polare)], null, null);
 
         _ultimiDiagrammi = diagrammi;
 
@@ -235,8 +255,31 @@ public sealed class Diagrams_Component : ComponenteAirCoDe
             clMin = null;
         }
 
+        /* Planata equilibrata: la polare viene dal fit sui punti in trim, con i dati della planata. */
+        PlanataEquilibrata? planata = null;
+        if (accesso.GetItem(IngressoPlanata, out object datoPlanata))
+        {
+            if (datoPlanata is not PlanataEquilibrata trovata)
+            {
+                diagnostica.Errore("Glide Trim", "Collega l'uscita Glide Trim del componente Glide Trim.");
+                return null;
+            }
+            planata = trovata;
+        }
+
         try
         {
+            if (planata is not null)
+            {
+                if (planata.Polare is not PolareEquilibrata fit)
+                {
+                    diagnostica.Errore("Glide Trim", "Servono almeno 3 planate ammissibili con CL diversi per interpolare la polare equilibrata.");
+                    return null;
+                }
+                PolareParabolica equilibrata = fit.Polare(planata.Limiti.CLmax, planata.CaricoAlare, planata.Densita, allungamento > 0 ? allungamento : double.NaN);
+                return new DatiPrestazioni(equilibrata, planata.SuperficieRiferimento, clEsercizio, velocita, nPos, nNeg, clMin, vne, planata);
+            }
+
             double caricoAlare = massa * GravitaStandard / superficie;
             PolareParabolica polare = new(cdMin, allungamento, oswald, clMax, clMd, caricoAlare, rho);
             return new DatiPrestazioni(polare, superficie, clEsercizio, velocita, nPos, nNeg, clMin, vne);
@@ -252,6 +295,28 @@ public sealed class Diagrams_Component : ComponenteAirCoDe
     /// <summary>Valore di un interruttore; spento se manca.</summary>
     private static bool Interruttore(IDataAccess accesso, int indice) =>
         accesso.GetItem(indice, out bool acceso) && acceso;
+
+    /// <summary>
+    /// Righe sulla polare equilibrata (vuote senza Glide Trim): fit, ingressi ignorati, confronto
+    /// dei punti notevoli della polare con quelli delle planate in trim.
+    /// </summary>
+    private static IEnumerable<string> SintesiPlanata(DatiPrestazioni dati)
+    {
+        if (dati.Planata is not PlanataEquilibrata planata || planata.Polare is not PolareEquilibrata fit) yield break;
+
+        CultureInfo f = CultureInfo.InvariantCulture;
+        PolareParabolica polare = dati.Polare;
+        yield return string.Format(f, "TRIMMED POLAR / POLARE EQUILIBRATA from Glide Trim: m {0:0.#} kg, S {1:0.###} m2, rho {2:0.#####} kg/m3, CL max {3:0.###} (CD min, CLmd, e, CL max, Mass, Wing Area, Rho ignored)",
+            planata.Massa, planata.SuperficieRiferimento, planata.Densita, planata.Limiti.CLmax);
+        yield return "  " + fit;
+        yield return string.Format(f, "  Parabolic: CDmin {0:0.000000}, CLmd {1:0.0000}, k {2:0.000000}{3}",
+            polare.CDmin, polare.CLResistenzaMinima, polare.K,
+            double.IsFinite(polare.FattoreOswald) ? string.Format(f, ", equivalent e {0:0.###} with AR {1:0.##}", polare.FattoreOswald, polare.Allungamento) : "");
+        if (planata.EfficienzaMassima is PuntoPlanata emax)
+            yield return string.Format(f, "  Trimmed best L/D: E {0:0.00} at {1:0.0} km/h", emax.Efficienza, emax.VelocitaVera * 3.6);
+        if (planata.DiscesaMinima is PuntoPlanata vzMin)
+            yield return string.Format(f, "  Trimmed min sink: Vz {0:0.000} m/s at {1:0.0} km/h", vzMin.VelocitaDiscesa, vzMin.VelocitaVera * 3.6);
+    }
 
     /// <summary>Una riga per punto notevole: nome, CL, CD, E, V.</summary>
     private static IEnumerable<string> Sintesi(PolareParabolica polare) =>

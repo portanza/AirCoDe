@@ -1,5 +1,6 @@
 using System.Globalization;
 using AirCoDe.Aeronautica.Aerodinamica;
+using AirCoDe.Aeronautica.Equilibrio;
 
 namespace AirCoDe.Aeronautica.Diagrammi;
 
@@ -11,6 +12,10 @@ namespace AirCoDe.Aeronautica.Diagrammi;
 /// VelocitaEsercizio null = volo librato al CL di esercizio (V dalla polare).
 /// CLmin null = ramo negativo della polare e stallo negativo del V-n non disegnati.
 /// VNE null = VNE teorica della polare (picchiata in candela, CL = 0).
+/// Planata: planata equilibrata (Glide Trim) facoltativa. Se c'e, la polare e di norma quella
+/// equilibrata interpolata sui suoi punti (<see cref="PolareEquilibrata"/>), i diagrammi disegnano
+/// sopra le curve anche i punti in trim veri e c'e il diagramma dell'equilibratore
+/// (<see cref="DiagrammiPrestazioni.Equilibratore"/>); null = diagrammi come prima, polare a mano.
 /// </remarks>
 public sealed record DatiPrestazioni(
     PolareParabolica Polare,
@@ -20,7 +25,8 @@ public sealed record DatiPrestazioni(
     double FattoreCaricoPositivo,
     double FattoreCaricoNegativo,
     double? CLmin,
-    double? VNE)
+    double? VNE,
+    PlanataEquilibrata? Planata = null)
 {
     /// <summary>Peso W = (W/S) S [N].</summary>
     public double Peso => Polare.CaricoAlare * SuperficieAlare;
@@ -36,6 +42,9 @@ public sealed record DatiPrestazioni(
 /// Formule dagli appunti di Luca (polare parabolica, volo librato, odografa) e Raymer cap. 12 e 17.
 /// Ogni metodo restituisce un <see cref="Diagramma"/>: solo dati, il disegno e altrove.
 /// Velocita: TAS alla densita della polare (con rho0 coincide con la EAS).
+/// Con la planata equilibrata (<see cref="DatiPrestazioni.Planata"/>) polare, odografa e resistenze
+/// hanno in piu la serie dei punti in trim veri (<see cref="RuoloSerie.PuntiCalcolati"/>), e
+/// <see cref="Equilibratore"/> da il diagramma delta_e(V).
 /// </remarks>
 public static class DiagrammiPrestazioni
 {
@@ -65,7 +74,7 @@ public static class DiagrammiPrestazioni
 
         return new Diagramma(
             "Parabolic Polar", "CD", "CL", false,
-            [curva, tangente],
+            [curva, tangente, .. SerieTrim(dati, p => (p.CD, p.CL))],
             [.. notevoli.Select(p => new PuntoNotevoleDiagramma(p.Nome, ComePunto(p)))],
             ComePunto(esercizio),
             AvvisoSuNotevoli(dati, notevoli));
@@ -105,7 +114,7 @@ public static class DiagrammiPrestazioni
 
         return new Diagramma(
             "Hodograph", "Vx [m/s]", "Vz sink [m/s]", true,
-            [curva, tangente],
+            [curva, tangente, .. SerieTrim(dati, p => (p.VelocitaOrizzontale, p.VelocitaDiscesa))],
             [.. notevoli.Select(p => new PuntoNotevoleDiagramma(p.Nome, ComePunto(p)))],
             ComePunto(esercizio),
             AvvisoSuNotevoli(dati, notevoli));
@@ -122,6 +131,8 @@ public static class DiagrammiPrestazioni
     /// CL = (W/S) / q; D_profilo = q S CDmin; D_indotta = q S k (CL - CLmd)^2 (con polare
     /// asimmetrica e la parte che dipende dalla portanza). Da VS1 a 4 VS1: con la rotellina
     /// si allarga la vista.
+    /// Con la planata equilibrata, i suoi punti hanno D = q S CD = W sin(gamma) alla loro V: in planata
+    /// CL = W cos(gamma) / (q S) invece di W / (q S), una differenza sotto lo 0.1% per gamma &lt; 2.5 gradi.
     /// </remarks>
     public static Diagramma Resistenze(DatiPrestazioni dati)
     {
@@ -168,6 +179,7 @@ public static class DiagrammiPrestazioni
                 new SerieDiagramma("Total drag", RuoloSerie.Principale, totale),
                 new SerieDiagramma("Profile drag (CDmin)", RuoloSerie.Secondaria, profilo),
                 new SerieDiagramma("Induced drag (lift dependent)", RuoloSerie.Terziaria, indotta),
+                .. SerieTrim(dati, p => (p.VelocitaVera, 0.5 * p.Densita * p.VelocitaVera * p.VelocitaVera * dati.SuperficieAlare * p.CD)),
             ],
             [Notevole("Stall VS1", polare.CLmax), Notevole("Dmin (Emax)", clEmax), Notevole("Min power", clPotenza)],
             new PuntoDiagramma(vEsercizio, dEsercizio, "Operating point\n" + testoEsercizio),
@@ -285,6 +297,115 @@ public static class DiagrammiPrestazioni
             new PuntoDiagramma(vEsercizio, nEsercizio, "Operating point\n" + Testo(vEsercizio, nEsercizio) + string.Format(Formato, "\nCL = {0:0.000}", dati.CLEsercizio)),
             AvvisoVn(dati, vEsercizio, nEsercizio, vne, va));
     }
+
+    #endregion
+
+    #region Equilibratore
+
+    /// <summary>
+    /// Deflessione dell'equilibratore di trim in funzione della velocita, dalla planata equilibrata.
+    /// </summary>
+    /// <remarks>
+    /// Input: dati con la planata equilibrata (<see cref="DatiPrestazioni.Planata"/>); null se manca.
+    /// Output: delta_e [gradi] dei punti ammissibili in funzione di V [m/s] (linea e punti), i punti
+    /// convergenti ma non ammissibili tratteggiati in grigio (lenti e veloci separati), punti notevoli
+    /// Emax e discesa minima.
+    /// Punto di lavoro: alla V data (interpolazione lineare fra i punti ammissibili) o, senza V,
+    /// al CL di esercizio (interpolazione lineare in CL); assente se cade fuori dai punti ammissibili,
+    /// e allora l'avviso lo dice. Segno di delta_e come negli appunti R19 (positivo con il bordo
+    /// d'uscita in basso, a picchiare): in un velivolo stabile cresce con V.
+    /// </remarks>
+    public static Diagramma? Equilibratore(DatiPrestazioni dati)
+    {
+        if (dati.Planata is not PlanataEquilibrata planata) return null;
+
+        PuntoPlanata[] ammissibili = [.. planata.Curva.Ammissibili.OrderBy(p => p.VelocitaVera)];
+        PuntoPlanata[] altri = [.. planata.Curva.Punti.Where(p => p.Convergente && !p.Ammissibile).OrderBy(p => p.VelocitaVera)];
+
+        PuntoDiagramma ComePunto(PuntoPlanata p, string titolo) => new(p.VelocitaVera, p.DeflessioneGradi, titolo + "\n" + DescriviTrim(p));
+
+        List<SerieDiagramma> serie =
+        [
+            new SerieDiagramma("Elevator to trim", RuoloSerie.Principale, [.. ammissibili.Select(p => ComePunto(p, "Trimmed glide"))]),
+            new SerieDiagramma("Trimmed glides (Glide Trim)", RuoloSerie.PuntiCalcolati, [.. ammissibili.Select(p => ComePunto(p, "Trimmed glide"))]),
+        ];
+        /* Non ammissibili in due tratti separati (sotto e sopra i punti ammissibili): una sola spezzata li unirebbe. */
+        double vPrima = ammissibili.Length > 0 ? ammissibili[0].VelocitaVera : double.PositiveInfinity;
+        PuntoPlanata[] lenti = [.. altri.Where(p => p.VelocitaVera < vPrima)];
+        PuntoPlanata[] veloci = [.. altri.Where(p => p.VelocitaVera >= vPrima)];
+        if (lenti.Length > 0)
+            serie.Add(new SerieDiagramma("NOT admissible (slow)", RuoloSerie.Riferimento, [.. lenti.Select(p => ComePunto(p, "NOT admissible: " + string.Join(" ", p.Motivi)))]));
+        if (veloci.Length > 0)
+            serie.Add(new SerieDiagramma("NOT admissible (fast)", RuoloSerie.Riferimento, [.. veloci.Select(p => ComePunto(p, "NOT admissible: " + string.Join(" ", p.Motivi)))]));
+
+        List<PuntoNotevoleDiagramma> notevoli = [];
+        if (planata.EfficienzaMassima is PuntoPlanata emax) notevoli.Add(new("Emax", ComePunto(emax, "Emax")));
+        if (planata.DiscesaMinima is PuntoPlanata vzMin) notevoli.Add(new("Min sink", ComePunto(vzMin, "Min sink")));
+
+        /* Punto di lavoro: interpolazione lineare in V (se data) o in CL fra i punti ammissibili. */
+        PuntoDiagramma? esercizio = null;
+        string? avviso = ammissibili.Length == 0 ? "NO TRIMMED GLIDE" : null;
+        if (ammissibili.Length >= 2)
+        {
+            double? v = dati.VelocitaEsercizio;
+            double? deflessione = null;
+            if (v is double velocita)
+            {
+                deflessione = Interpola(ammissibili, p => p.VelocitaVera, velocita, p => p.DeflessioneGradi);
+            }
+            else
+            {
+                /* CL decresce con V: si cerca il tratto che contiene il CL di esercizio. */
+                v = Interpola(ammissibili, p => p.CL, dati.CLEsercizio, p => p.VelocitaVera);
+                deflessione = Interpola(ammissibili, p => p.CL, dati.CLEsercizio, p => p.DeflessioneGradi);
+            }
+
+            if (v is double vEsercizio && deflessione is double dEsercizio)
+                esercizio = new PuntoDiagramma(vEsercizio, dEsercizio, string.Format(Formato,
+                    "Operating point (interpolated)\nV = {0:0.0} m/s ({1:0} km/h)\ndelta_e = {2:0.00} deg", vEsercizio, vEsercizio * 3.6, dEsercizio));
+            else
+                avviso = "OUTSIDE TRIMMED RANGE";
+        }
+
+        return new Diagramma(
+            "Elevator to Trim", "V [m/s]", "delta_e [deg]", false,
+            serie, notevoli, esercizio, avviso);
+    }
+
+    /// <summary>
+    /// Interpolazione lineare di y(x) sui punti, nel primo tratto che contiene x; null se x e fuori.
+    /// </summary>
+    private static double? Interpola(IReadOnlyList<PuntoPlanata> punti, Func<PuntoPlanata, double> ascissa, double x, Func<PuntoPlanata, double> ordinata)
+    {
+        for (int i = 1; i < punti.Count; i++)
+        {
+            double xa = ascissa(punti[i - 1]), xb = ascissa(punti[i]);
+            if (x < Math.Min(xa, xb) || x > Math.Max(xa, xb) || xa == xb) continue;
+            double t = (x - xa) / (xb - xa);
+            return ordinata(punti[i - 1]) + t * (ordinata(punti[i]) - ordinata(punti[i - 1]));
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Punti in trim della planata equilibrata come serie di punti (vuota senza planata).
+    /// </summary>
+    /// <remarks>Input: dati e coordinate (x, y) di ogni punto ammissibile. Output: zero o una serie.</remarks>
+    private static IEnumerable<SerieDiagramma> SerieTrim(DatiPrestazioni dati, Func<PuntoPlanata, (double X, double Y)> coordinate)
+    {
+        if (dati.Planata is not PlanataEquilibrata planata || planata.Curva.Ammissibili.Count == 0) yield break;
+        yield return new SerieDiagramma("Trimmed glides (Glide Trim)", RuoloSerie.PuntiCalcolati,
+            [.. planata.Curva.Ammissibili.Select(p =>
+            {
+                (double x, double y) = coordinate(p);
+                return new PuntoDiagramma(x, y, "Trimmed glide\n" + DescriviTrim(p));
+            })]);
+    }
+
+    /// <summary>Testo del mouse per una planata equilibrata: tutti i valori, una riga ciascuno.</summary>
+    private static string DescriviTrim(PuntoPlanata p) => string.Format(Formato,
+        "V = {0:0.0} m/s ({1:0} km/h)\nAoA = {2:0.00} deg\ndelta_e = {3:0.00} deg\ngamma = {4:0.00} deg (down)\ntheta = {5:0.00} deg\nVz = {6:0.000} m/s\nE = {7:0.00}\nCL = {8:0.0000}\nCD = {9:0.00000}",
+        p.VelocitaVera, p.VelocitaVera * 3.6, p.AlfaGradi, p.DeflessioneGradi, p.GammaGradi, p.ThetaGradi, p.VelocitaDiscesa, p.Efficienza, p.CL, p.CD);
 
     #endregion
 
