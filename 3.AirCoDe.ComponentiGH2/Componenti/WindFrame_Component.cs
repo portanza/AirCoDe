@@ -19,9 +19,14 @@ namespace AirCoDe.Componenti;
 /// </summary>
 /// <remarks>
 /// Ingressi allineati a VSPAERO (stessi nomi del file .vspaero): AoA e Beta in gradi, Vinf in m/s,
-/// Rho in kg/m^3. AoA e Beta portano la terna corpo nella terna vento; con angoli nulli coincide
-/// con la terna corpo. Disegna anche la freccia del vento relativo (che arriva lungo -X vento)
-/// e restituisce il vettore velocita, la pressione dinamica e il Mach.
+/// Rho in kg/m^3; in coda la quota Altitude [m], facoltativa. AoA e Beta portano la terna corpo
+/// nella terna vento; con angoli nulli coincide con la terna corpo. Disegna anche la freccia del
+/// vento relativo (che arriva lungo -X vento) e restituisce il vettore velocita, la pressione
+/// dinamica e il Mach.
+/// Quota: se data, Rho, velocita del suono e viscosita vengono dall'ISA (<see cref="AtmosferaIsa"/>),
+/// e la corrente li porta a VSPAERO (Mach e ReCref della quota). Se e data anche Rho, vince Rho
+/// (con un avviso), mentre velocita del suono e viscosita restano quelle della quota. Senza quota,
+/// Mach e Reynolds usano il livello del mare, come prima.
 /// Colore blu, lunghezza 0.65 x scala; vento relativo azzurro.
 /// </remarks>
 [IoId("80b0e3d4-6d2b-499f-9d75-9b32e35c1cee")]
@@ -57,7 +62,10 @@ public sealed class WindFrame_Component : ComponenteTerna
             "Freestream speed in m/s, as Vinf in VSPAERO. Optional: without it no velocity, q or Mach.\n(Velocita della corrente in m/s, come Vinf in VSPAERO. Facoltativo: senza, niente velocita, q e Mach.)",
             Access.Item, Requirement.MayBeMissing);
         /* 6 */ inputs.AddNumber("Rho", "Rho",
-            "Air density in kg/m3, as Rho in VSPAERO; if empty, 1.225 (ISA sea level).\n(Densita dell'aria in kg/m3, come Rho in VSPAERO; se vuoto, 1.225, ISA al livello del mare.)",
+            "Air density in kg/m3, as Rho in VSPAERO; if empty, from Altitude (ISA) or 1.225 (ISA sea level). If given, it wins over Altitude.\n(Densita dell'aria in kg/m3, come Rho in VSPAERO; se vuoto, dalla quota Altitude, ISA, oppure 1.225, ISA al livello del mare. Se data, prevale sulla quota.)",
+            Access.Item, Requirement.MayBeMissing);
+        /* 7 */ inputs.AddNumber("Altitude", "h",
+            "Optional ISA altitude in metres (0 - 11000): density, speed of sound and viscosity from the ISA, so Mach and Reynolds sent to VSPAERO are those of the altitude. Empty = sea level.\n(Quota ISA facoltativa in metri, 0 - 11000: densita, velocita del suono e viscosita dall'ISA, cosi Mach e Reynolds passati a VSPAERO sono quelli della quota. Vuoto = livello del mare.)",
             Access.Item, Requirement.MayBeMissing);
     }
 
@@ -69,14 +77,14 @@ public sealed class WindFrame_Component : ComponenteTerna
         /* 6 */ outputs.AddDot("Relative Wind Label", "WLbl", "Label of the relative wind with Vinf.\n(Etichetta del vento relativo con Vinf.)");
         /* 7 */ outputs.AddVector("Velocity", "V", "Aircraft velocity vector in m/s along X Wind, in Rhino axes.\n(Vettore velocita del velivolo in m/s lungo X vento, negli assi di Rhino.)");
         /* 8 */ outputs.AddNumber("Dynamic Pressure", "q", "Dynamic pressure q = 1/2 Rho Vinf^2 in Pa.\n(Pressione dinamica q = 1/2 Rho Vinf^2 in Pa.)");
-        /* 9 */ outputs.AddNumber("Mach", "Mach", "Mach number with the ISA sea-level speed of sound, as Mach in VSPAERO.\n(Numero di Mach con la velocita del suono ISA al livello del mare, come Mach in VSPAERO.)");
+        /* 9 */ outputs.AddNumber("Mach", "Mach", "Mach number with the ISA speed of sound at Altitude (sea level if empty), as Mach in VSPAERO.\n(Numero di Mach con la velocita del suono ISA alla quota Altitude, al livello del mare se vuota, come Mach in VSPAERO.)");
         /* 10 */ outputs.AddCurve("Angle Diagram", "Diag",
             "V and its body components u, w, v, with the arcs of AoA (in the symmetry plane) and Beta.\n(V e le sue componenti negli assi corpo u, w, v, con gli archi di incidenza, nel piano di simmetria, e di derapata.)", Access.Twig);
         /* 11 */ outputs.AddMesh("Angle Planes", "DPln",
             "Semi-transparent triangles: AoA plane (X Body, projection of V) and Beta plane (projection, V).\n(Triangoli semitrasparenti: piano dell'incidenza, X corpo e proiezione di V, e piano della derapata, proiezione e V.)", Access.Twig);
         /* 12 */ outputs.AddDot("Angle Labels", "DLbl", "Labels V, u, v, w, AoA and Beta.\n(Etichette V, u, v, w, incidenza e derapata.)", Access.Twig);
         /* 13 */ outputs.AddGeneric("Flight Condition", "FC",
-            "AoA, Beta, Vinf, Rho (and Mach) in one item, for the analyses (VSPAERO Span Load); the frame Origin (CG) is the moment reference. Needs Vinf.\n(Incidenza, derapata, Vinf, Rho e Mach in un solo dato, per le analisi; l'origine della terna, il baricentro, e il polo dei momenti. Serve Vinf.)");
+            "AoA, Beta, Vinf, Rho, speed of sound and viscosity (Mach, Reynolds) in one item, for the analyses (VSPAERO Span Load, VSPAERO Polar); the frame Origin (CG) is the moment reference. Needs Vinf.\n(Incidenza, derapata, Vinf, Rho, velocita del suono e viscosita, cioe Mach e Reynolds, in un solo dato, per le analisi; l'origine della terna, il baricentro, e il polo dei momenti. Serve Vinf.)");
     }
 
     /// <inheritdoc />
@@ -145,8 +153,13 @@ public sealed class WindFrame_Component : ComponenteTerna
     }
 
     /// <summary>
-    /// Legge Vinf e Rho: null se Vinf manca; Rho vuoto vale 1.225 kg/m3.
+    /// Legge Vinf, Rho e quota: null se Vinf manca.
     /// </summary>
+    /// <remarks>
+    /// Con la quota: corrente dell'ISA (<see cref="StatoAtmosfera.Corrente"/>: Rho, velocita del suono,
+    /// viscosita della quota); se c'e anche Rho, vince Rho con un avviso. Senza quota: Rho data,
+    /// oppure 1.225 kg/m3, con velocita del suono e viscosita del livello del mare.
+    /// </remarks>
     private static CorrenteAsintotica? LeggiCorrente(IDataAccess accesso, IDiagnostica diagnostica)
     {
         if (!accesso.GetItem(PrimoIngressoAngoli + 2, out double vinf)) return null;
@@ -156,13 +169,38 @@ public sealed class WindFrame_Component : ComponenteTerna
             return null;
         }
 
-        if (!accesso.GetItem(PrimoIngressoAngoli + 3, out double rho)) rho = CorrenteAsintotica.RhoLivelloMare;
-        if (rho <= 0.0)
+        bool conRho = accesso.GetItem(PrimoIngressoAngoli + 3, out double rho);
+        if (conRho && rho <= 0.0)
         {
-            diagnostica.Avviso("Rho non valida", "La densita deve essere positiva: uso 1.225 kg/m3.");
-            rho = CorrenteAsintotica.RhoLivelloMare;
+            diagnostica.Avviso("Rho non valida", "La densita deve essere positiva: la ignoro.");
+            conRho = false;
         }
 
-        return new CorrenteAsintotica(vinf, rho);
+        if (accesso.GetItem(PrimoIngressoAngoli + 4, out double quota))
+        {
+            StatoAtmosfera stato;
+            try
+            {
+                stato = AtmosferaIsa.Da(quota);
+            }
+            catch (ArgumentOutOfRangeException eccezione)
+            {
+                diagnostica.Errore("Altitude", eccezione.Message);
+                return null;
+            }
+
+            foreach (string problema in stato.Valida())
+                diagnostica.Avviso("Altitude", problema);
+
+            CorrenteAsintotica corrente = stato.Corrente(vinf);
+            if (!conRho)
+                return corrente;
+
+            diagnostica.Avviso("Rho e Altitude",
+                $"Date sia Rho sia la quota: vince Rho = {rho:0.#####} kg/m3 (l'ISA a {quota:0} m darebbe {stato.Densita:0.#####}); velocita del suono e viscosita restano quelle della quota.");
+            return corrente with { Rho = rho };
+        }
+
+        return new CorrenteAsintotica(vinf, conRho ? rho : CorrenteAsintotica.RhoLivelloMare);
     }
 }

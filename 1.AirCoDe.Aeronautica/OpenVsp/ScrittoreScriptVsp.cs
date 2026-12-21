@@ -18,6 +18,16 @@ namespace AirCoDe.Aeronautica.OpenVsp;
 public static class ScrittoreScriptVsp
 {
     /// <summary>
+    /// Inizio delle righe d'errore che gli script di AirCoDe stampano quando non trovano quello che cercano.
+    /// </summary>
+    /// <remarks>
+    /// Superficie mobile con un numero di copie simmetriche diverso dall'atteso, gruppo di comando
+    /// non trovato: lo script prosegue (AngelScript non si ferma), ma i risultati non sono quelli
+    /// chiesti. Chi legge l'uscita (<see cref="PolareVspAero.Leggi"/>) deve rifiutarla.
+    /// </remarks>
+    public const string PrefissoErrore = "ERRORE AirCoDe";
+
+    /// <summary>
     /// Genera lo script completo.
     /// </summary>
     /// <remarks>
@@ -216,7 +226,7 @@ public static class ScrittoreScriptVsp
             script.AppendLine("        array<int> scelte;");
             script.AppendLine("        for ( uint i = 0; i < disponibili.size(); i++ )");
             script.AppendLine($"            if ( {string.Join(" || ", nomiCopie)} ) scelte.push_back( i + 1 );");
-            script.AppendLine($"        if ( scelte.size() != {copie} ) Print( {Testo($"ERRORE AirCoDe: superficie mobile {mobile.Nome} di {ala.Nome}: trovate ")} + scelte.size() + {Testo($" copie su {copie}.")} );");
+            script.AppendLine($"        if ( scelte.size() != {copie} ) Print( {Testo($"{PrefissoErrore}: superficie mobile {mobile.Nome} di {ala.Nome}: trovate ")} + scelte.size() + {Testo($" copie su {copie}.")} );");
             script.AppendLine("        AddSelectedToCSGroup( scelte, gruppo );");
             script.AppendLine("        Update();");
             script.AppendLine("        string nomeGruppo = \"ControlSurfaceGroup_\" + gruppo;");

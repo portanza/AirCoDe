@@ -18,6 +18,12 @@ namespace AirCoDe.Aeronautica.OpenVsp;
 /// </remarks>
 public sealed record DerivateStabilitaVspAero(IReadOnlyDictionary<string, double> Valori)
 {
+    /// <summary>Nome del punto neutro nel .stab e nei risultati "VSPAERO_Stab": X_np [m], terna OpenVSP.</summary>
+    public const string NomePuntoNeutro = "X_np";
+
+    /// <summary>Nome del margine statico nel .stab e nei risultati "VSPAERO_Stab": SM, in frazione di cref.</summary>
+    public const string NomeMargineStatico = "SM";
+
     /// <summary>Coefficienti usati in virata: portanza, resistenza, forza laterale, rollio, beccheggio, imbardata.</summary>
     public static readonly string[] CoefficientiVirata = ["CL", "CD", "CS", "CMl", "CMm", "CMn"];
 

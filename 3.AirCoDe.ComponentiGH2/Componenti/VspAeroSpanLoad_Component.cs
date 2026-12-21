@@ -22,7 +22,10 @@ namespace AirCoDe.Componenti;
 /// </summary>
 /// <remarks>
 /// Input: definizione dell'ala (Wing Definition), condizione di volo (Wind Frame), cartella di OpenVSP, cartella
-/// di lavoro, scala del disegno, strisce per semiala, Run.
+/// di lavoro, scala del disegno, strisce per semiala, Run; in coda Stability, che chiede le derivate di
+/// stabilita (-stab) anche in volo rettilineo. Le derivate si calcolano se Stability e vero oppure se la
+/// condizione di volo contiene una virata (CondizioneVolo.Virata): la virata e solo una condizione di
+/// volo, non ha un componente suo.
 /// Output: vettori del carico, curva della distribuzione, nastro colorato, ellisse di confronto, CL (di
 /// VSPAERO e integrato), dati per striscia, sintesi, centro di pressione, fuoco, etichette, diario.
 /// Funzionamento: scrive lo script (<see cref="ScrittoreScriptVspAero"/>), lo esegue con
@@ -77,6 +80,8 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
             "Number of VSPAERO strips along each half wing, shared among the segments by span. More strips: smoother load, longer run.\n(Numero di strisce VSPAERO lungo ogni semiala, ripartite fra i tratti secondo l'apertura. Piu strisce: carico piu liscio, calcolo piu lungo.)").Set(24);
         /* 6 */ inputs.AddBoolean("Run", "Run",
             "Run VSPAERO. With a toggle left on, it reruns at every change of wing or flight condition (a few seconds each); with a button, on demand.\n(Esegue VSPAERO. Con un interruttore acceso riparte a ogni modifica dell'ala o delle condizioni, qualche secondo ciascuna; con un pulsante, a richiesta.)").Set(false);
+        /* 7 */ inputs.AddBoolean("Stability", "Stab",
+            "Also compute the VSPAERO stability derivatives (-stab: derivatives in alpha, beta, p, q, r, neutral point, static margin), shown in Summary. Always on when the flight condition contains a turn. Slower: one extra VSPAERO case per derivative (alpha, beta, p, q, r, Mach, U).\n(Calcola anche le derivate di stabilita di VSPAERO, -stab: derivate in alfa, beta, p, q, r, punto neutro, margine statico, mostrate in Summary. Sempre attivo se la condizione di volo contiene una virata. Piu lento: VSPAERO risolve un caso in piu per derivata, alfa, beta, p, q, r, Mach, U.)").Set(false);
     }
 
     /// <inheritdoc />
@@ -122,7 +127,7 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
 
         #endregion
 
-        #region Virata (Flight Condition da Steady Turn)
+        #region Virata (Flight Condition con CondizioneVolo.Virata)
 
         /* 15 */ outputs.AddNumber("Turn Coefficients", "Cturn",
             "CL, CD, CS, Cl, Cm, Cn in the turn: base case plus VSPAERO stability derivatives times p b/2V, q c/2V, r b/2V (linear). Empty in straight flight.\n(CL, CD, CS, Cl, Cm, Cn in virata: caso base piu derivate di stabilita di VSPAERO per le velocita angolari adimensionali, modello lineare. Vuoto in volo rettilineo.)", Access.Twig);
@@ -169,13 +174,14 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
         accesso.GetItem(4, out double scala);
         accesso.GetItem(5, out int strisce);
         accesso.GetItem(6, out bool esegui);
+        accesso.GetItem(7, out bool stabilita);
 
         #endregion
 
         #region Calcolo (o ultimo calcolo, se nulla e cambiato)
 
         string percorsoVsp3 = System.IO.Path.Combine(cartellaLavoro, "AirCoDe_VSPAERO.vsp3");
-        string script = ScrittoreScriptVspAero.ScriviCaricoApertura(ala, condizione, percorsoVsp3, Math.Max(strisce, 2), calcolaDerivate: condizione.InVirata);
+        string script = ScrittoreScriptVspAero.ScriviCaricoApertura(ala, condizione, percorsoVsp3, Math.Max(strisce, 2), calcolaDerivate: stabilita || condizione.InVirata);
 
         if (script != _scriptCalcolato)
         {
@@ -287,7 +293,8 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
 
         DatiSintesi dati = new(risultato, _coefficientiCalcolati, caratteristiche, condizione, fuocoVsp.X, xCentroPressione, yCentroPressione);
         string sintesiVirata = ScriviVirata(accesso, diagnostica, condizione, risultato, sezioni, caratteristiche, scala, daMetri);
-        accesso.SetItem(10, Sintesi(dati) + sintesiVirata);
+        string sintesiStabilita = stabilita ? SintesiStabilita(diagnostica, condizione, risultato, caratteristiche) : string.Empty;
+        accesso.SetItem(10, Sintesi(dati) + sintesiStabilita + sintesiVirata);
         accesso.SetTwig(11, [.. centriPressione], null, null);
         accesso.SetItem(12, fuoco);
         accesso.SetTwig(13, [.. etichette], null, null);
@@ -340,7 +347,7 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
         if (_coefficientiCalcolati is null)
             diario.Add($"Polare non letta: {percorsoPolare}");
 
-        /* Derivate di stabilita: ci sono solo se lo script le ha chieste (condizione in virata). */
+        /* Derivate di stabilita: ci sono solo se lo script le ha chieste (Stability, o condizione in virata). */
         _derivateCalcolate = DerivateStabilitaVspAero.Leggi(esito.Uscita);
 
         _scriptCalcolato = script;
@@ -410,7 +417,8 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
             return testo.ToString();
         }
 
-        /* Bref = apertura dell'ala; Cref quella stampata da VSPAERO (Sref/Bref con RefFlag = 1). */
+        /* bref = apertura dell'ala; cref = S/b, passata esplicitamente a VSPAERO (RefFlag = 0,
+           RiferimentiVspAero.Da) e riletta dal diario ("Setting Cref to: ..."). */
         double cref = risultato.CordaRiferimento ?? caratteristiche.Superficie / caratteristiche.Apertura;
         Aeronautica.Geometria.Vettore3D adimensionali = virata.VelocitaAngolariAdimensionali(velocita, caratteristiche.Apertura, cref);
         double[] coefficienti = [.. DerivateStabilitaVspAero.CoefficientiVirata.Select(nome => _derivateCalcolate.InVirata(nome, adimensionali)!.Value)];
@@ -438,6 +446,35 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
     #endregion
 
     #region Sintesi
+
+    /// <summary>
+    /// Righe di sintesi delle derivate di stabilita longitudinali (ingresso Stability).
+    /// </summary>
+    /// <remarks>
+    /// Input: diagnostica, condizione di volo (polo = Xcg), risultato (cref), caratteristiche dell'ala.
+    /// Output: testo con CL_alpha, Cm_alpha, Cm_q, punto neutro X_np [m, terna OpenVSP] e margine
+    /// statico SM [frazione di cref] come li scrive VSPAERO nel .stab; avviso se mancano.
+    /// </remarks>
+    private string SintesiStabilita(IDiagnostica diagnostica, CondizioneVolo condizione, RisultatoCaricoApertura risultato, CaratteristicheAla caratteristiche)
+    {
+        System.Text.StringBuilder testo = new();
+        testo.AppendLine();
+        testo.AppendLine();
+        testo.AppendLine("STABILITY / STABILITA (VSPAERO -stab, about the moment ref. / attorno al polo)");
+        if (_derivateCalcolate is null)
+        {
+            diagnostica.Avviso("Stability", "VSPAERO non ha restituito le derivate di stabilita: vedi il diario (righe AIRCODE;STAB).");
+            testo.Append("  Stability derivatives not read / derivate non lette: see Log");
+            return testo.ToString();
+        }
+
+        double cref = risultato.CordaRiferimento ?? caratteristiche.Superficie / caratteristiche.Apertura;
+        testo.AppendLine($"  CL_alpha {_derivateCalcolate.Valore("CL", "Alpha"):F4} /rad   Cm_alpha {_derivateCalcolate.Valore("CMm", "Alpha"):F4} /rad   Cm_q {_derivateCalcolate.Valore("CMm", "q"):F4}");
+        _derivateCalcolate.Valori.TryGetValue(DerivateStabilitaVspAero.NomePuntoNeutro, out double xNeutro);
+        _derivateCalcolate.Valori.TryGetValue(DerivateStabilitaVspAero.NomeMargineStatico, out double margine);
+        testo.Append($"  X_np {xNeutro:F4} m (VSP axes)   SM {margine:F4} cref ({margine:0.0%})   x_CG {condizione.PoloMomenti.X:F4} m   cref {cref:F4} m");
+        return testo.ToString();
+    }
 
     /// <summary>Dati che entrano nella sintesi: risultati, geometria, fuoco e centro di pressione (terna OpenVSP, metri).</summary>
     private sealed record DatiSintesi(

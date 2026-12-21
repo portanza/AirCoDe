@@ -24,6 +24,8 @@ fa piacere sapere come lo usi e cosa ti servirebbe.
 | Wing | Draw | `AirCoDe.Geometria.Ali.CostruttoreAla` + `Aeronautica.Ali.CordaMediaAerodinamica` |
 | OpenVSP Wing Export | VSP | `AirCoDe.Aeronautica.OpenVsp.ScrittoreScriptVsp` + `EsecutoreVspScript` |
 | OpenVSP Wing Import | VSP | `AirCoDe.Aeronautica.OpenVsp.LettoreVsp3` |
+| VSPAERO Span Load | VSP | `AirCoDe.Aeronautica.OpenVsp.ScrittoreScriptVspAero.ScriviCaricoApertura` + `LettoreUscitaVspAero` + `Geometria.Aerodinamica.GeometriaCaricoApertura` |
+| VSPAERO Polar | VSP | `AirCoDe.Aeronautica.OpenVsp.ScrittoreScriptVspAero.ScriviPolare` + `PolareVspAero` (tabella per `Aeronautica.Equilibrio.SolutorePlanata`) |
 | Move Group | Layout | `AirCoDe.Geometria.Posizionamento.PosizionamentoVelivolo` |
 | Moment Arms | Layout | `AirCoDe.Aeronautica.Equilibrio.BracciMomento` + `Geometria.Equilibrio.GeometriaQuote` |
 | Leggi Parametro | Data | `AirCoDe.Aeronautica.MasterDati.LettoreMasterDatiExcel` |
@@ -35,7 +37,7 @@ fa piacere sapere come lo usi e cosa ti servirebbe.
 | Skin | Structure | `AirCoDe.Aeronautica.Strutture.Rivestimento` |
 | Wood Wing Structure | Structure | `AirCoDe.Geometria.Strutture.CostruttoreStrutturaLegno` + `Geometria.Masse.MassaPezzo` |
 | Mass Properties | Mass | `AirCoDe.Aeronautica.Strutture.ElementoMassa` |
-| Earth Frame / Body Frame / Wind Frame | Frames | `AirCoDe.Aeronautica.Riferimenti.TerneVelivolo` + `Geometria.Riferimenti.GeometriaTerne` |
+| Earth Frame / Body Frame / Wind Frame | Frames | `AirCoDe.Aeronautica.Riferimenti.TerneVelivolo` + `Geometria.Riferimenti.GeometriaTerne`; quota del Wind Frame con `Aeronautica.Aerodinamica.AtmosferaIsa` |
 
 ### Struttura dell'ala
 

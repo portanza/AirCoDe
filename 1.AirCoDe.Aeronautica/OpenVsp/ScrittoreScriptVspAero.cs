@@ -30,7 +30,8 @@ public sealed record ScriptPolareVspAero(string Testo, string PercorsoScript, st
 ///    disegnare il carico (prova sull'MDM, 8 dic 2026);
 /// 2. salva e rilegge il .vsp3: VSPAERO lavora sui file accanto al modello, e
 ///    ReadVSPFile fissa il nome del modello;
-/// 3. VSPAEROComputeGeometry con le superfici sottili (vortex lattice, VLM) dell'insieme SET_SHOWN;
+/// 3. VSPAEROComputeGeometry con le superfici sottili (vortex lattice, VLM) dell'insieme SET_SHOWN,
+///    con il Cp slicer spento (CpSliceFlag = 0: AirCoDe non usa le sezioni di Cp);
 /// 4. VSPAEROSweep con Vinf, Rho e Reynolds della condizione di volo, il polo dei momenti
 ///    (Xcg, Ycg, Zcg, di solito il baricentro) e i riferimenti espliciti Sref, bref, cref
 ///    (RefFlag = 0, vedi <see cref="RiferimentiVspAero"/>);
@@ -160,7 +161,8 @@ public static class ScrittoreScriptVspAero
     ///     ogni punto, compresi punto neutro X_np e margine statico SM di VSPAERO);
     ///   nomeFile: radice dei nomi dei file; null = nome unico generato (data, ora e un codice casuale).
     /// Output: <see cref="ScriptPolareVspAero"/>; chi chiama scrive il testo in PercorsoScript, lo
-    /// esegue (<see cref="EsecutoreVspScript"/>) e legge l'uscita con <see cref="PolareVspAero.Leggi"/>.
+    /// esegue (<see cref="EsecutoreVspScript"/>) e legge l'uscita con <see cref="PolareVspAero.Leggi"/>,
+    /// che rifiuta l'uscita se lo script ha stampato righe <see cref="ScrittoreScriptVsp.PrefissoErrore"/>.
     /// Righe stampate: "AIRCODE;REF;Sref;bref;cref;Xcg;Ycg;Zcg", "AIRCODE;POLAR;de;alfa;CL;CDo;CDi;CD;CMy"
     /// (campi Alpha, CLtot, CDo, CDi, CDtot, CMytot del risultato VSPAERO_Polar) e, a richiesta,
     /// "AIRCODE;DERIV;de;alfa;nome;valore" (risultati VSPAERO_Stab, uno per alfa, alfa dal campo FC_AoA_).
@@ -217,7 +219,7 @@ public static class ScrittoreScriptVspAero
             script.AppendLine("    for ( int i = 0; i < GetNumControlSurfaceGroups(); i++ )");
             script.AppendLine($"        if ( GetVSPAEROControlGroupName( i ) == {ScrittoreScriptVsp.Testo(gruppo!.Nome)} )");
             script.AppendLine("            deflessione = FindParm( impostazioniVspAero, \"DeflectionAngle\", \"ControlSurfaceGroup_\" + i );");
-            script.AppendLine($"    if ( deflessione == \"\" ) Print( {ScrittoreScriptVsp.Testo($"ERRORE AirCoDe: gruppo di comando {gruppo.Nome} non trovato.")} );");
+            script.AppendLine($"    if ( deflessione == \"\" ) Print( {ScrittoreScriptVsp.Testo($"{ScrittoreScriptVsp.PrefissoErrore}: gruppo di comando {gruppo.Nome} non trovato.")} );");
         }
 
         #endregion
@@ -374,9 +376,14 @@ public static class ScrittoreScriptVspAero
 
         #endregion
 
-        #region 3. Geometria per VSPAERO (superfici sottili, VLM)
+        #region 3. Geometria per VSPAERO (superfici sottili, VLM), senza Cp slicer
 
         script.AppendLine("    {");
+        /* CpSliceFlag (contenitore VSPAEROSettings, gruppo VSPAERO) vale 1 e il modello ha una sezione
+           di Cp predefinita: dopo ogni VSPAEROSweep OpenVSP lancia "vsploads -slice" sul .adb. AirCoDe
+           non usa le sezioni di Cp. Prova con vspscript 3.57.1 (21 dic 2026, ala + orizzontale + deriva,
+           8 incidenze con -stab, .adb di 40 MB): vsploads ha girato 14 minuti a una CPU senza finire. */
+        script.AppendLine("    SetParmVal( FindParm( FindContainer( \"VSPAEROSettings\", 0 ), \"CpSliceFlag\", \"VSPAERO\" ), 0 );");
         script.AppendLine("    string geometria = \"VSPAEROComputeGeometry\";");
         script.AppendLine("    SetAnalysisInputDefaults( geometria );");
         script.AppendLine("    SetIntAnalysisInput( geometria, \"GeomSet\", {SET_NONE}, 0 );");
@@ -412,6 +419,8 @@ public static class ScrittoreScriptVspAero
         AggiungiNumero(script, "AlphaEnd", incidenze.Numero > 1 ? incidenze.AGradi : incidenze.DaGradi);
         script.AppendLine($"    array<int> puntiAlfa( 1, {incidenze.Numero} );");
         script.AppendLine("    SetIntAnalysisInput( calcolo, \"AlphaNpts\", puntiAlfa, 0 );");
+        /* Mach con la velocita del suono della corrente: quella della quota ISA se la corrente viene
+           dall'atmosfera (Altitude del Wind Frame), altrimenti quella del livello del mare. */
         AggiungiNumero(script, "MachStart", condizioni.Mach);
         AggiungiNumero(script, "BetaStart", condizioni.DerapataGradi);
         /* Corrente in SI: i coefficienti non cambiano, ma il Reynolds (stima di CDo) e le
@@ -422,7 +431,7 @@ public static class ScrittoreScriptVspAero
         AggiungiNumero(script, "Xcg", riferimenti.Polo.X);
         AggiungiNumero(script, "Ycg", riferimenti.Polo.Y);
         AggiungiNumero(script, "Zcg", riferimenti.Polo.Z);
-        /* Il Reynolds si riferisce alla stessa lunghezza dei coefficienti: cref = S/b. */
+        /* Il Reynolds si riferisce alla stessa lunghezza dei coefficienti, cref = S/b, con Rho e mu della corrente. */
         AggiungiNumero(script, "ReCref", condizioni.Reynolds(riferimenti.Cref));
         script.AppendLine("    array<int> unPunto( 1, 1 );");
         script.AppendLine("    SetIntAnalysisInput( calcolo, \"MachNpts\", unPunto, 0 );");

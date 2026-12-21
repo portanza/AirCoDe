@@ -1,11 +1,15 @@
 using System.Globalization;
 using System.Text.Json;
 using AirCoDe.Aeronautica.Aerodinamica;
+using AirCoDe.Aeronautica.Ali;
 using AirCoDe.Aeronautica.Equilibrio;
+using AirCoDe.Aeronautica.Geometria;
+using AirCoDe.Aeronautica.OpenVsp;
 using AirCoDe.Prove;
 
 /*
- * Prove del cantiere B: atmosfera ISA (P9) e planata equilibrata (P5).
+ * Prove del cantiere B: atmosfera ISA (P9), planata equilibrata (P5), corrente in quota e lettura
+ * della polare VSPAERO (senza eseguire OpenVSP: righe di uscita scritte qui).
  * Uso: dotnet run --project Prove/AirCoDe.Prove [-- riferimento_python.json]
  * Il file JSON facoltativo e l'uscita di riferimento_python.py (solve_trim degli appunti
  * eseguito davvero in Python): se c'e, la curva in trim si confronta punto per punto.
@@ -18,6 +22,7 @@ var esito = new Esito();
 ProveAtmosfera.Esegui(esito);
 ProveTabella.Esegui(esito);
 ProvePlanata.Esegui(esito, args.Length > 0 ? args[0] : null);
+ProveVspAero.Esegui(esito);
 
 Console.WriteLine();
 Console.WriteLine($"PROVE: {esito.Passate} passate, {esito.Fallite} fallite.");
@@ -352,4 +357,90 @@ internal static class ProvePlanata
     /// <summary>numpy.linspace(inizio, fine, n).</summary>
     private static double[] Griglia(double inizio, double fine, int n)
         => [.. Enumerable.Range(0, n).Select(i => i == n - 1 ? fine : inizio + i * (fine - inizio) / (n - 1))];
+}
+
+/// <summary>Corrente in quota (Mach e Reynolds dall'ISA) e lettura della polare VSPAERO, senza eseguire OpenVSP.</summary>
+internal static class ProveVspAero
+{
+    /// <summary>Esegue le prove.</summary>
+    public static void Esegui(Esito esito)
+    {
+        Esito.Titolo("VSPAERO - corrente in quota e lettura della polare");
+
+        #region Corrente asintotica
+
+        CorrenteAsintotica livelloMare = new(30.0, 1.0);
+        esito.Verifica("CorrenteAsintotica(Vinf, Rho): a e mu del livello del mare, come prima",
+            Math.Abs(livelloMare.Mach - 30.0 / 340.294) < 1e-15 && Math.Abs(livelloMare.Reynolds(0.88) - 1.0 * 30.0 * 0.88 / 1.7894e-5) < 1e-6 && livelloMare.Quota is null,
+            $"Mach {livelloMare.Mach:0.000000}, Re(0.88 m) {livelloMare.Reynolds(0.88):0}");
+
+        StatoAtmosfera quota = AtmosferaIsa.Da(2000.0);
+        CorrenteAsintotica inQuota = quota.Corrente(30.0);
+        CondizioneVolo condizione = new(0.0, 0.0, inQuota, new Punto3D(0.4, 0.0, 0.0));
+        double reAtteso = quota.Densita * 30.0 * 0.88 / quota.Viscosita;
+        esito.Verifica("StatoAtmosfera.Corrente(V): Mach e Reynolds della quota",
+            Math.Abs(condizione.Mach - 30.0 / quota.VelocitaSuono) < 1e-15 && Math.Abs(condizione.Reynolds(0.88) / reAtteso - 1) < 1e-14
+            && inQuota.Rho == quota.Densita && inQuota.Quota == 2000.0 && inQuota.Valida().Count == 0,
+            $"a {quota.VelocitaSuono:0.000} m/s, Mach {condizione.Mach:0.000000} (livello del mare {30.0 / 340.294:0.000000}), Re(0.88 m) {condizione.Reynolds(0.88):0}");
+
+        #endregion
+
+        #region Script: Mach e ReCref della quota, gruppo sbagliato
+
+        DefinizioneAla ala = new("Ala", 1.31, 0.0, null, 0.25, [new TrattoAla(7.0, 0.45, 0.0, 0.25, 0.0, 0.0, null)], new Punto3D(0, 0, 0), 0.0, true);
+        DefinizioneAla orizzontale = new("Orizzontale", 0.88, 0.0, null, 0.25, [new TrattoAla(1.39, 0.45, 0.0, 0.25, 0.0, 0.0, null)],
+            new Punto3D(6.6, 0, 1.5), 0.0, true, 0.0, [new SuperficieMobile("Equilibratore", TipoSuperficieMobile.Elevator, 0.0, 1.0, 0.35, 0.0)]);
+        DefinizioneAla[] superfici = [ala, orizzontale];
+        string cartella = Path.Combine(Path.GetTempPath(), "AirCoDe", "Prove");
+        ScriptPolareVspAero script = ScrittoreScriptVspAero.ScriviPolare(superfici, condizione, -2, 12, 8, [-10, 0], null, cartella, nomeFile: "prova");
+        /* Stesso formato di ScrittoreScriptVsp.Numero (interno): "R", cultura invariante. */
+        string mach = condizione.Mach.ToString("R", CultureInfo.InvariantCulture), re = condizione.Reynolds(script.Riferimenti.Cref).ToString("R", CultureInfo.InvariantCulture);
+        esito.Verifica("script: MachStart e ReCref della quota", script.Testo.Contains($"ingressoMachStart( 1, {mach} )") && script.Testo.Contains($"ingressoReCref( 1, {re} )"),
+            $"MachStart {mach}, ReCref {re}, cref {script.Riferimenti.Cref:0.####} m");
+
+        string messaggio = "";
+        try { ScrittoreScriptVspAero.ScriviPolare(superfici, condizione, -2, 12, 8, [-10, 0], "Sbagliato", cartella); }
+        catch (ArgumentException eccezione) { messaggio = eccezione.Message; }
+        esito.Verifica("script: gruppo di comando inesistente rifiutato", messaggio.Contains("Sbagliato"), messaggio);
+
+        #endregion
+
+        #region Lettura della polare
+
+        /* Uscita come la stampa vspscript (con lo spazio iniziale che Print aggiunge), 2 deflessioni x 2 alfa. */
+        string[] righe =
+        [
+            " AIRCODE;REF;12.32;14;0.88;0.4;0;0",
+            " AIRCODE;POLAR;-10;0.0e+00;1.0e-01;1.7e-02;1.0e-03;1.8e-02;3.0e-01",
+            " AIRCODE;POLAR;-10;8.0e+00;9.0e-01;2.0e-02;2.0e-02;4.0e-02;-1.0e-01",
+            " AIRCODE;POLAR;0;0.0e+00;1.5e-01;1.7e-02;1.0e-03;1.8e-02;-2.0e-01",
+            " AIRCODE;POLAR;0;8.0e+00;9.5e-01;2.0e-02;2.2e-02;4.2e-02;-6.0e-01",
+            " AIRCODE;DERIV;0;0.0e+00;X_np;8.0e-01",
+            " AIRCODE;DERIV;0;0.0e+00;SM;4.5454545e-01",
+        ];
+        string buona = string.Join("\n", righe);
+        PolareVspAero? polare = PolareVspAero.Leggi(buona, out IReadOnlyList<string> problemi);
+        TabellaAerodinamica? tabella = polare?.Tabella();
+        CoefficientiAerodinamici? meta = tabella?.Coefficienti(4.0, -5.0);
+        esito.Verifica("Leggi: polare, derivate e tabella",
+            polare is not null && problemi.Count == 0 && polare.Righe.Count == 4 && polare.Derivate.Count == 1
+            && polare.Derivate[0].PuntoNeutroX == 0.8 && tabella is not null && Math.Abs(meta!.Value.CL - (0.1 + 0.9 + 0.15 + 0.95) / 4) < 1e-12
+            && tabella.CordaRiferimento == 0.88 && tabella.SuperficieRiferimento == 12.32,
+            polare is null ? string.Join(" | ", problemi) : $"{polare}; tabella al centro della cella CL {meta?.CL:0.0000}, Cm {meta?.Cm:0.0000}");
+
+        /* Gruppo non trovato: le righe POLAR ci sono, ma le deflessioni non sono state applicate. */
+        string conErrore = buona.Replace(righe[0], righe[0] + "\n ERRORE AirCoDe: gruppo di comando Equilibratore non trovato. ");
+        PolareVspAero? rifiutata = PolareVspAero.Leggi(conErrore, out IReadOnlyList<string> problemiErrore);
+        esito.Verifica("Leggi: righe ERRORE AirCoDe -> nessuna polare", rifiutata is null && problemiErrore.Count == 1 && problemiErrore[0].Contains("non trovato"),
+            string.Join(" | ", problemiErrore));
+
+        PolareVspAero? senzaRef = PolareVspAero.Leggi(buona.Replace(righe[0], ""), out IReadOnlyList<string> problemiRef);
+        esito.Verifica("Leggi: senza riga REF -> nessuna polare", senzaRef is null && problemiRef.Count == 1, string.Join(" | ", problemiRef));
+
+        PolareVspAero? unaDeflessione = PolareVspAero.Leggi(string.Join("\n", righe.Take(3)), out _);
+        esito.Verifica("tabella: una sola deflessione segnalata", unaDeflessione is not null && unaDeflessione.ValidaTabella().Count == 1,
+            unaDeflessione?.ValidaTabella().FirstOrDefault() ?? "polare non letta");
+
+        #endregion
+    }
 }
