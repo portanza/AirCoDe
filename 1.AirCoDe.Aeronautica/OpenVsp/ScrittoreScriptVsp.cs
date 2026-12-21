@@ -137,6 +137,8 @@ public static class ScrittoreScriptVsp
         script.AppendLine(Parametro("Y_Rel_Location", "XForm", ala.PosizioneRadice.Y));
         script.AppendLine(Parametro("Z_Rel_Location", "XForm", ala.PosizioneRadice.Z));
         script.AppendLine(Parametro("Y_Rel_Rotation", "XForm", ala.IncidenzaGradi));
+        /* 90 per la deriva: e cosi che OpenVSP fa un piano verticale (APITestSuiteVSPAERO). */
+        script.AppendLine(Parametro("X_Rel_Rotation", "XForm", ala.RotazioneXGradi));
         script.AppendLine("    Update();");
 
         #endregion

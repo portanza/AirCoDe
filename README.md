@@ -20,10 +20,12 @@ fa piacere sapere come lo usi e cosa ti servirebbe.
 |---|---|---|
 | Airfoil From File | Draw | `AirCoDe.Geometria.Profili.RicostruttoreProfilo` |
 | Wing Definition | Draw | `AirCoDe.Aeronautica.Ali.DefinizioneAla` + `Geometria.Ali.AlaConProfili` |
+| Horizontal Tail / Vertical Tail | Draw | come Wing Definition (`Componenti.ComponenteDefinizioneSuperficie`); la deriva e un Wing ruotato di 90 gradi attorno a X, come in OpenVSP |
 | Wing | Draw | `AirCoDe.Geometria.Ali.CostruttoreAla` + `Aeronautica.Ali.CordaMediaAerodinamica` |
 | OpenVSP Wing Export | VSP | `AirCoDe.Aeronautica.OpenVsp.ScrittoreScriptVsp` + `EsecutoreVspScript` |
 | OpenVSP Wing Import | VSP | `AirCoDe.Aeronautica.OpenVsp.LettoreVsp3` |
 | Move Group | Layout | `AirCoDe.Geometria.Posizionamento.PosizionamentoVelivolo` |
+| Moment Arms | Layout | `AirCoDe.Aeronautica.Equilibrio.BracciMomento` + `Geometria.Equilibrio.GeometriaQuote` |
 | Leggi Parametro | Data | `AirCoDe.Aeronautica.MasterDati.LettoreMasterDatiExcel` |
 | Scrivi Parametro | Data | `AirCoDe.Aeronautica.MasterDati.ServizioScritturaParametro` |
 | Baricentro da masse | Mass | `AirCoDe.Geometria.Masse.CalcolatoreBaricentro` |

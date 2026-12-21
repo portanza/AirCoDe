@@ -3,7 +3,6 @@ using AirCoDe.Aeronautica.Aerodinamica;
 using AirCoDe.Aeronautica.Ali;
 using AirCoDe.Aeronautica.Diagnostica;
 using AirCoDe.Aeronautica.OpenVsp;
-using AirCoDe.Geometria;
 using AirCoDe.Geometria.Aerodinamica;
 using AirCoDe.Geometria.Ali;
 using AirCoDe.Geometria.Unita;
@@ -41,7 +40,6 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
     private string? _scriptCalcolato;
     private RisultatoCaricoApertura? _risultatoCalcolato;
     private CoefficientiVspAero? _coefficientiCalcolati;
-    private DerivateStabilitaVspAero? _derivateCalcolate;
     private string[] _diarioCalcolo = [];
 
     #endregion
@@ -119,19 +117,6 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
             "Text dots in the viewport: CP, AC, CL and the two lift distributions.\n(Etichette nel viewport: CP, AC, CL e le due distribuzioni di portanza.)", Access.Twig);
         /* 14 */ outputs.AddText("Log", "Log",
             "Files written and what OpenVSP / VSPAERO printed.\n(File scritti e cosa hanno stampato OpenVSP e VSPAERO.)", Access.Twig);
-
-        #endregion
-
-        #region Virata (Flight Condition da Steady Turn)
-
-        /* 15 */ outputs.AddNumber("Turn Coefficients", "Cturn",
-            "CL, CD, CS, Cl, Cm, Cn in the turn: base case plus VSPAERO stability derivatives times p b/2V, q c/2V, r b/2V (linear). Empty in straight flight.\n(CL, CD, CS, Cl, Cm, Cn in virata: caso base piu derivate di stabilita di VSPAERO per le velocita angolari adimensionali, modello lineare. Vuoto in volo rettilineo.)", Access.Twig);
-        /* 16 */ outputs.AddLine("Local Velocity", "Vloc",
-            "Velocity of each strip quarter chord, V_CG + omega x r, drawn from the quarter chord, length Scale * V_local / Vinf.\n(Velocita del quarto di corda di ogni striscia, V_CG + omega x r, disegnata dal quarto di corda, lunga Scale * V_locale / Vinf.)", Access.Twig);
-        /* 17 */ outputs.AddNumber("Local Airspeed", "Vl",
-            "Airspeed of each strip quarter chord in m/s (rigid-body kinematics).\n(Velocita rispetto all'aria del quarto di corda di ogni striscia in m/s, cinematica del corpo rigido.)", Access.Twig);
-        /* 18 */ outputs.AddNumber("Local AoA", "al",
-            "Kinematic angle of attack of each strip in degrees, atan(w/u) of the local velocity: without twist and without induced angle.\n(Incidenza cinematica di ogni striscia in gradi, atan(w/u) della velocita locale: senza svergolamento e senza incidenza indotta.)", Access.Twig);
 
         #endregion
     }
@@ -248,7 +233,7 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
            baricentro; senza, l'origine del modello. Il Cm e attorno a questo punto. */
         double XRiferimento = condizione.PoloMomenti.X;
 
-        Aeronautica.Geometria.Punto3D fuocoVsp = CordaMediaAerodinamica.Calcola(sezioni).CentroAerodinamico(ala.Simmetrica);
+        Aeronautica.Geometria.Punto3D fuocoVsp = CordaMediaAerodinamica.Calcola(sezioni, ala.AsseApertura).CentroAerodinamico(ala.Simmetrica);
 
         double? xCentroPressione = _coefficientiCalcolati is not null && risultato.CordaRiferimento is double cref
             ? CaricoApertura.AscissaCentroPressione(XRiferimento, _coefficientiCalcolati.Cm, _coefficientiCalcolati.CL, cref)
@@ -286,8 +271,7 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
         #endregion
 
         DatiSintesi dati = new(risultato, _coefficientiCalcolati, caratteristiche, condizione, fuocoVsp.X, xCentroPressione, yCentroPressione);
-        string sintesiVirata = ScriviVirata(accesso, diagnostica, condizione, risultato, sezioni, caratteristiche, scala, daMetri);
-        accesso.SetItem(10, Sintesi(dati) + sintesiVirata);
+        accesso.SetItem(10, Sintesi(dati));
         accesso.SetTwig(11, [.. centriPressione], null, null);
         accesso.SetItem(12, fuoco);
         accesso.SetTwig(13, [.. etichette], null, null);
@@ -326,7 +310,6 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
             _scriptCalcolato = null;
             _risultatoCalcolato = null;
             _coefficientiCalcolati = null;
-            _derivateCalcolate = null;
             _diarioCalcolo = [.. diario];
             diagnostica.Errore("VSPAERO", esito.Riuscita
                 ? "VSPAERO non ha restituito CL e carico: vedi il diario nel file dello script e nella cartella di lavoro."
@@ -340,99 +323,10 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
         if (_coefficientiCalcolati is null)
             diario.Add($"Polare non letta: {percorsoPolare}");
 
-        /* Derivate di stabilita: ci sono solo se lo script le ha chieste (condizione in virata). */
-        _derivateCalcolate = DerivateStabilitaVspAero.Leggi(esito.Uscita);
-
         _scriptCalcolato = script;
         _risultatoCalcolato = risultato;
         _diarioCalcolo = [.. diario];
         return true;
-    }
-
-    #endregion
-
-    #region Virata
-
-    /// <summary>
-    /// Uscite della virata: coefficienti in virata, velocita e incidenze locali; restituisce il testo per la sintesi.
-    /// </summary>
-    /// <remarks>
-    /// Input: condizione di volo (con o senza virata), risultato, sezioni, caratteristiche dell'ala, scala
-    /// in metri, trasformazione metri -> documento. Output: uscite 15-18 e righe di sintesi.
-    /// Le velocita locali si calcolano sempre (in volo rettilineo sono tutte uguali a V); i coefficienti in
-    /// virata solo con la virata e le derivate di VSPAERO.
-    /// </remarks>
-    private string ScriviVirata(IDataAccess accesso, IDiagnostica diagnostica, CondizioneVolo condizione,
-        RisultatoCaricoApertura risultato, IReadOnlyList<SezioneAla> sezioni, CaratteristicheAla caratteristiche,
-        double scala, Transform daMetri)
-    {
-        #region Velocita locali (cinematica del corpo rigido)
-
-        double velocita = condizione.Corrente.Vinf;
-        List<Line> vettori = [];
-        List<double> moduli = [];
-        List<double> incidenze = [];
-        foreach (StazioneCarico stazione in risultato.Stazioni)
-        {
-            Aeronautica.Geometria.Punto3D quartoCorda = CaricoApertura.Stazione(sezioni, stazione.Y).QuartoCorda;
-            Aeronautica.Geometria.Vettore3D velocitaPunto = VelocitaLocali.VelocitaPuntoCorpo(condizione, quartoCorda);
-            moduli.Add(velocitaPunto.Modulo);
-            incidenze.Add(VelocitaLocali.IncidenzaCinematica(velocitaPunto) * 180.0 / Math.PI);
-
-            /* Freccia in metri nella terna di Rhino, lunga Scale * V_locale / Vinf, poi nel documento. */
-            Point3d inizio = CostruttoreAla.PuntoRhino(quartoCorda);
-            Vector3d direzione = Aeronautica.Riferimenti.TerneVelivolo.DaCorpoARhino(velocitaPunto).AlVettore3d() * (scala / velocita);
-            Line freccia = new(inizio, inizio + direzione);
-            freccia.Transform(daMetri);
-            vettori.Add(freccia);
-        }
-
-        accesso.SetTwig(16, [.. vettori], null, null);
-        accesso.SetTwig(17, [.. moduli], null, null);
-        accesso.SetTwig(18, [.. incidenze], null, null);
-
-        #endregion
-
-        if (condizione.Virata is not VirataStazionaria virata || !condizione.InVirata)
-            return string.Empty;
-
-        #region Coefficienti in virata (derivate di stabilita)
-
-        System.Text.StringBuilder testo = new();
-        testo.AppendLine();
-        testo.AppendLine();
-        testo.AppendLine("TURN / VIRATA (VSPAERO stability derivatives, linear / derivate di stabilita, lineare)");
-
-        if (_derivateCalcolate is null || !_derivateCalcolate.Completa)
-        {
-            diagnostica.Avviso("Turn", "VSPAERO non ha restituito le derivate rispetto a p, q, r: vedi il diario (righe AIRCODE;STAB).");
-            testo.Append("  Stability derivatives not read / derivate non lette: see Log");
-            return testo.ToString();
-        }
-
-        /* Bref = apertura dell'ala; Cref quella stampata da VSPAERO (Sref/Bref con RefFlag = 1). */
-        double cref = risultato.CordaRiferimento ?? caratteristiche.Superficie / caratteristiche.Apertura;
-        Aeronautica.Geometria.Vettore3D adimensionali = virata.VelocitaAngolariAdimensionali(velocita, caratteristiche.Apertura, cref);
-        double[] coefficienti = [.. DerivateStabilitaVspAero.CoefficientiVirata.Select(nome => _derivateCalcolate.InVirata(nome, adimensionali)!.Value)];
-        accesso.SetTwig(15, coefficienti, null, null);
-
-        double qS = condizione.Corrente.PressioneDinamica * caratteristiche.Superficie;
-        double baseCL = _derivateCalcolate.Valore("CL", "Total")!.Value;
-        double baseCD = _derivateCalcolate.Valore("CD", "Total")!.Value;
-        testo.AppendLine($"  p^ = pb/2V {adimensionali.X:F5}   q^ = qc/2V {adimensionali.Y:F5}   r^ = rb/2V {adimensionali.Z:F5}");
-        testo.AppendLine($"  CL  {baseCL:F4} -> {coefficienti[0]:F4}    L {qS * coefficienti[0]:F0} N");
-        testo.AppendLine($"  CD  {baseCD:F5} -> {coefficienti[1]:F5}    D {qS * coefficienti[1]:F1} N");
-        testo.AppendLine($"  CS  {coefficienti[2]:F5}   Cl {coefficienti[3]:F5}   Cm {coefficienti[4]:F5}   Cn {coefficienti[5]:F5}");
-        testo.AppendLine($"  Cl_p {_derivateCalcolate.Valore("CMl", "p"):F4}  Cn_r {_derivateCalcolate.Valore("CMn", "r"):F4}  Cm_q {_derivateCalcolate.Valore("CMm", "q"):F4}  (damping / smorzamento)");
-
-        double fattoreCarico = virata.FattoreCaricoCoordinato(velocita);
-        testo.Append($"  Coordinated n {fattoreCarico:F3}");
-        if (virata.PortanzaRichiesta(velocita) is double portanza)
-            testo.Append($"   CL required / richiesto {portanza / qS:F4} (L {portanza:F0} N)");
-
-        #endregion
-
-        return testo.ToString();
     }
 
     #endregion

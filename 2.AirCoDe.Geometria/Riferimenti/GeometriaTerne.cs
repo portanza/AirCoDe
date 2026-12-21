@@ -65,24 +65,29 @@ public static class GeometriaTerne
     /// La punta del cono sta in fondo all'asse; il cono e lungo <paramref name="lunghezzaPunta"/>.
     /// </summary>
     /// <remarks>
-    /// In RhinoCommon il piano di un <see cref="Cone"/> ha l'origine nel VERTICE e l'asse Z
-    /// che va verso la base. Quindi: piano con origine nella punta dell'asse e Z rivolto
-    /// all'indietro (-direzione); la base cade a "altezza" dalla punta, dove finisce il fusto.
+    /// Ogni cono e costruito da <see cref="Punta"/>: la base cade dove finisce il fusto.
     /// </remarks>
     public static Mesh[] PunteFrecce(this TernaRiferimento terna, Point3d origine, double lunghezza, double lunghezzaPunta)
     {
-        double altezza = lunghezzaPunta;
-        double raggio = RapportoRaggioPunta * lunghezzaPunta;
-
         return
         [
-            .. Direzioni(terna).Select(direzione =>
-            {
-                Point3d punta = origine + direzione * lunghezza;
-                Cone cono = new(new Plane(punta, -direzione), altezza, raggio);
-                return Mesh.CreateFromCone(cono, 1, FacceAttornoPunta, true) ?? new Mesh();
-            }),
+            .. Direzioni(terna).Select(direzione => Punta(origine + direzione * lunghezza, direzione, lunghezzaPunta)),
         ];
+    }
+
+    /// <summary>
+    /// Una punta di freccia: cono chiuso (mesh) con il vertice in <paramref name="vertice"/>,
+    /// rivolto nella direzione <paramref name="direzione"/>, lungo <paramref name="lunghezza"/>.
+    /// </summary>
+    /// <remarks>
+    /// In RhinoCommon il piano di un <see cref="Cone"/> ha l'origine nel VERTICE e l'asse Z
+    /// che va verso la base: quindi Z = -direzione. Raggio = un terzo della lunghezza.
+    /// Usata dalle terne e dalle quote (Moment Arms): una sola definizione di freccia (DRY).
+    /// </remarks>
+    public static Mesh Punta(Point3d vertice, Vector3d direzione, double lunghezza)
+    {
+        Cone cono = new(new Plane(vertice, -direzione), lunghezza, RapportoRaggioPunta * lunghezza);
+        return Mesh.CreateFromCone(cono, 1, FacceAttornoPunta, true) ?? new Mesh();
     }
 
     /// <summary>
@@ -130,9 +135,8 @@ public static class GeometriaTerne
         Point3d punta = origine + asseX * (FrazionePuntaVento * lunghezza);
         Point3d basePunta = punta + asseX * lunghezzaPunta;
 
-        // Cono con il vertice verso il velivolo: il piano ha origine nel vertice e Z verso la base (+X vento).
-        Cone cono = new(new Plane(punta, asseX), lunghezzaPunta, RapportoRaggioPunta * lunghezzaPunta);
-        Mesh punte = Mesh.CreateFromCone(cono, 1, FacceAttornoPunta, true) ?? new Mesh();
+        // Cono con il vertice verso il velivolo: punta in direzione -X vento.
+        Mesh punte = Punta(punta, -asseX, lunghezzaPunta);
 
         return (new Line(inizio, basePunta), punte, inizio + asseX * (FrazioneDistanzaEtichetta * lunghezza));
     }

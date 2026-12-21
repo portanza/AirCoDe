@@ -59,13 +59,15 @@ public sealed record CordaMediaAerodinamica(
     /// Calcola la MAC integrando tratto per tratto.
     /// </summary>
     /// <remarks>
-    /// Input: sezioni della semiala destra, dalla radice (almeno due).
-    /// Output: la MAC collocata. Su ogni tratto corda, bordo d'entrata e vettore corda
+    /// Input: sezioni della semiala destra, dalla radice (almeno due), e direzione dell'apertura
+    /// della superficie (<see cref="DefinizioneAla.AsseApertura"/>: Y per un'ala, Z per una deriva).
+    /// Output: la MAC collocata. L'apertura "in pianta" di ogni tratto e la sua proiezione
+    /// sull'asse dell'apertura: per l'ala e la proiezione su Y, per la deriva l'altezza. Su ogni tratto corda, bordo d'entrata e vettore corda
     /// variano in modo lineare con y, quindi gli integrali sono esatti:
     ///   integrale di c f dy = bp [c0 f0 / 3 + (c0 f1 + c1 f0) / 6 + c1 f1 / 3]
     /// con bp apertura del tratto in pianta.
     /// </remarks>
-    public static CordaMediaAerodinamica Calcola(IReadOnlyList<SezioneAla> sezioni)
+    public static CordaMediaAerodinamica Calcola(IReadOnlyList<SezioneAla> sezioni, Vettore3D asseApertura)
     {
         if (sezioni.Count < 2)
             throw new ArgumentException("Servono almeno due sezioni.", nameof(sezioni));
@@ -81,7 +83,7 @@ public sealed record CordaMediaAerodinamica(
             SezioneAla esterna = sezioni[i];
             double c0 = interna.Corda;
             double c1 = esterna.Corda;
-            double aperturaPianta = Math.Abs(esterna.BordoEntrata.Y - interna.BordoEntrata.Y);
+            double aperturaPianta = Math.Abs(Proiezione(esterna.BordoEntrata, interna.BordoEntrata, asseApertura));
 
             superficie += aperturaPianta * (c0 + c1) / 2.0;
             integraleCordaQuadra += aperturaPianta * (c0 * c0 + c0 * c1 + c1 * c1) / 3.0;
@@ -102,7 +104,7 @@ public sealed record CordaMediaAerodinamica(
             bordoEntrataMac,
             integraleVettoreCorda.Normalizza(),
             integraleCordaQuadra / superficie,
-            Math.Abs(bordoEntrataMac.Y - sezioni[0].BordoEntrata.Y));
+            Math.Abs(Proiezione(bordoEntrataMac, sezioni[0].BordoEntrata, asseApertura)));
     }
 
     #endregion
@@ -116,6 +118,13 @@ public sealed record CordaMediaAerodinamica(
         double peso11 = aperturaPianta * c0 / 6.0 + aperturaPianta * c1 / 3.0;
         // c0 f0/3 + (c0 f1 + c1 f0)/6 + c1 f1/3 = f0 (c0/3 + c1/6) + f1 (c0/6 + c1/3)
         return Somma(Scala(f0, peso00), Scala(f1, peso11));
+    }
+
+    /// <summary>Componente del segmento da <paramref name="da"/> ad <paramref name="a"/> lungo l'asse (versore).</summary>
+    private static double Proiezione(Punto3D a, Punto3D da, Vettore3D asse)
+    {
+        Vettore3D versore = asse.Normalizza();
+        return (a.X - da.X) * versore.X + (a.Y - da.Y) * versore.Y + (a.Z - da.Z) * versore.Z;
     }
 
     private static Vettore3D AVettore(Punto3D punto) => new(punto.X, punto.Y, punto.Z);

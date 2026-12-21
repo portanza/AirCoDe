@@ -131,8 +131,8 @@ public static class LettoreVsp3
         XElement? posizione = contenitore.Element("XForm");
         XElement? simmetria = contenitore.Element("Sym");
 
-        if (Valore(posizione, "X_Rel_Rotation") != 0.0 || Valore(posizione, "Z_Rel_Rotation") != 0.0)
-            avvisi.Add("Rotazioni attorno a X o Z ignorate: AirCoDe usa solo Y_Rel_Rotation (calettamento).");
+        if (Valore(posizione, "Z_Rel_Rotation") != 0.0)
+            avvisi.Add("Rotazione attorno a Z ignorata: AirCoDe usa Y_Rel_Rotation (calettamento) e X_Rel_Rotation (deriva).");
 
         int bitSimmetria = (int)Valore(simmetria, "Sym_Planar_Flag");
         if ((bitSimmetria & ~2) != 0)
@@ -152,7 +152,8 @@ public static class LettoreVsp3
                 Valore(posizione, "Y_Rel_Location"),
                 Valore(posizione, "Z_Rel_Location")),
             Valore(posizione, "Y_Rel_Rotation"),
-            (bitSimmetria & 2) != 0);
+            (bitSimmetria & 2) != 0,
+            Valore(posizione, "X_Rel_Rotation"));
 
         IReadOnlyList<string> problemi = ala.Valida();
         if (problemi.Count > 0)

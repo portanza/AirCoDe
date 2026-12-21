@@ -17,8 +17,10 @@ namespace AirCoDe.Aeronautica.Ali;
 /// 2. Twist: ogni sezione ruota attorno a un asse parallelo a Y che passa per il punto a
 ///    PosizioneTwist della sua corda. Il profilo resta nel piano XZ, quindi lo
 ///    svergolamento letto nella direzione del volo e esattamente quello impostato.
-/// 3. Incidenza: tutta l'ala ruota attorno al bordo d'entrata di radice, poi trasla in
-///    PosizioneRadice.
+/// 3. Incidenza: tutta l'ala ruota attorno al bordo d'entrata di radice.
+/// 4. Rotazione attorno a X (RotazioneXGradi, 90 per la deriva), sempre attorno al LE di
+///    radice, poi traslazione in PosizioneRadice. L'ordine 3-4 e quello di OpenVSP: le
+///    rotazioni del gruppo XForm si applicano nell'ordine Z, Y, X (manuale XForm di OpenVSP).
 /// Cabrare (LE in alto) e una rotazione positiva attorno a +Y: con X verso coda la corda
 /// passa da (1, 0, 0) a (cos a, 0, -sin a), cioe il bordo d'uscita scende.
 /// </remarks>
@@ -41,6 +43,7 @@ public static class CalcolatoreSezioniAla
 
         Punto3D[] bordiEntrataPianta = BordiEntrataSenzaTwist(ala);
         double incidenza = Radianti(ala.IncidenzaGradi);
+        double rotazioneX = Radianti(ala.RotazioneXGradi);
 
         SezioneAla[] sezioni = new SezioneAla[ala.NumeroSezioni];
 
@@ -57,10 +60,11 @@ public static class CalcolatoreSezioniAla
             Vettore3D direzioneSpessore = Cabra(Vettore3D.AsseZ, twist);
             Punto3D bordoEntrata = centroTwist.Trasla(direzioneCorda, -ala.PosizioneTwist * corda);
 
-            /* Incidenza dell'ala attorno all'origine locale (LE di radice), poi traslazione. */
-            bordoEntrata = Colloca(Cabra(bordoEntrata, incidenza), ala.PosizioneRadice);
-            direzioneCorda = Cabra(direzioneCorda, incidenza);
-            direzioneSpessore = Cabra(direzioneSpessore, incidenza);
+            /* Incidenza, poi rotazione attorno a X, entrambe attorno all'origine locale (LE di
+               radice); infine la traslazione nella posizione della superficie. */
+            bordoEntrata = Colloca(RuotaAttornoX(Cabra(bordoEntrata, incidenza), rotazioneX), ala.PosizioneRadice);
+            direzioneCorda = Cabra(direzioneCorda, incidenza).RuotaAttorno(Vettore3D.AsseX, rotazioneX);
+            direzioneSpessore = Cabra(direzioneSpessore, incidenza).RuotaAttorno(Vettore3D.AsseX, rotazioneX);
 
             sezioni[i] = new SezioneAla(
                 i,
@@ -134,6 +138,19 @@ public static class CalcolatoreSezioniAla
     private static Punto3D Cabra(Punto3D punto, double angoloRadianti)
     {
         Vettore3D ruotato = Cabra(new Vettore3D(punto.X, punto.Y, punto.Z), angoloRadianti);
+        return new Punto3D(ruotato.X, ruotato.Y, ruotato.Z);
+    }
+
+    /// <summary>
+    /// Ruota un punto attorno all'asse X passante per l'origine, regola della mano destra.
+    /// </summary>
+    /// <remarks>
+    /// Input: punto locale e angolo in radianti. Output: punto ruotato. Con 90 gradi l'asse Y
+    /// va in +Z: e cosi che OpenVSP rende verticale una deriva (X_Rel_Rotation = 90).
+    /// </remarks>
+    private static Punto3D RuotaAttornoX(Punto3D punto, double angoloRadianti)
+    {
+        Vettore3D ruotato = new Vettore3D(punto.X, punto.Y, punto.Z).RuotaAttorno(Vettore3D.AsseX, angoloRadianti);
         return new Punto3D(ruotato.X, ruotato.Y, ruotato.Z);
     }
 

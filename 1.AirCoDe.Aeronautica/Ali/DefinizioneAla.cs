@@ -17,6 +17,7 @@ namespace AirCoDe.Aeronautica.Ali;
 ///   Tratti[i-1]    -> XSec_i
 ///   PosizioneRadice  -> X/Y/Z_Rel_Location (XForm), in terna OpenVSP
 ///   IncidenzaGradi   -> Y_Rel_Rotation (XForm), positiva cabra
+///   RotazioneXGradi  -> X_Rel_Rotation (XForm): 0 per ala e piano orizzontale, 90 per la deriva
 ///   Simmetrica       -> Sym_Planar_Flag = XZ (Sym)
 ///
 /// La terna e quella di OpenVSP (X verso coda, Y verso l'ala destra, Z in alto): la mappa
@@ -41,8 +42,33 @@ public sealed record DefinizioneAla(
     /* Calettamento dell'intera ala, positivo cabra, attorno al bordo d'entrata di radice. */
     double IncidenzaGradi,
     /* true = ala simmetrica rispetto al piano XZ (si costruisce anche la semiala sinistra). */
-    bool Simmetrica)
+    bool Simmetrica,
+    /* Rotazione dell'intera superficie attorno all'asse X (rollio), positiva destrorsa, attorno al LE
+       di radice. 90 = deriva: l'apertura (Y locale) diventa verticale verso l'alto (+Z), come
+       X_Rel_Rotation = 90 di OpenVSP. Facoltativa: le ali gia scritte restano a 0. */
+    double RotazioneXGradi = 0.0)
 {
+    #region Orientamento
+
+    /// <summary>
+    /// Direzione dell'apertura della semiala destra nella terna OpenVSP, prima di diedro e freccia.
+    /// </summary>
+    /// <remarks>
+    /// Input: nessuno. Output: l'asse Y ruotato di <see cref="RotazioneXGradi"/> attorno a X:
+    /// (0, cos r, sin r). Per un'ala e (0, 1, 0), per una deriva (0, 0, 1). Serve per misurare
+    /// l'apertura "in pianta" nel piano della superficie, qualunque sia il suo orientamento.
+    /// </remarks>
+    public Vettore3D AsseApertura
+    {
+        get
+        {
+            double rotazione = RotazioneXGradi * Math.PI / 180.0;
+            return new Vettore3D(0.0, Math.Cos(rotazione), Math.Sin(rotazione));
+        }
+    }
+
+    #endregion
+
     #region Lettura per sezione
 
     /// <summary>Numero di sezioni: una in piu dei tratti (la radice).</summary>
@@ -118,5 +144,6 @@ public sealed record DefinizioneAla(
     /// Riassunto leggibile, mostrato da Grasshopper quando si guarda il dato.
     /// </summary>
     public override string ToString()
-        => $"Wing \"{Nome}\": {Tratti.Count} segment(s), root chord {CordaRadice:G4}" + (Simmetrica ? ", symmetric" : "");
+        => $"Wing \"{Nome}\": {Tratti.Count} segment(s), root chord {CordaRadice:G4}" + (Simmetrica ? ", symmetric" : "")
+           + (RotazioneXGradi != 0.0 ? $", X rotation {RotazioneXGradi:G4} deg" : "");
 }

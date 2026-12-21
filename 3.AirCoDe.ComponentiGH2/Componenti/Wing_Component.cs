@@ -189,7 +189,7 @@ public sealed class Wing_Component : ComponenteAirCoDe
         #region Corda media, fuoco e dati
 
         /* Calcolati nel dominio (metri, terna OpenVSP), portati in Rhino solo per disegnarli. */
-        CordaMediaAerodinamica mac = CordaMediaAerodinamica.Calcola(sezioni);
+        CordaMediaAerodinamica mac = CordaMediaAerodinamica.Calcola(sezioni, ala.AsseApertura);
         Aeronautica.Geometria.Punto3D fuocoVsp = mac.CentroAerodinamico(ala.Simmetrica);
         Transform daMetri = UnitaDocumento.DaMetri();
 
