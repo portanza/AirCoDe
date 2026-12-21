@@ -69,13 +69,16 @@ public static class ScrittoreScriptVspAero
     /// "AIRCODE;STAB;nome;valore" lette da <see cref="DerivateStabilitaVspAero.Leggi"/>): servono
     /// per la virata, ma le chiede chi chiama, non le decide la condizione di volo.
     /// Output: testo dello script. Righe stampate: "AIRCODE;CL;valore" (CLtot, ultimo valore della
-    /// storia delle iterazioni) e "AIRCODE;LOAD;Yavg;cl;cdi" per ogni striscia (risultato VSPAERO_Load).
+    /// storia delle iterazioni) e "AIRCODE;LOAD;Yavg;cl;cdi;VortexSheet;Xavg;Zavg;dSpan;dArea;cd" per
+    /// ogni striscia (risultato VSPAERO_Load). altreSuperfici: piani di coda e deriva nello stesso
+    /// calcolo, cosi la coda sente la scia dell'ala; il riferimento resta l'ala.
     /// Riferimenti: Sref = S, bref = b, cref = S/b dell'ala (<see cref="RiferimentiVspAero.Da"/>);
     /// VSPAERO li stampa nel diario ("Setting Cref to: ...").
     /// </remarks>
-    public static string ScriviCaricoApertura(DefinizioneAla ala, CondizioneVolo condizioni, string percorsoVsp3, int strisceSemiala, bool calcolaDerivate)
+    public static string ScriviCaricoApertura(DefinizioneAla ala, CondizioneVolo condizioni, string percorsoVsp3, int strisceSemiala, bool calcolaDerivate,
+        IReadOnlyList<DefinizioneAla>? altreSuperfici = null)
     {
-        IReadOnlyList<string> problemi = ala.Valida();
+        IReadOnlyList<string> problemi = [.. ala.Valida(), .. (altreSuperfici ?? []).SelectMany(superficie => superficie.Valida())];
         if (problemi.Count > 0)
             throw new ArgumentException(string.Join(" ", problemi), nameof(ala));
 
@@ -87,7 +90,9 @@ public static class ScrittoreScriptVspAero
         script.AppendLine("void main()");
         script.AppendLine("{");
 
-        AggiungiModello(script, [ala], null, percorsoVsp3, strisceSemiala);
+        /* Ala per prima (foglio 1, superficie di riferimento), poi le altre nell'ordine dato:
+           piano orizzontale, deriva... VSPAERO numera i VortexSheet nello stesso ordine. */
+        AggiungiModello(script, [ala, .. altreSuperfici ?? []], null, percorsoVsp3, strisceSemiala);
 
         #region Derivate di stabilita (a richiesta) e calcolo a un punto
 
@@ -128,9 +133,20 @@ public static class ScrittoreScriptVspAero
         script.AppendLine("    array<double> y = GetDoubleResults( carichi, \"Yavg\" );");
         script.AppendLine("    array<double> clSezione = GetDoubleResults( carichi, \"cl\" );");
         script.AppendLine("    array<double> cdiSezione = GetDoubleResults( carichi, \"cdi\" );");
+        /* Campi per separare le superfici e pesare le strisce (nomi dalla documentazione interna di
+           vspscript 3.57.1). VortexSheet puo essere salvato come intero: si prova anche cosi. */
+        script.AppendLine("    array<double> foglio = GetDoubleResults( carichi, \"VortexSheet\" );");
+        script.AppendLine("    if ( foglio.length() == 0 ) { array<int> fogliInteri = GetIntResults( carichi, \"VortexSheet\" ); for ( uint k = 0; k < fogliInteri.length(); k++ ) foglio.push_back( fogliInteri[k] ); }");
+        script.AppendLine("    array<double> xStriscia = GetDoubleResults( carichi, \"Xavg\" );");
+        script.AppendLine("    array<double> zStriscia = GetDoubleResults( carichi, \"Zavg\" );");
+        script.AppendLine("    array<double> larghezza = GetDoubleResults( carichi, \"dSpan\" );");
+        script.AppendLine("    array<double> area = GetDoubleResults( carichi, \"dArea\" );");
+        script.AppendLine("    array<double> cdSezione = GetDoubleResults( carichi, \"cd\" );");
         script.AppendLine("    for ( uint i = 0; i < y.length(); i++ )");
         script.AppendLine("    {");
-        script.AppendLine($"        Print( \"{Prefisso};LOAD;\" + y[i] + \";\" + clSezione[i] + \";\" + cdiSezione[i] );");
+        script.AppendLine("        string extra = \";\" + ( i < foglio.length() ? foglio[i] : 0 ) + \";\" + ( i < xStriscia.length() ? xStriscia[i] : 0 ) + \";\" + ( i < zStriscia.length() ? zStriscia[i] : 0 )");
+        script.AppendLine("            + \";\" + ( i < larghezza.length() ? larghezza[i] : 0 ) + \";\" + ( i < area.length() ? area[i] : 0 ) + \";\" + ( i < cdSezione.length() ? cdSezione[i] : 0 );");
+        script.AppendLine($"        Print( \"{Prefisso};LOAD;\" + y[i] + \";\" + clSezione[i] + \";\" + cdiSezione[i] + extra );");
         script.AppendLine("    }");
 
         #endregion

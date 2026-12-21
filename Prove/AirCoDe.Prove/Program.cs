@@ -28,6 +28,7 @@ ProvePuntoNeutro.Esegui(esito);
 ProveDiagrammiEquilibrati.Esegui(esito);
 ProveVspAero.Esegui(esito);
 ProveFusoliera.Esegui(esito);
+ProveCaricoApertura.Esegui(esito);
 
 Console.WriteLine();
 Console.WriteLine($"PROVE: {esito.Passate} passate, {esito.Fallite} fallite.");

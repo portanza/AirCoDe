@@ -17,7 +17,9 @@ public static class LettoreUscitaVspAero
     /// Estrae CL e stazioni dall'uscita.
     /// </summary>
     /// <remarks>
-    /// Input: uscita di vspscript. Output: risultato con le stazioni ordinate per Y crescente,
+    /// Input: uscita di vspscript. Righe "AIRCODE;LOAD;Yavg;cl;cdi" oppure estese
+    /// "AIRCODE;LOAD;Yavg;cl;cdi;VortexSheet;Xavg;Zavg;dSpan;dArea;cd".
+    /// Output: risultato con le stazioni ordinate per Y crescente,
     /// oppure null. Le righe illeggibili (per esempio "nan") si saltano.
     /// </remarks>
     public static RisultatoCaricoApertura? Leggi(string uscita)
@@ -47,7 +49,17 @@ public static class LettoreUscitaVspAero
                                  && Numero(campi[2], out double y)
                                  && Numero(campi[3], out double clSezione)
                                  && Numero(campi[4], out double cdiSezione):
-                    stazioni.Add(new StazioneCarico(y, clSezione, cdiSezione));
+                    /* Riga estesa: ...;VortexSheet;Xavg;Zavg;dSpan;dArea;cd. Senza, la stazione resta di base. */
+                    if (campi.Length >= 11
+                        && Numero(campi[5], out double foglio)
+                        && Numero(campi[6], out double x)
+                        && Numero(campi[7], out double z)
+                        && Numero(campi[8], out double larghezza)
+                        && Numero(campi[9], out double area)
+                        && Numero(campi[10], out double cdSezione))
+                        stazioni.Add(new StazioneCarico(y, clSezione, cdiSezione, (int)Math.Round(foglio), x, z, larghezza, area, cdSezione));
+                    else
+                        stazioni.Add(new StazioneCarico(y, clSezione, cdiSezione));
                     break;
             }
         }

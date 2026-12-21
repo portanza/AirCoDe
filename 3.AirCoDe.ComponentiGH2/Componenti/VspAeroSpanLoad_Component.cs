@@ -9,6 +9,7 @@ using AirCoDe.Geometria.Ali;
 using AirCoDe.Geometria.Unita;
 using AirCoDe.Infrastruttura;
 using Grasshopper2.Components;
+using Grasshopper2.Data;
 using Grasshopper2.Parameters;
 using Grasshopper2.UI;
 using Grasshopper2.Types.Numeric;
@@ -82,6 +83,9 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
             "Run VSPAERO. With a toggle left on, it reruns at every change of wing or flight condition (a few seconds each); with a button, on demand.\n(Esegue VSPAERO. Con un interruttore acceso riparte a ogni modifica dell'ala o delle condizioni, qualche secondo ciascuna; con un pulsante, a richiesta.)").Set(false);
         /* 7 */ inputs.AddBoolean("Stability", "Stab",
             "Also compute the VSPAERO stability derivatives (-stab: derivatives in alpha, beta, p, q, r, neutral point, static margin), shown in Summary. Always on when the flight condition contains a turn. Slower: one extra VSPAERO case per derivative (alpha, beta, p, q, r, Mach, U).\n(Calcola anche le derivate di stabilita di VSPAERO, -stab: derivate in alfa, beta, p, q, r, punto neutro, margine statico, mostrate in Summary. Sempre attivo se la condizione di volo contiene una virata. Piu lento: VSPAERO risolve un caso in piu per derivata, alfa, beta, p, q, r, Mach, U.)").Set(false);
+        /* 8 */ inputs.AddGeneric("Other Surfaces", "Oth",
+            "Optional: the other lifting surfaces of the aircraft (Horizontal Tail, Vertical Tail or Wing Definition), computed in the same VSPAERO run as the wing, so the tail feels the wing wake. Each gets its span load (horizontal surfaces) and its resultant L and D.\n(Facoltativo: le altre superfici portanti, calcolate nello stesso VSPAERO dell'ala, cosi la coda sente la scia dell'ala. Ognuna ha il suo carico in apertura, se orizzontale, e le sue risultanti L e D.)",
+            Access.Twig, Requirement.MayBeMissing);
     }
 
     /// <inheritdoc />
@@ -137,6 +141,12 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
             "Airspeed of each strip quarter chord in m/s (rigid-body kinematics).\n(Velocita rispetto all'aria del quarto di corda di ogni striscia in m/s, cinematica del corpo rigido.)", Access.Twig);
         /* 18 */ outputs.AddNumber("Local AoA", "al",
             "Kinematic angle of attack of each strip in degrees, atan(w/u) of the local velocity: without twist and without induced angle.\n(Incidenza cinematica di ogni striscia in gradi, atan(w/u) della velocita locale: senza svergolamento e senza incidenza indotta.)", Access.Twig);
+        /* 19 */ outputs.AddCurve("Other Distributions", "ODist",
+            "Span load curves of the other horizontal surfaces (Other Surfaces), as Lift Distribution of the wing.\n(Curve del carico in apertura delle altre superfici orizzontali.)", Access.Twig);
+        /* 20 */ outputs.AddLine("Force Vectors", "F",
+            "Resultant lift L and drag D of each surface (wing, then Other Surfaces), drawn at its aerodynamic centre along the wind axes: length Scale * 4 * F / (q Sref) metres; D is drawn 10 times longer.\n(Risultanti L e D di ogni superficie, dal suo fuoco lungo gli assi vento: lunghe Scale * 4 * F / (q Sref) metri; D disegnata 10 volte piu lunga.)", Access.Twig);
+        /* 21 */ outputs.AddText("Surface Forces", "SF",
+            "Lift, induced drag and drag of each surface in N and their totals, from the strips: F = q * sum(c_section * dArea).\n(Portanza, resistenza indotta e resistenza di ogni superficie in N, e i totali, dalle strisce.)", Access.Twig);
 
         #endregion
     }
@@ -176,12 +186,27 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
         accesso.GetItem(6, out bool esegui);
         accesso.GetItem(7, out bool stabilita);
 
+        /* Altre superfici: piano orizzontale, deriva... nello stesso calcolo, nell'ordine dato. */
+        List<DefinizioneAla> altre = [];
+        if (accesso.GetTree(8, out Tree<object> alberoAltre) && alberoAltre is not null)
+        {
+            foreach (object datoAltra in alberoAltre.AllItems.Where(elemento => elemento is not null))
+            {
+                if (!AlaConProfili.Prova(datoAltra, out AlaConProfili altra))
+                {
+                    diagnostica.Errore("Other Surfaces", "Serve l'uscita Wing Definition di Horizontal Tail, Vertical Tail o Wing Definition.");
+                    return;
+                }
+                altre.Add(altra.Definizione);
+            }
+        }
+
         #endregion
 
         #region Calcolo (o ultimo calcolo, se nulla e cambiato)
 
         string percorsoVsp3 = System.IO.Path.Combine(cartellaLavoro, "AirCoDe_VSPAERO.vsp3");
-        string script = ScrittoreScriptVspAero.ScriviCaricoApertura(ala, condizione, percorsoVsp3, Math.Max(strisce, 2), calcolaDerivate: stabilita || condizione.InVirata);
+        string script = ScrittoreScriptVspAero.ScriviCaricoApertura(ala, condizione, percorsoVsp3, Math.Max(strisce, 2), calcolaDerivate: stabilita || condizione.InVirata, altreSuperfici: altre);
 
         if (script != _scriptCalcolato)
         {
@@ -201,7 +226,15 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
                 return;
         }
 
-        RisultatoCaricoApertura risultato = _risultatoCalcolato!;
+        RisultatoCaricoApertura risultatoTotale = _risultatoCalcolato!;
+        double pressioneDinamica = condizione.Corrente.PressioneDinamica;
+
+        /* L'ala e il foglio 1. Ai bordi delle superfici mobili le due strisce a cavallo del bordo si
+           fondono, conservando la portanza (artefatto del reticolo: RisultatoCaricoApertura.ConBordiUniti).
+           Con altre superfici il CLtot di VSPAERO e del velivolo: quello dell'ala si integra dalle sue strisce. */
+        RisultatoCaricoApertura risultato = risultatoTotale.DelFoglio(1).ConBordiUniti(BordiMobili(ala));
+        if (altre.Count > 0 && risultato.Forze(pressioneDinamica) is { } forzeAla)
+            risultato = risultato with { CL = forzeAla.Portanza / (pressioneDinamica * CaratteristicheAla.Calcola(ala).Superficie) };
 
         #endregion
 
@@ -235,10 +268,92 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
         Curve? ellittica = disegno.Ellittica?.DuplicateCurve();
         ellittica?.Transform(daMetri);
 
-        accesso.SetTwig(0, vettori, null, null);
-        accesso.SetItem(1, distribuzione);
         Mesh nastro = disegno.Nastro.DuplicateMesh();
         nastro.Transform(daMetri);
+
+        #region Altre superfici e risultanti L e D
+
+        List<Curve> distribuzioniAltre = [];
+        List<Line> vettoriForze = [];
+        List<TextDot> etichetteForze = [];
+        List<string> righeForze = [$"Forces by surface / forze per superficie (q = {pressioneDinamica:F1} Pa)"];
+        double sommaPortanza = 0.0, sommaResistenza = 0.0, sommaClArea = 0.0;
+
+        /* Direzioni nella terna OpenVSP (x verso coda, z in alto): D lungo la corrente relativa,
+           L perpendicolare nel piano di simmetria. */
+        double alfa = condizione.IncidenzaGradi * Math.PI / 180.0, beta = condizione.DerapataGradi * Math.PI / 180.0;
+        Vector3d direzioneD = CostruttoreAla.PuntoRhino(new Aeronautica.Geometria.Punto3D(Math.Cos(alfa) * Math.Cos(beta), -Math.Sin(beta), Math.Sin(alfa) * Math.Cos(beta)))
+                              - CostruttoreAla.PuntoRhino(new Aeronautica.Geometria.Punto3D(0, 0, 0));
+        Vector3d direzioneL = CostruttoreAla.PuntoRhino(new Aeronautica.Geometria.Punto3D(-Math.Sin(alfa), 0.0, Math.Cos(alfa)))
+                              - CostruttoreAla.PuntoRhino(new Aeronautica.Geometria.Punto3D(0, 0, 0));
+        double sRiferimento = CaratteristicheAla.Calcola(ala).Superficie;
+        double lunghezzaUnitaria = scala * 4.0 / (pressioneDinamica * sRiferimento) * UnitaDocumento.UnMetro();
+
+        void Forze(string pedice, DefinizioneAla superficie, RisultatoCaricoApertura carico)
+        {
+            if (carico.Forze(pressioneDinamica) is not { } forze)
+                return;
+
+            sommaPortanza += forze.Portanza;
+            sommaResistenza += forze.Resistenza;
+            sommaClArea += forze.Portanza / pressioneDinamica;
+            CaratteristicheAla car = CaratteristicheAla.Calcola(superficie);
+            double cl = forze.Portanza / (pressioneDinamica * car.Superficie);
+            righeForze.Add($"  {pedice}: L {forze.Portanza,8:F1} N   D {forze.Resistenza,7:F2} N (Di {forze.ResistenzaIndotta:F2})   CL_s {cl:F4} on S {car.Superficie:F3} m2");
+
+            Point3d fuoco = CostruttoreAla.PuntoRhino(CordaMediaAerodinamica.Calcola(CalcolatoreSezioniAla.Calcola(superficie), superficie.AsseApertura).CentroAerodinamico(superficie.Simmetrica));
+            fuoco.Transform(daMetri);
+            Point3d puntaL = fuoco + direzioneL * (forze.Portanza * lunghezzaUnitaria);
+            Point3d puntaD = fuoco + direzioneD * (10.0 * forze.Resistenza * lunghezzaUnitaria);
+            vettoriForze.Add(new Line(fuoco, puntaL));
+            vettoriForze.Add(new Line(fuoco, puntaD));
+            etichetteForze.Add(new TextDot($"L_{pedice} = {forze.Portanza:F0} N", puntaL));
+            etichetteForze.Add(new TextDot($"D_{pedice} = {forze.Resistenza:F1} N (x10)", puntaD));
+        }
+
+        Forze("W", ala, risultato);
+
+        List<Line> vettoriTutti = [.. vettori];
+        for (int k = 0; k < altre.Count; k++)
+        {
+            DefinizioneAla altra = altre[k];
+            string pedice = Math.Abs(Math.Abs(altra.RotazioneXGradi) - 90.0) < 1.0 ? "V" : "H";
+            RisultatoCaricoApertura caricoAltra = risultatoTotale.DelFoglio(k + 2).ConBordiUniti(BordiMobili(altra));
+            if (caricoAltra.Stazioni.Count == 0)
+            {
+                diagnostica.Avviso("Other Surfaces", $"{altra.Nome}: VSPAERO non ha restituito strisce per questa superficie.");
+                continue;
+            }
+
+            Forze(pedice, altra, caricoAltra);
+
+            /* Distribuzione disegnata solo per le superfici orizzontali: il disegno lavora in Y.
+               Per la deriva in volo simmetrico il carico e nullo; servira con la derapata. */
+            if (pedice == "H" && caricoAltra.Forze(pressioneDinamica) is { } forzeAltra)
+            {
+                CaratteristicheAla carAltra = CaratteristicheAla.Calcola(altra);
+                double clAltra = forzeAltra.Portanza / (pressioneDinamica * carAltra.Superficie);
+                DisegnoCaricoApertura disegnoAltra = GeometriaCaricoApertura.Costruisci(
+                    CalcolatoreSezioniAla.Calcola(altra), caricoAltra with { CL = clAltra },
+                    carAltra.CordaMediaAerodinamica, carAltra.Superficie, carAltra.Apertura, altra.Simmetrica, scala);
+
+                vettoriTutti.AddRange(disegnoAltra.Vettori.Select(linea => { linea.Transform(daMetri); return linea; }));
+                Curve curva = disegnoAltra.Distribuzione.DuplicateCurve();
+                curva.Transform(daMetri);
+                distribuzioniAltre.Add(curva);
+                Mesh nastroAltra = disegnoAltra.Nastro.DuplicateMesh();
+                nastroAltra.Transform(daMetri);
+                nastro.Append(nastroAltra);
+            }
+        }
+
+        righeForze.Add($"  Total / totale: L {sommaPortanza:F1} N   D {sommaResistenza:F2} N   CL = sum(cl dA)/Sref = {sommaClArea / sRiferimento:F4} (VSPAERO CLtot {risultatoTotale.CL:F4})");
+        vettori = [.. vettoriTutti];
+
+        #endregion
+
+        accesso.SetTwig(0, vettori, null, null);
+        accesso.SetItem(1, distribuzione);
         accesso.SetItem(2, nastro);
         if (ellittica is not null)
             accesso.SetItem(3, ellittica);
@@ -294,10 +409,13 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
         DatiSintesi dati = new(risultato, _coefficientiCalcolati, caratteristiche, condizione, fuocoVsp.X, xCentroPressione, yCentroPressione);
         string sintesiVirata = ScriviVirata(accesso, diagnostica, condizione, risultato, sezioni, caratteristiche, scala, daMetri);
         string sintesiStabilita = stabilita ? SintesiStabilita(diagnostica, condizione, risultato, caratteristiche) : string.Empty;
-        accesso.SetItem(10, Sintesi(dati) + sintesiStabilita + sintesiVirata);
+        accesso.SetItem(10, Sintesi(dati) + sintesiStabilita + sintesiVirata + "\r\n" + string.Join("\r\n", righeForze));
         accesso.SetTwig(11, [.. centriPressione], null, null);
         accesso.SetItem(12, fuoco);
-        accesso.SetTwig(13, [.. etichette], null, null);
+        accesso.SetTwig(13, [.. etichette, .. etichetteForze], null, null);
+        accesso.SetTwig(19, [.. distribuzioniAltre], null, null);
+        accesso.SetTwig(20, [.. vettoriForze], null, null);
+        accesso.SetTwig(21, [.. righeForze], null, null);
         accesso.SetTwig(14, _diarioCalcolo, null, null);
 
         if (Math.Abs(clIntegrato - risultato.CL) > 0.02 * Math.Abs(risultato.CL))
@@ -305,6 +423,49 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
 
         #endregion
     }
+
+    #region Bordi delle superfici mobili
+
+    /// <summary>
+    /// Posizioni Y (terna OpenVSP, metri) dei bordi interni ed esterni delle superfici mobili.
+    /// </summary>
+    /// <remarks>
+    /// Input: definizione della superficie. Output: per ogni bordo con 0 &lt; Eta &lt; 1 la Y del bordo,
+    /// anche con il segno opposto se la superficie e simmetrica. Eta e misurato lungo i tratti
+    /// (somma degli Span), la Y e la sua proiezione con il diedro di ogni tratto. Niente per le
+    /// superfici verticali: la loro apertura non e lungo Y.
+    /// </remarks>
+    private static IEnumerable<double> BordiMobili(DefinizioneAla superficie)
+    {
+        if (Math.Abs(superficie.RotazioneXGradi) > 1.0)
+            yield break;
+
+        double totale = superficie.Tratti.Sum(tratto => tratto.Apertura);
+        foreach (SuperficieMobile mobile in superficie.Mobili)
+        {
+            foreach (double eta in new[] { mobile.InizioApertura, mobile.FineApertura })
+            {
+                if (eta <= 1e-6 || eta >= 1.0 - 1e-6)
+                    continue;
+
+                double resto = eta * totale, y = superficie.PosizioneRadice.Y;
+                foreach (TrattoAla tratto in superficie.Tratti)
+                {
+                    double parte = Math.Min(resto, tratto.Apertura);
+                    y += parte * Math.Cos(tratto.DiedroGradi * Math.PI / 180.0);
+                    resto -= parte;
+                    if (resto <= 0.0)
+                        break;
+                }
+
+                yield return y;
+                if (superficie.Simmetrica)
+                    yield return -y;
+            }
+        }
+    }
+
+    #endregion
 
     #region Esecuzione di VSPAERO
 
