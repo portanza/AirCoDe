@@ -55,9 +55,10 @@ public sealed class MomentArms_Component : ComponenteAirCoDe
     #region Colori delle quote
 
     /* Uno per superficie, cosi si capisce a colpo d'occhio di chi e la quota. */
-    private static readonly Eto.Drawing.Color ColoreAla = Eto.Drawing.Color.FromArgb(200, 110, 20);
-    private static readonly Eto.Drawing.Color ColoreOrizzontale = Eto.Drawing.Color.FromArgb(30, 130, 70);
-    private static readonly Eto.Drawing.Color ColoreDeriva = Eto.Drawing.Color.FromArgb(120, 60, 170);
+    /* Quote nere, come nel disegno tecnico (scelta dell'utente): si distinguono dal pedice W, H, V. */
+    private static readonly Eto.Drawing.Color ColoreAla = Eto.Drawing.Colors.Black;
+    private static readonly Eto.Drawing.Color ColoreOrizzontale = Eto.Drawing.Colors.Black;
+    private static readonly Eto.Drawing.Color ColoreDeriva = Eto.Drawing.Colors.Black;
     private static readonly Eto.Drawing.Color ColoreRiferimento = Eto.Drawing.Colors.Black;
 
     #endregion
@@ -77,7 +78,7 @@ public sealed class MomentArms_Component : ComponenteAirCoDe
         /* 4 */ inputs.AddNumber("Dimension Offset [m]", "Off",
             "Distance in metres between the measured points and the dimension lines; the arrows are about one third of it.\n(Distanza in metri fra i punti misurati e le linee di quota; le frecce sono circa un terzo.)").Set(0.3);
         /* 5 */ inputs.AddNumber("Arrow Size", "Tip",
-            "Optional: length of the arrow heads (cones) in metres, as Arrow Size of the frames; the cone radius is one third of it. If empty, one sixth of the wing root chord. A short dimension shortens its arrows so they do not overlap.\n(Facoltativo: lunghezza delle punte delle frecce, i coni, in metri, come Arrow Size delle terne; il raggio e un terzo. Se vuoto, un sesto della corda di radice dell'ala. Su una quota corta le frecce si accorciano per non sovrapporsi.)",
+            "Optional: length of the arrow heads (cones) in metres, as Arrow Size of the frames; the cone radius is one third of it. If empty, one tenth of the wing root chord. A short dimension shortens its arrows so they do not overlap.\n(Facoltativo: lunghezza delle punte delle frecce, i coni, in metri, come Arrow Size delle terne; il raggio e un terzo. Se vuoto, un decimo della corda di radice dell'ala. Su una quota corta le frecce si accorciano per non sovrapporsi.)",
             Access.Item, Requirement.MayBeMissing);
     }
 
@@ -137,8 +138,8 @@ public sealed class MomentArms_Component : ComponenteAirCoDe
             scostamentoMetri = 0.3;
         }
 
-        /* Coni: un sesto della corda di radice dell'ala, salvo valore dato. */
-        double puntaMetri = ala.CordaRadice / 6.0;
+        /* Coni: un decimo della corda di radice dell'ala, salvo valore dato. */
+        double puntaMetri = ala.CordaRadice / 10.0;
         if (accesso.GetItem(5, out double puntaLetta))
         {
             if (puntaLetta > 0.0)
