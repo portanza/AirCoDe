@@ -40,9 +40,14 @@ public abstract class ComponenteAirCoDe : Component
     /// <summary>
     /// Ricostruisce il componente durante la lettura di un file Grasshopper 2.
     /// </summary>
-    /// <remarks>Input: lettore del file. Output: componente ripristinato.</remarks>
+    /// <remarks>
+    /// Input: lettore del file. Output: componente ripristinato e, se era stato salvato con una
+    /// versione che aveva meno ingressi o uscite, completato con quelli nuovi (vedi
+    /// <see cref="AggiungiParametriMancanti"/>).
+    /// </remarks>
     protected ComponenteAirCoDe(IReader reader) : base(reader)
     {
+        AggiungiParametriMancanti();
     }
 
     /// <summary>
@@ -175,6 +180,62 @@ public abstract class ComponenteAirCoDe : Component
         });
 
         return attuale.Length == 0 || attuale == Firma();
+    }
+
+    /// <summary>
+    /// Aggiorna un componente letto da un file salvato con una versione precedente.
+    /// </summary>
+    /// <remarks>
+    /// Input: nessuno (il componente appena letto). Output: ingressi e uscite che la versione
+    /// installata ha in piu IN CODA vengono aggiunti, con i loro valori predefiniti; fili e
+    /// valori interni di quelli esistenti restano intatti.
+    /// Regola del progetto: i parametri nuovi si aggiungono sempre in coda. Si aggiorna quindi
+    /// solo se ingressi e uscite salvati sono l'inizio esatto (stessi nomi, stesso accesso, stesso
+    /// ordine) di quelli attuali. Se qualcosa e stato tolto, rinominato o spostato, non si tocca
+    /// nulla e resta il blocco di <see cref="IngressiAggiornati"/>, che chiede di sostituire il
+    /// componente a mano.
+    /// I parametri mancanti si prendono da un componente nuovo dello stesso tipo: si staccano da
+    /// quello e si attaccano a questo con Parameters.AddInput/AddOutput (API di GH2).
+    /// </remarks>
+    private void AggiungiParametriMancanti()
+    {
+        try
+        {
+            if (Activator.CreateInstance(GetType()) is not ComponenteAirCoDe nuovo)
+                return;
+
+            int ingressiNuovi = nuovo.Parameters.InputCount - Parameters.InputCount;
+            int usciteNuove = nuovo.Parameters.OutputCount - Parameters.OutputCount;
+            if (ingressiNuovi < 0 || usciteNuove < 0 || ingressiNuovi + usciteNuove == 0)
+                return;
+
+            for (int i = 0; i < Parameters.InputCount; i++)
+                if (!Uguale(Parameters.Input(i), nuovo.Parameters.Input(i)))
+                    return;
+            for (int i = 0; i < Parameters.OutputCount; i++)
+                if (!Uguale(Parameters.Output(i), nuovo.Parameters.Output(i)))
+                    return;
+
+            var ingressi = Enumerable.Range(Parameters.InputCount, ingressiNuovi).Select(i => nuovo.Parameters.Input(i)).ToList();
+            var uscite = Enumerable.Range(Parameters.OutputCount, usciteNuove).Select(i => nuovo.Parameters.Output(i)).ToList();
+
+            foreach (var parametro in ingressi)
+                nuovo.Parameters.RemoveInput(parametro, null);
+            foreach (var parametro in uscite)
+                nuovo.Parameters.RemoveOutput(parametro, null);
+
+            foreach (var parametro in ingressi)
+                Parameters.AddInput(parametro, null);
+            foreach (var parametro in uscite)
+                Parameters.AddOutput(parametro, null);
+        }
+        catch (Exception)
+        {
+            // Se l'aggiornamento non riesce resta il controllo IngressiAggiornati, che lo segnala.
+        }
+
+        static bool Uguale(Grasshopper2.Parameters.IParameter salvato, Grasshopper2.Parameters.IParameter attuale)
+            => salvato.Nomen.Name == attuale.Nomen.Name && salvato.Access == attuale.Access;
     }
 
     /// <summary>Nomi e accessi di ingressi e uscite, in ordine, in una stringa.</summary>
