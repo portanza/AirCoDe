@@ -23,6 +23,12 @@ public enum RuoloSerie
 
     /// <summary>Linea di costruzione o di riferimento (tratteggio grigio).</summary>
     Riferimento,
+
+    /// <summary>
+    /// Punti calcolati uno per uno, senza linea (cerchietti viola): per esempio le planate in trim
+    /// disegnate sopra la polare interpolata, per vedere quanto il fit le segue.
+    /// </summary>
+    PuntiCalcolati,
 }
 
 /// <summary>

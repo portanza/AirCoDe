@@ -4,7 +4,10 @@ namespace AirCoDe.Aeronautica.Aerodinamica;
 /// Un punto della polare: coefficienti e grandezze di volo librato associate.
 /// </summary>
 /// <remarks>
-/// Velocita in m/s, angolo di rampa Gamma in radianti (negativo = discesa, come negli appunti).
+/// Velocita in m/s. <see cref="Gamma"/> e l'angolo di rampa in radianti, positivo in SALITA:
+/// nel volo librato vale -atan(CD/CL), cioe e negativo in discesa (cosi lo mostrano i diagrammi).
+/// La convenzione di AirCoDe e degli appunti R19 (r. 549, <see cref="Equilibrio.PuntoPlanata"/>)
+/// e l'angolo di discesa gamma, positivo in DISCESA: e <see cref="GammaDiscesa"/> = -Gamma.
 /// Le velocita valgono 0 se la polare non ha i dati di volo (carico alare e densita).
 /// </remarks>
 public readonly record struct PuntoPolare(
@@ -15,7 +18,11 @@ public readonly record struct PuntoPolare(
     double Gamma,
     double Velocita,
     double VelocitaOrizzontale,
-    double VelocitaDiscesa);
+    double VelocitaDiscesa)
+{
+    /// <summary>Angolo di discesa gamma [rad], positivo in discesa (convenzione degli appunti): -Gamma.</summary>
+    public double GammaDiscesa => -Gamma;
+}
 
 /// <summary>
 /// Polare parabolica del velivolo e i suoi punti notevoli.
@@ -25,6 +32,9 @@ public readonly record struct PuntoPolare(
 ///   CD = CDmin + k (CL - CLmd)^2,   k = 1 / (pi AR e)
 /// con CLmd = CL di resistenza minima. Con CLmd = 0 si ha la polare simmetrica degli appunti
 /// (CD = CD0 + CL^2 / (pi AR e)) e i punti CD0 e CDmin coincidono.
+/// Due modi di costruirla: dai dati di progetto (CDmin, AR, e, CLmd) con il costruttore, oppure
+/// da CDmin, k e CLmd gia noti con <see cref="DaCoefficienti"/> (per esempio la polare
+/// equilibrata interpolata sulle planate in trim, <see cref="Equilibrio.PolareEquilibrata"/>).
 ///
 /// Indici CL^n / CD (appunti di Luca): n = 1/2 indice di virata, n = 1 efficienza,
 /// n = 3/2 indice di quota/potenza (potenza minima; nel volo librato = discesa minima).
@@ -33,7 +43,8 @@ public readonly record struct PuntoPolare(
 /// con CD0 = CDmin + k CLmd^2. Con CLmd = 0 torna CL = sqrt(n pi AR e CD0 / (2-n)).
 ///
 /// Volo librato (odografa, appunti di Luca): CF = sqrt(CL^2 + CD^2),
-///   V = sqrt(2 (W/S) / (rho CF)),  tan(gamma) = -CD / CL,
+///   V = sqrt(2 (W/S) / (rho CF)),  tan(Gamma) = -CD / CL  (Gamma di rampa, negativo in discesa;
+///   l'angolo di discesa degli appunti, positivo in discesa, e gamma = -Gamma: tan(gamma) = CD / CL),
 ///   Vx = V CL / CF,  Vz = V CD / CF   (Vz = velocita di discesa, positiva verso il basso).
 /// Per CL = 0 si ottiene la picchiata in candela: V = VNE = sqrt(2 (W/S) / (rho CD0)).
 /// </remarks>
@@ -47,10 +58,14 @@ public sealed class PolareParabolica
     /// <summary>CL a cui si ha CDmin (0 per polare simmetrica).</summary>
     public double CLResistenzaMinima { get; }
 
-    /// <summary>Allungamento alare AR.</summary>
+    /// <summary>Allungamento alare AR; NaN se la polare e nata da k senza allungamento (<see cref="DaCoefficienti"/>).</summary>
     public double Allungamento { get; }
 
-    /// <summary>Fattore di Oswald e.</summary>
+    /// <summary>
+    /// Fattore di Oswald e; per una polare nata da k e AR (<see cref="DaCoefficienti"/>) e il fattore
+    /// equivalente 1 / (pi AR k), che comprende anche la resistenza di equilibramento e puo superare 1.
+    /// NaN se l'allungamento non e noto.
+    /// </summary>
     public double FattoreOswald { get; }
 
     /// <summary>CL massimo (stallo): limite superiore della curva.</summary>
@@ -63,7 +78,7 @@ public sealed class PolareParabolica
     public double Densita { get; }
 
     /// <summary>Coefficiente di resistenza indotta k = 1 / (pi AR e).</summary>
-    public double K => 1.0 / (Math.PI * Allungamento * FattoreOswald);
+    public double K { get; }
 
     /// <summary>Resistenza a portanza nulla CD0 = CDmin + k CLmd^2.</summary>
     public double CD0 => CDmin + K * CLResistenzaMinima * CLResistenzaMinima;
@@ -88,10 +103,52 @@ public sealed class PolareParabolica
         CDmin = cdMin;
         Allungamento = allungamento;
         FattoreOswald = fattoreOswald;
+        K = 1.0 / (Math.PI * allungamento * fattoreOswald);
         CLmax = clMax;
         CLResistenzaMinima = clResistenzaMinima;
         CaricoAlare = Math.Max(0.0, caricoAlare);
         Densita = densita;
+    }
+
+    /// <summary>Costruttore interno di <see cref="DaCoefficienti"/>: dati gia controllati.</summary>
+    private PolareParabolica(double cdMin, double k, double allungamento, double fattoreOswald, double clMax,
+        double clResistenzaMinima, double caricoAlare, double densita)
+    {
+        CDmin = cdMin;
+        K = k;
+        Allungamento = allungamento;
+        FattoreOswald = fattoreOswald;
+        CLmax = clMax;
+        CLResistenzaMinima = clResistenzaMinima;
+        CaricoAlare = Math.Max(0.0, caricoAlare);
+        Densita = densita;
+    }
+
+    /// <summary>
+    /// Crea la polare da CDmin, k e CLmd gia noti (senza passare da AR ed e).
+    /// </summary>
+    /// <remarks>
+    /// Input: CDmin &gt; 0, k &gt; 0, CLmax &gt; CLmd, CLmd, carico alare W/S [N/m2] (0 = non noto),
+    /// densita [kg/m3] &gt; 0, allungamento AR facoltativo (solo per riportare il fattore di Oswald
+    /// equivalente e = 1 / (pi AR k); NaN = non noto).
+    /// Output: polare CD = CDmin + k (CL - CLmd)^2, identica a quella del costruttore con
+    /// AR e = 1 / (pi k). Lancia ArgumentException se i dati non hanno senso fisico.
+    /// Serve alla polare equilibrata (k dall'interpolazione delle planate in trim), dove
+    /// k comprende la resistenza di equilibramento e il fattore e equivalente puo superare 1:
+    /// per questo qui non si controlla e &lt;= 1 come nel costruttore.
+    /// </remarks>
+    public static PolareParabolica DaCoefficienti(double cdMin, double k, double clMax,
+        double clResistenzaMinima = 0.0, double caricoAlare = 0.0, double densita = 1.225, double allungamento = double.NaN)
+    {
+        if (!(cdMin > 0)) throw new ArgumentException("CDmin deve essere positivo.");
+        if (!(k > 0) || !double.IsFinite(k)) throw new ArgumentException("k deve essere positivo.");
+        if (!double.IsFinite(clResistenzaMinima)) throw new ArgumentException("Il CL di resistenza minima deve essere un numero.");
+        if (!(clMax > clResistenzaMinima)) throw new ArgumentException("CLmax deve superare il CL di resistenza minima.");
+        if (!(densita > 0)) throw new ArgumentException("La densita deve essere positiva.");
+
+        double fattoreOswald = allungamento > 0.0 ? 1.0 / (Math.PI * allungamento * k) : double.NaN;
+        return new PolareParabolica(cdMin, k, allungamento > 0.0 ? allungamento : double.NaN, fattoreOswald, clMax,
+            clResistenzaMinima, caricoAlare, densita);
     }
 
     #endregion

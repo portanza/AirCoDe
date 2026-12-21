@@ -5,7 +5,8 @@ using AirCoDe.Aeronautica.Equilibrio;
 using AirCoDe.Prove;
 
 /*
- * Prove del cantiere B: atmosfera ISA (P9) e planata equilibrata (P5).
+ * Prove del cantiere B: atmosfera ISA (P9), planata equilibrata (P5), punto neutro e margine
+ * statico (P8), polare e diagrammi equilibrati (P7).
  * Uso: dotnet run --project Prove/AirCoDe.Prove [-- riferimento_python.json]
  * Il file JSON facoltativo e l'uscita di riferimento_python.py (solve_trim degli appunti
  * eseguito davvero in Python): se c'e, la curva in trim si confronta punto per punto.
@@ -18,6 +19,8 @@ var esito = new Esito();
 ProveAtmosfera.Esegui(esito);
 ProveTabella.Esegui(esito);
 ProvePlanata.Esegui(esito, args.Length > 0 ? args[0] : null);
+ProvePuntoNeutro.Esegui(esito);
+ProveDiagrammiEquilibrati.Esegui(esito);
 
 Console.WriteLine();
 Console.WriteLine($"PROVE: {esito.Passate} passate, {esito.Fallite} fallite.");

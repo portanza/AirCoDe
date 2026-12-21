@@ -40,6 +40,7 @@ public sealed class PannelloDiagramma : Drawable
     private static readonly Color ColoreNotevole = Color.FromArgb(20, 20, 20);
     private static readonly Color ColoreEsercizio = Color.FromArgb(220, 30, 30);
     private static readonly Color ColoreAvviso = Color.FromArgb(230, 60, 0);
+    private static readonly Color ColorePuntiCalcolati = Color.FromArgb(130, 40, 170);
 
     private static readonly Font Carattere = new(FontFamilies.Sans, 9);
     private static readonly Font CarattereTitolo = new(FontFamilies.Sans, 11, FontStyle.Bold);
@@ -213,9 +214,20 @@ public sealed class PannelloDiagramma : Drawable
         g.DrawText(Carattere, ColoreTesto, 6, area.Top - 18, diagramma.AsseY);
     }
 
-    /// <summary>Spezzata della serie, con colore e tratto del suo ruolo.</summary>
+    /// <summary>Spezzata della serie, con colore e tratto del suo ruolo; i punti calcolati come cerchietti.</summary>
     private void DisegnaSerie(Graphics g, SerieDiagramma serie)
     {
+        if (serie.Ruolo == RuoloSerie.PuntiCalcolati)
+        {
+            foreach (PuntoDiagramma punto in serie.Punti)
+            {
+                if (!double.IsFinite(punto.X) || !double.IsFinite(punto.Y)) continue;
+                PointF p = ASchermo(punto.X, punto.Y);
+                g.DrawEllipse(ColorePuntiCalcolati, p.X - 3.5f, p.Y - 3.5f, 7, 7);
+            }
+            return;
+        }
+
         using Pen penna = PennaDi(serie.Ruolo);
         for (int i = 1; i < serie.Punti.Count; i++)
         {
@@ -252,8 +264,15 @@ public sealed class PannelloDiagramma : Drawable
         const float y = 30;
         foreach (SerieDiagramma serie in diagramma.Serie)
         {
-            using Pen penna = PennaDi(serie.Ruolo);
-            g.DrawLine(penna, x, y + 7, x + 22, y + 7);
+            if (serie.Ruolo == RuoloSerie.PuntiCalcolati)
+            {
+                g.DrawEllipse(ColorePuntiCalcolati, x + 7.5f, y + 3.5f, 7, 7);
+            }
+            else
+            {
+                using Pen penna = PennaDi(serie.Ruolo);
+                g.DrawLine(penna, x, y + 7, x + 22, y + 7);
+            }
             g.DrawText(Carattere, ColoreTesto, x + 26, y, serie.Nome);
             x += 26 + g.MeasureString(Carattere, serie.Nome).Width + 18;
         }
@@ -306,6 +325,7 @@ public sealed class PannelloDiagramma : Drawable
         RuoloSerie.Principale => new Pen(Color.FromArgb(20, 90, 200), 2.2f),
         RuoloSerie.Secondaria => new Pen(Color.FromArgb(30, 150, 70), 1.8f),
         RuoloSerie.Terziaria => new Pen(Color.FromArgb(230, 130, 0), 1.8f),
+        RuoloSerie.PuntiCalcolati => new Pen(ColorePuntiCalcolati, 1.2f),
         _ => new Pen(Color.FromArgb(130, 130, 130), 1.2f) { DashStyle = DashStyles.Dash },
     };
 
