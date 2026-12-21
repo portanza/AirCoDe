@@ -1,4 +1,5 @@
 using AirCoDe.Aeronautica.Ali;
+using AirCoDe.Aeronautica.Diagnostica;
 using AirCoDe.Geometria.Profili;
 
 namespace AirCoDe.Geometria.Ali;
@@ -39,6 +40,58 @@ public sealed record AlaConProfili(DefinizioneAla Definizione, IReadOnlyList<Pro
                 ala = null!;
                 return false;
         }
+    }
+
+    /// <summary>
+    /// Sceglie il profilo di ogni sezione: quelli della definizione, oppure quelli sostitutivi.
+    /// </summary>
+    /// <remarks>
+    /// Input: profili sostitutivi (0, 1 o uno per sezione; per esempio l'ingresso Airfoils di
+    /// Wing), canale di diagnostica. Output: un profilo per sezione; false con errore se una
+    /// sezione resta senza profilo o i sostitutivi non sono profili.
+    /// Sta qui, e non in un componente, perche serve a tutti i componenti che costruiscono
+    /// l'ala (Wing, la struttura): una sola regola, scritta una volta.
+    /// </remarks>
+    public bool ProvaProfiliSezioni(object[] sostituti, IDiagnostica diagnostica, out ProfiloAla[] profili)
+    {
+        int numeroSezioni = Definizione.NumeroSezioni;
+        profili = new ProfiloAla[numeroSezioni];
+
+        if (sostituti.Length > 0)
+        {
+            if (sostituti.Any(elemento => elemento is not ProfiloAla))
+            {
+                diagnostica.Errore("Airfoils", "Servono le uscite Airfoil di Airfoil From File.");
+                return false;
+            }
+
+            if (sostituti.Length != 1 && sostituti.Length != numeroSezioni)
+            {
+                diagnostica.Errore("Airfoils", $"Servono 1 profilo oppure {numeroSezioni} (uno per sezione); ne sono arrivati {sostituti.Length}.");
+                return false;
+            }
+        }
+
+        for (int i = 0; i < numeroSezioni; i++)
+        {
+            ProfiloAla? profilo = sostituti.Length switch
+            {
+                0 => Profili[i],
+                1 => (ProfiloAla)sostituti[0],
+                _ => (ProfiloAla)sostituti[i],
+            };
+
+            if (profilo is null)
+            {
+                diagnostica.Errore("Profilo mancante",
+                    $"La sezione {i} non ha un profilo: collega Root Airfoil / Tip Airfoil in Wing Definition, oppure l'ingresso Airfoils di Wing.");
+                return false;
+            }
+
+            profili[i] = profilo;
+        }
+
+        return true;
     }
 
     /// <inheritdoc />

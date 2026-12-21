@@ -30,7 +30,21 @@ fa piacere sapere come lo usi e cosa ti servirebbe.
 | Scrivi Parametro | Data | `AirCoDe.Aeronautica.MasterDati.ServizioScritturaParametro` |
 | Baricentro da masse | Mass | `AirCoDe.Geometria.Masse.CalcolatoreBaricentro` |
 | Baricentro da densita | Mass | `AirCoDe.Geometria.Masse.CalcolatoreBaricentro` |
+| Material | Structure | `AirCoDe.Aeronautica.Strutture.Materiale` |
+| Spar | Structure | `AirCoDe.Aeronautica.Strutture.Longherone` |
+| Skin | Structure | `AirCoDe.Aeronautica.Strutture.Rivestimento` |
+| Wood Wing Structure | Structure | `AirCoDe.Geometria.Strutture.CostruttoreStrutturaLegno` + `Geometria.Masse.MassaPezzo` |
+| Mass Properties | Mass | `AirCoDe.Aeronautica.Strutture.ElementoMassa` |
 | Earth Frame / Body Frame / Wind Frame | Frames | `AirCoDe.Aeronautica.Riferimenti.TerneVelivolo` + `Geometria.Riferimenti.GeometriaTerne` |
+
+### Struttura dell'ala
+
+La disposizione dei longheroni in frazione di corda (alla radice e all'estremità), l'asse a
+metà spessore del profilo e i controlli di gioco fra longherone e profilo prendono spunto da
+[AutoWing (wingcad)](https://github.com/AKhmad-124/wingcad) di A. Khmad, licenza Apache 2.0.
+Il codice non è copiato: le idee sono riscritte in C# con RhinoCommon ed estese a profili
+qualsiasi, ali a più tratti, centine tagliate dalla superficie vera dell'ala, massa e
+baricentro di ogni pezzo.
 
 ## Target framework
 

@@ -1,0 +1,229 @@
+using System.Threading;
+using AirCoDe.Aeronautica.Ali;
+using AirCoDe.Aeronautica.Diagnostica;
+using AirCoDe.Aeronautica.Strutture;
+using AirCoDe.Geometria.Ali;
+using AirCoDe.Geometria.Profili;
+using AirCoDe.Geometria.Strutture;
+using AirCoDe.Geometria.Unita;
+using AirCoDe.Infrastruttura;
+using Grasshopper2.Components;
+using Grasshopper2.Data;
+using Grasshopper2.Data.Meta;
+using Grasshopper2.Parameters;
+using GrasshopperIO;
+using Rhino.Geometry;
+
+namespace AirCoDe.Componenti;
+
+/// <summary>
+/// Struttura in legno di un'ala (aeromodelli, UAV, alianti in legno): centine, longheroni,
+/// rivestimenti, con massa e baricentro di ogni pezzo e i controlli di gioco.
+/// </summary>
+/// <remarks>
+/// Input: Wing Definition (la stessa di Wing), campate per tratto, spessore e materiale delle
+/// centine, longheroni (Spar), rivestimenti (Skin), gioco minimo.
+/// Output: solidi e superfici con i metadati di massa, gli elementi per Mass Properties,
+/// i controlli di gioco. Gli algoritmi sono in <see cref="CostruttoreStrutturaLegno"/>:
+/// qui c'e solo il cablaggio. E il primo tipo di struttura; gli altri (composito) avranno
+/// un componente loro con gli stessi ingressi principali.
+/// </remarks>
+[IoId("4f0bca44-de36-44a7-8b5d-047bc36ed433")]
+public sealed class WoodWingStructure_Component : ComponenteAirCoDe
+{
+    public WoodWingStructure_Component()
+        : base(
+            "Wood Wing Structure",
+            "Builds a wooden wing structure (ribs, spars, skins) with mass and CG of every part.\n(Costruisce la struttura in legno dell'ala, con massa e baricentro di ogni pezzo.)",
+            "Structure")
+    {
+    }
+
+    public WoodWingStructure_Component(IReader reader) : base(reader) { }
+
+    /// <inheritdoc />
+    protected override string NomeIcona => "ala.png";
+
+    /// <inheritdoc />
+    protected override void AddInputs(InputAdder inputs)
+    {
+        /* 0 */ inputs.AddGeneric("Wing Definition", "WDef",
+            "Wing data from Wing Definition (with the airfoil of each section), the same that goes to Wing.\n(Dati dell'ala da Wing Definition, con il profilo di ogni sezione: gli stessi che vanno a Wing.)");
+        /* 1 */ inputs.AddInteger("Bays per Segment", "Bays",
+            "Rib bays (spaces between ribs) in each wing segment: 1 value for all, or one per segment.\n(Campate fra le centine in ogni tratto: 1 valore per tutti, o uno per tratto.)",
+            Access.Twig).Set(4);
+        /* 2 */ inputs.AddNumber("Rib Thickness", "tRib",
+            "Rib thickness in metres.\n(Spessore delle centine in metri.)").Set(0.003);
+        /* 3 */ inputs.AddGeneric("Rib Material", "MatRib", "Rib material from the Material component.\n(Materiale delle centine.)");
+        /* 4 */ inputs.AddGeneric("Spars", "Spars",
+            "Spars from the Spar component.\n(Longheroni dal componente Spar.)",
+            Access.Tree, Requirement.MayBeMissing);
+        /* 5 */ inputs.AddGeneric("Skins", "Skins",
+            "Skins from the Skin component.\n(Rivestimenti dal componente Skin.)",
+            Access.Tree, Requirement.MayBeMissing);
+        /* 6 */ inputs.AddNumber("Min Clearance", "Clr",
+            "Minimum material left between a spar and the airfoil, in metres; below it the check gives Warning.\n(Materiale minimo fra longherone e profilo, in metri; sotto si ha un Warning.)").Set(0.0);
+    }
+
+    /// <inheritdoc />
+    protected override void AddOutputs(OutputAdder outputs)
+    {
+        /* 0 */ outputs.AddSurface("Ribs", "Ribs", "Rib solids with spar slots; mass and CG in the metadata.\n(Centine con le asole dei longheroni; massa e baricentro nei metadati.)", Access.Twig);
+        /* 1 */ outputs.AddSurface("Spars", "Spars", "Spar solids, one per wing segment.\n(Longheroni, un solido per tratto.)", Access.Twig);
+        /* 2 */ outputs.AddSurface("Skins", "Skins", "Skin surfaces.\n(Superfici dei rivestimenti.)", Access.Twig);
+        /* 3 */ outputs.AddGeneric("Elements", "El",
+            "Mass and CG of every part, for Mass Properties.\n(Massa e baricentro di ogni pezzo, per Mass Properties.)", Access.Twig);
+        /* 4 */ outputs.AddText("Clearances", "Clr",
+            "Spar to airfoil clearance at every rib: top, bottom, Ok / Warning / Error.\n(Gioco fra longherone e profilo su ogni centina.)", Access.Twig);
+    }
+
+    /// <inheritdoc />
+    protected override void Esegui(IDataAccess accesso, IDiagnostica diagnostica, CancellationToken annullamento)
+    {
+        #region Ingressi
+
+        if (!accesso.GetItem(0, out object datoAla)) return;
+        if (!AlaConProfili.Prova(datoAla, out AlaConProfili alaConProfili))
+        {
+            diagnostica.Errore("Wing Definition", "L'ingresso non e una definizione d'ala: collega Wing Definition.");
+            return;
+        }
+
+        if (!accesso.GetItemArray(1, out int[] campate)) return;
+        if (!accesso.GetItem(2, out double spessoreCentine)) return;
+        if (!accesso.GetItem(3, out object datoMateriale)) return;
+        accesso.GetItem(6, out double giocoMinimo);
+
+        if (datoMateriale is not Materiale materialeCentine)
+        {
+            diagnostica.Errore("Rib Material", "Collega l'uscita del componente Material.");
+            return;
+        }
+
+        if (!(spessoreCentine > 0.0))
+        {
+            diagnostica.Errore("Rib Thickness", "Lo spessore delle centine deve essere positivo.");
+            return;
+        }
+
+        List<Longherone> longheroni = Elementi<Longherone>(accesso, 4, "Spars", "Spar", diagnostica, out bool longheroniValidi);
+        List<Rivestimento> rivestimenti = Elementi<Rivestimento>(accesso, 5, "Skins", "Skin", diagnostica, out bool rivestimentiValidi);
+        if (!longheroniValidi || !rivestimentiValidi) return;
+
+        int numeroSezioni = alaConProfili.Definizione.NumeroSezioni;
+        IReadOnlyList<string> problemi = [.. longheroni.SelectMany(longherone => longherone.Valida(numeroSezioni))];
+        if (problemi.Count > 0)
+        {
+            diagnostica.Errore("Spars", string.Join("\n", problemi));
+            return;
+        }
+
+        #endregion
+
+        #region Ala e struttura in metri
+
+        if (!alaConProfili.ProvaProfiliSezioni([], diagnostica, out ProfiloAla[] profili))
+            return;
+
+        accesso.GetTolerance(out double tolleranza, out _);
+        double unMetro = UnitaDocumento.UnMetro();
+
+        RisultatoAla? alaMetri = CostruttoreAla.CostruisciInMetri(alaConProfili, profili, true, tolleranza, diagnostica, out IReadOnlyList<SezioneAla> sezioni);
+        if (alaMetri is null) return;
+
+        RisultatoStruttura? struttura = CostruttoreStrutturaLegno.Costruisci(
+            alaMetri,
+            [.. sezioni.Select(sezione => sezione.Corda)],
+            new ParametriCentine(campate, spessoreCentine, materialeCentine),
+            longheroni,
+            rivestimenti,
+            giocoMinimo,
+            alaConProfili.Definizione.Simmetrica,
+            tolleranza / unMetro,
+            diagnostica);
+
+        if (struttura is null) return;
+
+        #endregion
+
+        #region Uscite
+
+        Transform daMetri = UnitaDocumento.DaMetri();
+        ScriviPezzi(accesso, 0, struttura.Centine, daMetri);
+        ScriviPezzi(accesso, 1, struttura.Longheroni, daMetri);
+        ScriviPezzi(accesso, 2, struttura.Rivestimenti, daMetri);
+
+        ElementoMassa[] elementi = [.. struttura.Centine.Concat(struttura.Longheroni).Concat(struttura.Rivestimenti).Select(pezzo => pezzo.Dati)];
+        accesso.SetTwig(3, elementi);
+        accesso.SetTwig(4, [.. struttura.Giochi.Select(gioco => gioco.ToString())]);
+
+        int errori = struttura.Giochi.Count(gioco => gioco.Esito == EsitoGioco.Error);
+        int avvisi = struttura.Giochi.Count(gioco => gioco.Esito == EsitoGioco.Warning);
+        if (errori > 0)
+            diagnostica.Avviso("Longherone fuori dal profilo", $"{errori} controlli di gioco in Error: il longherone esce dal profilo. Vedi l'uscita Clearances.");
+        else if (avvisi > 0)
+            diagnostica.Avviso("Gioco sotto il minimo", $"{avvisi} controlli di gioco sotto Min Clearance. Vedi l'uscita Clearances.");
+
+        #endregion
+    }
+
+    #region Supporto
+
+    /// <summary>
+    /// Legge da un ingresso ad albero gli oggetti di un tipo (longheroni o rivestimenti).
+    /// </summary>
+    /// <remarks>
+    /// Output: la lista (vuota se l'ingresso non e collegato); valido = false con errore se
+    /// arriva un oggetto di un altro tipo.
+    /// </remarks>
+    private static List<T> Elementi<T>(IDataAccess accesso, int indice, string ingresso, string componente, IDiagnostica diagnostica, out bool valido)
+    {
+        valido = true;
+        if (!accesso.GetTree(indice, out Tree<object> albero) || albero is null)
+            return [];
+
+        object[] oggetti = [.. albero.AllItems.Where(oggetto => oggetto is not null)];
+        if (oggetti.Any(oggetto => oggetto is not T))
+        {
+            diagnostica.Errore(ingresso, $"Collega le uscite del componente {componente}.");
+            valido = false;
+            return [];
+        }
+
+        return [.. oggetti.Cast<T>()];
+    }
+
+    /// <summary>
+    /// Scrive la geometria di un gruppo di pezzi nelle unita del documento, con i metadati di
+    /// massa del pezzo su ognuno dei suoi solidi o superfici.
+    /// </summary>
+    private static void ScriviPezzi(IDataAccess accesso, int uscita, IReadOnlyList<PezzoStrutturale> pezzi, Transform daMetri)
+    {
+        List<Brep> geometrie = [];
+        List<MetaData> metadati = [];
+
+        foreach (PezzoStrutturale pezzo in pezzi)
+        {
+            MetaData dati = DatiAggiuntivi.Da(
+                ("elemento", pezzo.Dati.Nome),
+                ("tipo", pezzo.Dati.Tipo),
+                ("materiale", pezzo.Dati.Materiale),
+                ("massa kg", pezzo.Dati.Massa),
+                ("cg x m", pezzo.Dati.Baricentro.X),
+                ("cg y m", pezzo.Dati.Baricentro.Y),
+                ("cg z m", pezzo.Dati.Baricentro.Z));
+
+            foreach (Brep brep in pezzo.Geometria)
+            {
+                Brep copia = brep.DuplicateBrep();
+                copia.Transform(daMetri);
+                geometrie.Add(copia);
+                metadati.Add(dati);
+            }
+        }
+
+        accesso.SetTwig(uscita, [.. geometrie], [.. metadati], null);
+    }
+
+    #endregion
+}

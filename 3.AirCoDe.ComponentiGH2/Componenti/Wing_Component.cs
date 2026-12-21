@@ -127,33 +127,17 @@ public sealed class Wing_Component : ComponenteAirCoDe
             : [];
         accesso.GetItem(2, out bool costruisciSuperficie);
 
-        if (!ProfiliSezioni(alaConProfili, sostituti, diagnostica, out ProfiloAla[] profiliSezioni))
+        if (!alaConProfili.ProvaProfiliSezioni(sostituti, diagnostica, out ProfiloAla[] profiliSezioni))
             return;
-
-        Curve[] profili = [.. profiliSezioni.Select(profilo => profilo.Curva)];
-
-        /*
-         * Unita: la definizione e in metri, le curve arrivano nelle unita del documento.
-         * Si porta tutto in metri, si costruisce, e il risultato si riporta nel documento.
-         */
-        double unMetro = UnitaDocumento.UnMetro();
-        Transform aMetri = UnitaDocumento.AMetri();
-
-        Curve[] profiliMetri = [.. profili.Select(curva =>
-        {
-            Curve copia = curva.DuplicateCurve();
-            copia.Transform(aMetri);
-            return copia;
-        })];
-
-        /* Le corde dei profili, portate in metri come le curve. */
-        Line[] lineeCorda = [.. profiliSezioni.Select(profilo => new Line(profilo.Corda.From / unMetro, profilo.Corda.To / unMetro))];
 
         accesso.GetTolerance(out double tolleranza, out _);
 
-        IReadOnlyList<SezioneAla> sezioni = CalcolatoreSezioniAla.Calcola(ala);
-        RisultatoAla? risultatoMetri = CostruttoreAla.Costruisci(
-            sezioni, profiliMetri, lineeCorda, ala.Simmetrica, costruisciSuperficie, tolleranza / unMetro, diagnostica);
+        /*
+         * Unita: la definizione e in metri, le curve arrivano nelle unita del documento.
+         * CostruttoreAla porta tutto in metri e costruisce; il risultato si riporta nel documento.
+         */
+        RisultatoAla? risultatoMetri = CostruttoreAla.CostruisciInMetri(
+            alaConProfili, profiliSezioni, costruisciSuperficie, tolleranza, diagnostica, out IReadOnlyList<SezioneAla> sezioni);
 
         if (risultatoMetri is null)
             return;
@@ -214,63 +198,10 @@ public sealed class Wing_Component : ComponenteAirCoDe
         {
             /* L'area esce nelle unita del documento al quadrato: si riporta in m2. */
             double area = risultato.Superfici.Sum(superficie => superficie.GetArea());
+            double unMetro = UnitaDocumento.UnMetro();
             accesso.SetItem(21, area / (unMetro * unMetro));
         }
 
         #endregion
     }
-
-    #region Profili delle sezioni
-
-    /// <summary>
-    /// Sceglie il profilo di ogni sezione: quelli della definizione, oppure quelli dell'ingresso Airfoils.
-    /// </summary>
-    /// <remarks>
-    /// Input: ala con i suoi profili (uno per sezione, anche null), profili sostitutivi
-    /// (0, 1 o uno per sezione). Output: un profilo per sezione; false con errore se una
-    /// sezione resta senza profilo o i sostitutivi non sono profili.
-    /// </remarks>
-    private static bool ProfiliSezioni(AlaConProfili ala, object[] sostituti, IDiagnostica diagnostica, out ProfiloAla[] profili)
-    {
-        int numeroSezioni = ala.Definizione.NumeroSezioni;
-        profili = new ProfiloAla[numeroSezioni];
-
-        if (sostituti.Length > 0)
-        {
-            if (sostituti.Any(elemento => elemento is not ProfiloAla))
-            {
-                diagnostica.Errore("Airfoils", "Servono le uscite Airfoil di Airfoil From File.");
-                return false;
-            }
-
-            if (sostituti.Length != 1 && sostituti.Length != numeroSezioni)
-            {
-                diagnostica.Errore("Airfoils", $"Servono 1 profilo oppure {numeroSezioni} (uno per sezione); ne sono arrivati {sostituti.Length}.");
-                return false;
-            }
-        }
-
-        for (int i = 0; i < numeroSezioni; i++)
-        {
-            ProfiloAla? profilo = sostituti.Length switch
-            {
-                0 => ala.Profili[i],
-                1 => (ProfiloAla)sostituti[0],
-                _ => (ProfiloAla)sostituti[i],
-            };
-
-            if (profilo is null)
-            {
-                diagnostica.Errore("Profilo mancante",
-                    $"La sezione {i} non ha un profilo: collega Root Airfoil / Tip Airfoil in Wing Definition, oppure l'ingresso Airfoils.");
-                return false;
-            }
-
-            profili[i] = profilo;
-        }
-
-        return true;
-    }
-
-    #endregion
 }

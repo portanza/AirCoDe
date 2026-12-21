@@ -2,6 +2,8 @@ using AirCoDe.Aeronautica.Ali;
 using AirCoDe.Aeronautica.Diagnostica;
 using AirCoDe.Aeronautica.Geometria;
 using AirCoDe.Aeronautica.Riferimenti;
+using AirCoDe.Geometria.Profili;
+using AirCoDe.Geometria.Unita;
 using Rhino.Geometry;
 
 namespace AirCoDe.Geometria.Ali;
@@ -116,6 +118,44 @@ public static class CostruttoreAla
             : [];
 
         return new RisultatoAla(profiliDestra, profiliSinistra, piani, corde, bordoEntrata, bordoUscita, lineaQuartiCorda, superfici);
+    }
+
+    /// <summary>
+    /// Costruisce l'ala in metri partendo dai dati di Wing Definition e dai profili scelti.
+    /// </summary>
+    /// <remarks>
+    /// Input: ala con profili, un profilo per sezione (curve nelle unita del documento),
+    /// superficie si/no, tolleranza del documento, diagnostica.
+    /// Output: risultato in metri, terna Rhino (o null), e le sezioni del dominio usate.
+    /// Le curve arrivano nelle unita del documento: si portano in metri come la definizione,
+    /// si costruisce, e chi chiama riporta il risultato nel documento con <see cref="Trasforma"/>
+    /// quando deve disegnarlo. Lo usano Wing e i componenti della struttura: cosi la stessa
+    /// definizione da sempre la stessa ala.
+    /// </remarks>
+    public static RisultatoAla? CostruisciInMetri(
+        AlaConProfili ala,
+        IReadOnlyList<ProfiloAla> profiliSezioni,
+        bool costruisciSuperficie,
+        double tolleranzaDocumento,
+        IDiagnostica diagnostica,
+        out IReadOnlyList<SezioneAla> sezioni)
+    {
+        double unMetro = UnitaDocumento.UnMetro();
+        Transform aMetri = UnitaDocumento.AMetri();
+
+        Curve[] profiliMetri = [.. profiliSezioni.Select(profilo =>
+        {
+            Curve copia = profilo.Curva.DuplicateCurve();
+            copia.Transform(aMetri);
+            return copia;
+        })];
+
+        /* Le corde dei profili, portate in metri come le curve. */
+        Line[] lineeCorda = [.. profiliSezioni.Select(profilo => new Line(profilo.Corda.From / unMetro, profilo.Corda.To / unMetro))];
+
+        sezioni = CalcolatoreSezioniAla.Calcola(ala.Definizione);
+
+        return Costruisci(sezioni, profiliMetri, lineeCorda, ala.Definizione.Simmetrica, costruisciSuperficie, tolleranzaDocumento / unMetro, diagnostica);
     }
 
     #endregion
