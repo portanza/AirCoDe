@@ -162,12 +162,13 @@ public static class ScrittoreScriptVsp
             script.AppendLine(ParametroMobile(k, "EtaFlag", 1.0));
             script.AppendLine(ParametroMobile(k, "EtaStart", mobile.InizioApertura));
             script.AppendLine(ParametroMobile(k, "EtaEnd", mobile.FineApertura));
-            /* Profondita costante, in frazione della corda locale, dal bordo d'uscita. */
+            /* Profondita dal bordo d'uscita, in frazione della corda locale, diversa fra inizio e
+               fine: e 1 - posizione della cerniera dal bordo d'entrata. */
             script.AppendLine(ParametroMobile(k, "LE_Flag", 0.0));
             script.AppendLine($"    SetParmVal( mobili[{k}], \"Abs_Rel_Flag\", \"SS_Control\", REL );");
-            script.AppendLine(ParametroMobile(k, "SE_Const_Flag", 1.0));
-            script.AppendLine(ParametroMobile(k, "Length_C_Start", mobile.ProfonditaCorda));
-            script.AppendLine(ParametroMobile(k, "Length_C_End", mobile.ProfonditaCorda));
+            script.AppendLine(ParametroMobile(k, "SE_Const_Flag", 0.0));
+            script.AppendLine(ParametroMobile(k, "Length_C_Start", mobile.ProfonditaInizio));
+            script.AppendLine(ParametroMobile(k, "Length_C_End", mobile.ProfonditaFine));
         }
         if (ala.Mobili.Count > 0)
             script.AppendLine("    Update();");

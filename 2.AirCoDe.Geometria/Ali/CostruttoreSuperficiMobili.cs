@@ -12,103 +12,131 @@ namespace AirCoDe.Geometria.Ali;
 public sealed record SuperficieMobileCostruita(SuperficieMobile Mobile, bool Destra, Brep Parte, Line Cerniera, double DeflessioneGradi);
 
 /// <summary>
-/// Ala tagliata dalle superfici mobili: parte fissa e parti mobili.
+/// Ala tagliata dalle superfici mobili: parte fissa (solidi) e parti mobili.
 /// </summary>
 public sealed record AlaConSuperficiMobili(IReadOnlyList<Brep> Fissa, IReadOnlyList<SuperficieMobileCostruita> Mobili);
 
 /// <summary>
-/// Taglia la superficie dell'ala lungo le cerniere delle superfici mobili e ruota le parti mobili.
+/// Taglia l'ala come solido lungo le cerniere delle superfici mobili e ruota le parti mobili.
 /// </summary>
 /// <remarks>
 /// Input: definizione dell'ala (con le superfici mobili), risultato di <see cref="CostruttoreAla"/>
 /// in metri e nella terna Rhino, tolleranza in metri.
 /// Output: <see cref="AlaConSuperficiMobili"/>, in metri.
 ///
-/// Geometria, come in OpenVSP:
-/// - posizione in apertura: frazione Eta della semiapertura, misurata lungo i tratti (somma degli
-///   Span) dalla radice. Dentro un tratto il loft e rigato, quindi bordo d'entrata, bordo d'uscita
-///   e piano di sezione si interpolano linearmente fra le due sezioni del tratto;
-/// - cerniera: alla profondita data dal bordo d'uscita, sulla corda locale (a meta spessore);
-/// - deflessione positiva = bordo d'uscita in basso, cioe verso il lato opposto all'asse Y del
-///   piano di sezione (che punta all'estradosso). Il verso della rotazione non si deduce dalla
-///   terna: si prova sul bordo d'uscita e, se sale, si inverte.
-/// Sulla semiala sinistra i piani si specchiano; l'alettone devia al contrario, il flap uguale.
+/// Metodo dell'utente (definizione GH di AirCoDe 1, poi Aileron_Component):
+/// 1. l'ala di ogni semiala diventa un solido (loft chiuso alle estremita con CapPlanarHoles);
+/// 2. solido di taglio = blocco dietro la cerniera, fra le due stazioni in apertura, UNITO a un
+///    cilindro attorno all'asse di cerniera (raggio in frazione di corda);
+/// 3. parte mobile = ala INTERSECATO taglio: il cilindro le da il naso convesso;
+///    parte fissa = ala MENO taglio: il cilindro le lascia l'incavo concavo;
+/// 4. la parte mobile ruota della deflessione attorno all'asse di cerniera.
+/// OpenVSP non vede nulla di tutto questo: il sub-surface non cambia la forma, VSPAERO ruota la
+/// zona attorno alla sola linea di cerniera. La geometria qui serve a Rhino.
+///
+/// Stazioni come in OpenVSP: frazione Eta della semiapertura, misurata lungo i tratti (somma degli
+/// Span) dalla radice; dentro un tratto il loft e rigato, quindi bordo d'entrata, bordo d'uscita e
+/// piano di sezione si interpolano linearmente fra le due sezioni.
+/// Deflessione positiva = bordo d'uscita in basso, cioe contro l'asse Y del piano di sezione (che
+/// punta all'estradosso): il verso della rotazione si prova sul bordo d'uscita, non si deduce.
+/// Sulla semiala sinistra il taglio si specchia; l'alettone devia al contrario, il flap uguale.
 /// </remarks>
 public static class CostruttoreSuperficiMobili
 {
     /// <summary>
-    /// Taglia e deflette. Restituisce null (con errore) se un taglio non riesce.
+    /// Taglia e deflette. Restituisce null (con errore) se un'operazione booleana non riesce.
     /// </summary>
     public static AlaConSuperficiMobili? Costruisci(DefinizioneAla ala, RisultatoAla risultato, double tolleranza, IDiagnostica diagnostica)
     {
         if (ala.Mobili.Count == 0 || risultato.Superfici.Count == 0)
             return new AlaConSuperficiMobili(risultato.Superfici, []);
 
-        /* Specchio del piano di simmetria: e il piano XZ di OpenVSP, portato nella terna Rhino. */
+        /* Specchio del piano di simmetria: il piano XZ di OpenVSP, portato nella terna Rhino. */
         Point3d origine = CostruttoreAla.PuntoRhino(new Punto3D(0.0, 0.0, 0.0));
         Vector3d normaleSimmetria = CostruttoreAla.PuntoRhino(new Punto3D(0.0, 1.0, 0.0)) - origine;
         Transform specchio = Transform.Mirror(new Plane(origine, normaleSimmetria));
 
         /* Lato di ogni superficie: la semiala destra e quella delle corde. */
-        Point3d centroDestra = risultato.Corde[^1].PointAt(0.5);
-        double latoDestra = (centroDestra - origine) * normaleSimmetria;
+        double latoDestra = (risultato.Corde[^1].PointAt(0.5) - origine) * normaleSimmetria;
 
         List<Brep> destra = [], sinistra = [];
         foreach (Brep superficie in risultato.Superfici)
         {
-            Point3d centro = superficie.GetBoundingBox(true).Center;
-            ((centro - origine) * normaleSimmetria * latoDestra >= 0.0 ? destra : sinistra).Add(superficie.DuplicateBrep());
+            Brep? solido = Solido(superficie, tolleranza);
+            if (solido is null)
+            {
+                diagnostica.Errore("Control Surfaces", "La superficie dell'ala non si chiude in un solido: il taglio delle superfici mobili richiede profili chiusi.");
+                return null;
+            }
+            Point3d centro = solido.GetBoundingBox(true).Center;
+            ((centro - origine) * normaleSimmetria * latoDestra >= 0.0 ? destra : sinistra).Add(solido);
         }
 
         List<SuperficieMobileCostruita> mobili = [];
-        /* Le lame devono attraversare tutta la semiala: lunghe quanto apertura e corde insieme. */
-        double misura = 2.0 * (ala.Tratti.Sum(tratto => tratto.Apertura) + risultato.Corde.Max(corda => corda.Length));
-
         foreach (SuperficieMobile mobile in ala.Mobili)
         {
-            Stazione inizio = StazioneA(ala, risultato, mobile.InizioApertura);
-            Stazione fine = StazioneA(ala, risultato, mobile.FineApertura);
+            Taglio taglio = TaglioDi(ala, risultato, mobile);
 
-            Point3d cernieraInizio = inizio.BordoUscita + mobile.ProfonditaCorda * (inizio.BordoEntrata - inizio.BordoUscita);
-            Point3d cernieraFine = fine.BordoUscita + mobile.ProfonditaCorda * (fine.BordoEntrata - fine.BordoUscita);
-            Vector3d alto = inizio.Alto + fine.Alto;
-            alto.Unitize();
-
-            Tagli tagli = new(
-                PianoStazione(inizio, cernieraInizio),
-                PianoStazione(fine, cernieraFine),
-                new Plane(cernieraInizio, cernieraFine - cernieraInizio, alto),
-                new Line(cernieraInizio, cernieraFine),
-                alto,
-                (inizio.BordoUscita + fine.BordoUscita) * 0.5);
-
-            if (!Ritaglia(destra, tagli, misura, tolleranza, mobile.DeflessioneGradi, out Brep? parteDestra, out double angoloDestra))
+            if (!Ritaglia(destra, taglio, tolleranza, mobile.DeflessioneGradi, out Brep? parteDestra, out double angoloDestra))
             {
-                diagnostica.Errore("Control Surfaces", $"{mobile.Nome}: il taglio della semiala destra non e riuscito.");
+                diagnostica.Errore("Control Surfaces", $"{mobile.Nome}: il taglio solido della semiala destra non e riuscito (operazione booleana).");
                 return null;
             }
-            mobili.Add(new SuperficieMobileCostruita(mobile, true, parteDestra!, tagli.Cerniera, angoloDestra));
+            mobili.Add(new SuperficieMobileCostruita(mobile, true, parteDestra!, taglio.Cerniera, angoloDestra));
 
             if (!ala.Simmetrica || sinistra.Count == 0)
                 continue;
 
             double deflessioneSinistra = mobile.Antisimmetrica ? -mobile.DeflessioneGradi : mobile.DeflessioneGradi;
-            Tagli tagliSinistra = tagli.Trasforma(specchio);
-            if (!Ritaglia(sinistra, tagliSinistra, misura, tolleranza, deflessioneSinistra, out Brep? parteSinistra, out double angoloSinistra))
+            Taglio taglioSinistra = taglio.Trasforma(specchio);
+            if (!Ritaglia(sinistra, taglioSinistra, tolleranza, deflessioneSinistra, out Brep? parteSinistra, out double angoloSinistra))
             {
-                diagnostica.Errore("Control Surfaces", $"{mobile.Nome}: il taglio della semiala sinistra non e riuscito.");
+                diagnostica.Errore("Control Surfaces", $"{mobile.Nome}: il taglio solido della semiala sinistra non e riuscito (operazione booleana).");
                 return null;
             }
-            mobili.Add(new SuperficieMobileCostruita(mobile, false, parteSinistra!, tagliSinistra.Cerniera, angoloSinistra));
+            mobili.Add(new SuperficieMobileCostruita(mobile, false, parteSinistra!, taglioSinistra.Cerniera, angoloSinistra));
         }
 
         return new AlaConSuperficiMobili([.. destra, .. sinistra], mobili);
     }
 
+    #region Solido dell'ala
+
+    /// <summary>Il loft di una semiala chiuso alle estremita; null se non diventa un solido.</summary>
+    private static Brep? Solido(Brep superficie, double tolleranza)
+    {
+        if (superficie.IsSolid)
+            return superficie.DuplicateBrep();
+
+        Brep? chiuso = superficie.CapPlanarHoles(tolleranza);
+        if (chiuso is null || !chiuso.IsSolid)
+            return null;
+
+        /* Normali verso l'esterno: necessario per le booleane. */
+        if (chiuso.SolidOrientation == BrepSolidOrientation.Inward)
+            chiuso.Flip();
+        return chiuso;
+    }
+
+    #endregion
+
     #region Stazioni in apertura
 
     /// <summary>Corda e verso dell'estradosso a una stazione dell'apertura.</summary>
-    private readonly record struct Stazione(Point3d BordoEntrata, Point3d BordoUscita, Vector3d Alto);
+    private readonly record struct Stazione(Point3d BordoEntrata, Point3d BordoUscita, Vector3d Alto)
+    {
+        public double Corda => BordoEntrata.DistanceTo(BordoUscita);
+
+        public Vector3d VersoCorda
+        {
+            get
+            {
+                Vector3d verso = BordoUscita - BordoEntrata;
+                verso.Unitize();
+                return verso;
+            }
+        }
+    }
 
     /// <summary>
     /// Stazione alla frazione eta della semiapertura, misurata lungo i tratti dalla radice.
@@ -136,107 +164,143 @@ public static class CostruttoreSuperficiMobili
             alto);
     }
 
-    /// <summary>Piano di taglio in apertura: contiene la corda locale e il verso dell'estradosso.</summary>
-    private static Plane PianoStazione(Stazione stazione, Point3d puntoCerniera)
-        => new(puntoCerniera, stazione.BordoUscita - stazione.BordoEntrata, stazione.Alto);
-
     #endregion
 
-    #region Taglio e rotazione
+    #region Solido di taglio
 
-    /// <summary>I tre piani di taglio di una superficie mobile, con cerniera e riferimenti.</summary>
-    private sealed record Tagli(Plane Inizio, Plane Fine, Plane Cerniera3D, Line Cerniera, Vector3d Alto, Point3d BordoUscita)
+    /// <summary>Il solido di taglio di una superficie mobile, con la cerniera e i riferimenti per il verso.</summary>
+    private sealed record Taglio(Brep Solido, Line Cerniera, Vector3d Alto, Point3d BordoUscita)
     {
-        public Tagli Trasforma(Transform trasformazione)
+        public Taglio Trasforma(Transform trasformazione)
         {
-            Plane inizio = Inizio, fine = Fine, cerniera3D = Cerniera3D;
-            inizio.Transform(trasformazione);
-            fine.Transform(trasformazione);
-            cerniera3D.Transform(trasformazione);
+            Brep solido = Solido.DuplicateBrep();
+            solido.Transform(trasformazione);
+            /* Lo specchio rovescia l'orientamento: le normali devono restare verso l'esterno. */
+            if (solido.SolidOrientation == BrepSolidOrientation.Inward)
+                solido.Flip();
             Line cerniera = Cerniera;
             cerniera.Transform(trasformazione);
             Vector3d alto = Alto;
             alto.Transform(trasformazione);
             Point3d bordo = BordoUscita;
             bordo.Transform(trasformazione);
-            return new Tagli(inizio, fine, cerniera3D, cerniera, alto, bordo);
+            return new Taglio(solido, cerniera, alto, bordo);
         }
     }
 
     /// <summary>
-    /// Taglia le superfici della semiala, toglie la parte mobile e la ruota attorno alla cerniera.
+    /// Solido di taglio: blocco dietro la cerniera fra le due stazioni, unito al cilindro di cerniera.
     /// </summary>
     /// <remarks>
-    /// Le superfici passano per riferimento: alla fine contengono la sola parte fissa.
-    /// La parte mobile e quella fra i due piani in apertura e dal lato del bordo d'uscita
-    /// rispetto al piano della cerniera.
+    /// Il blocco ha le facce laterali nei piani di sezione delle due stazioni, la faccia anteriore
+    /// nel piano della cerniera (asse di cerniera + verso dell'estradosso) e va oltre il bordo
+    /// d'uscita e oltre lo spessore. Se la superficie arriva alla radice o all'estremita, il blocco
+    /// sporge un poco oltre l'ala, cosi le booleane non lavorano su facce complanari.
     /// </remarks>
-    private static bool Ritaglia(List<Brep> superfici, Tagli tagli, double misura, double tolleranza, double deflessioneGradi, out Brep? parte, out double angoloGradi)
+    private static Taglio TaglioDi(DefinizioneAla ala, RisultatoAla risultato, SuperficieMobile mobile)
+    {
+        Stazione inizio = StazioneA(ala, risultato, mobile.InizioApertura);
+        Stazione fine = StazioneA(ala, risultato, mobile.FineApertura);
+
+        Point3d cernieraInizio = inizio.BordoEntrata + mobile.CernieraInizio * (inizio.BordoUscita - inizio.BordoEntrata);
+        Point3d cernieraFine = fine.BordoEntrata + mobile.CernieraFine * (fine.BordoUscita - fine.BordoEntrata);
+        Line cerniera = new(cernieraInizio, cernieraFine);
+        Vector3d asse = cerniera.Direction;
+        asse.Unitize();
+
+        /* Sporgenza alle estremita dell'ala, solo dove la superficie arriva al bordo dell'ala. */
+        double sporgenza = 0.05 * Math.Max(inizio.Corda, fine.Corda);
+        Vector3d versoInterno = mobile.InizioApertura <= 1e-9 ? -asse * sporgenza : Vector3d.Zero;
+        Vector3d versoEsterno = mobile.FineApertura >= 1.0 - 1e-9 ? asse * sporgenza : Vector3d.Zero;
+
+        /* Quadrilatero del blocco in una stazione: dalla cerniera, verso l'alto e il basso di una
+           corda, e verso poppa fino a mezza corda oltre il bordo d'uscita. */
+        Point3d[] Quadrilatero(Stazione stazione, Point3d puntoCerniera, Vector3d spinta)
+        {
+            Vector3d alto = stazione.Alto * stazione.Corda;
+            Vector3d dietro = stazione.VersoCorda * (puntoCerniera.DistanceTo(stazione.BordoUscita) + 0.5 * stazione.Corda);
+            Point3d p = puntoCerniera + spinta;
+            return [p - alto, p - alto + dietro, p + alto + dietro, p + alto];
+        }
+
+        Point3d[] a = Quadrilatero(inizio, cernieraInizio, versoInterno);
+        Point3d[] b = Quadrilatero(fine, cernieraFine, versoEsterno);
+        Brep blocco = Brep.CreateFromBox([a[0], a[1], b[1], b[0], a[3], a[2], b[2], b[3]])
+            ?? throw new InvalidOperationException("Blocco di taglio non costruibile.");
+        if (blocco.SolidOrientation == BrepSolidOrientation.Inward)
+            blocco.Flip();
+
+        Brep solido = blocco;
+        double raggio = mobile.RaggioCerniera * inizio.Corda;
+        if (raggio > 1e-9)
+        {
+            Point3d da = cernieraInizio + versoInterno;
+            Point3d a2 = cernieraFine + versoEsterno;
+            Vector3d direzione = a2 - da;
+            Cylinder cilindro = new(new Circle(new Plane(da, direzione), raggio), direzione.Length);
+            Brep tubo = cilindro.ToBrep(true, true);
+            Brep[]? unione = Brep.CreateBooleanUnion([blocco, tubo], 1e-6);
+            if (unione is { Length: 1 })
+                solido = unione[0];
+        }
+
+        return new Taglio(solido, cerniera, (inizio.Alto + fine.Alto) / 2.0, (inizio.BordoUscita + fine.BordoUscita) * 0.5);
+    }
+
+    #endregion
+
+    #region Booleane e rotazione
+
+    /// <summary>
+    /// Toglie dalla semiala il solido di taglio: le parti fisse restano in <paramref name="solidi"/>,
+    /// la parte mobile esce ruotata attorno alla cerniera.
+    /// </summary>
+    private static bool Ritaglia(List<Brep> solidi, Taglio taglio, double tolleranza, double deflessioneGradi, out Brep? parte, out double angoloGradi)
     {
         parte = null;
         angoloGradi = deflessioneGradi;
 
-        Brep[] lame =
-        [
-            Lama(tagli.Inizio, misura),
-            Lama(tagli.Fine, misura),
-            Lama(tagli.Cerniera3D, misura),
-        ];
-
-        /* Verso "dentro" per ogni piano: dalla parte del pezzo mobile. */
-        Point3d interno = tagli.Cerniera.PointAt(0.5) + 0.5 * (tagli.BordoUscita - tagli.Cerniera.PointAt(0.5));
-        bool DentroLaSuperficie(Point3d punto) =>
-            Lato(tagli.Inizio, punto) * Lato(tagli.Inizio, interno) > 0.0
-            && Lato(tagli.Fine, punto) * Lato(tagli.Fine, interno) > 0.0
-            && Lato(tagli.Cerniera3D, punto) * Lato(tagli.Cerniera3D, interno) > 0.0;
-
         List<Brep> fisse = [], mobili = [];
-        foreach (Brep superficie in superfici)
+        foreach (Brep solido in solidi)
         {
-            Brep[] pezzi = superficie.Split(lame, tolleranza);
-            if (pezzi.Length == 0)
-                pezzi = [superficie];
-
-            foreach (Brep pezzo in pezzi)
+            /* Il taglio puo non toccare questo pezzo (gia tagliato da un'altra superficie). */
+            Brep[]? mobile = Brep.CreateBooleanIntersection(solido, taglio.Solido, tolleranza);
+            if (mobile is not { Length: > 0 })
             {
-                AreaMassProperties? proprieta = AreaMassProperties.Compute(pezzo);
-                Point3d centro = proprieta?.Centroid ?? pezzo.GetBoundingBox(true).Center;
-                (DentroLaSuperficie(centro) ? mobili : fisse).Add(pezzo);
+                fisse.Add(solido);
+                continue;
             }
+
+            Brep[]? fissa = Brep.CreateBooleanDifference(solido, taglio.Solido, tolleranza);
+            if (fissa is not { Length: > 0 })
+                return false;
+
+            mobili.AddRange(mobile);
+            fisse.AddRange(fissa);
         }
 
         if (mobili.Count == 0)
             return false;
 
-        Brep[] unite = Brep.JoinBreps(mobili, tolleranza) ?? [.. mobili];
-        parte = unite.Length == 1 ? unite[0] : unite.OrderByDescending(brep => brep.GetArea()).First();
-
-        Brep[] fisseUnite = Brep.JoinBreps(fisse, tolleranza) ?? [.. fisse];
-        superfici.Clear();
-        superfici.AddRange(fisseUnite);
+        parte = mobili.Count == 1 ? mobili[0] : mobili.OrderByDescending(brep => brep.GetVolume()).First();
+        solidi.Clear();
+        solidi.AddRange(fisse);
 
         if (Math.Abs(deflessioneGradi) < 1e-9)
             return true;
 
         /* Il verso si prova: con deflessione positiva il bordo d'uscita deve scendere (contro "Alto"). */
-        Vector3d asse = tagli.Cerniera.Direction;
-        Transform rotazione = Transform.Rotation(deflessioneGradi * Math.PI / 180.0, asse, tagli.Cerniera.From);
-        Point3d prova = tagli.BordoUscita;
+        Vector3d asse = taglio.Cerniera.Direction;
+        Transform rotazione = Transform.Rotation(deflessioneGradi * Math.PI / 180.0, asse, taglio.Cerniera.From);
+        Point3d prova = taglio.BordoUscita;
         prova.Transform(rotazione);
-        double discesa = -((prova - tagli.BordoUscita) * tagli.Alto);
+        double discesa = -((prova - taglio.BordoUscita) * taglio.Alto);
         if (discesa * deflessioneGradi < 0.0)
-            rotazione = Transform.Rotation(-deflessioneGradi * Math.PI / 180.0, asse, tagli.Cerniera.From);
+            rotazione = Transform.Rotation(-deflessioneGradi * Math.PI / 180.0, asse, taglio.Cerniera.From);
 
         parte.Transform(rotazione);
         return true;
     }
-
-    /// <summary>Superficie piana quadrata, centrata sul piano, per tagliare.</summary>
-    private static Brep Lama(Plane piano, double misura)
-        => new PlaneSurface(piano, new Interval(-misura, misura), new Interval(-misura, misura)).ToBrep();
-
-    /// <summary>Distanza con segno di un punto dal piano.</summary>
-    private static double Lato(Plane piano, Point3d punto) => piano.DistanceTo(punto);
 
     #endregion
 }

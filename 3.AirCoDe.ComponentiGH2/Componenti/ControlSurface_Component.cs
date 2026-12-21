@@ -14,7 +14,8 @@ namespace AirCoDe.Componenti;
 /// </summary>
 /// <remarks>
 /// Input: tipo, posizione e larghezza in percento della semiapertura (dal piano di simmetria),
-/// profondita in percento della corda locale, deflessione.
+/// cerniera in percento della corda locale dal bordo d'entrata (all'inizio e alla fine, come nel
+/// master, foglio 07), raggio della cerniera, deflessione.
 /// Output: <see cref="SuperficieMobile"/>, da collegare all'ingresso Control Surfaces di Wing
 /// Definition, Horizontal Tail o Vertical Tail. Da li va a OpenVSP come sub-surface SS_CONTROL
 /// e a VSPAERO come gruppo di comando con la sua deflessione.
@@ -25,7 +26,7 @@ public sealed class ControlSurface_Component : ComponenteAirCoDe
     public ControlSurface_Component()
         : base(
             "Control Surface",
-            "A trailing-edge control surface (aileron, flap, elevator, rudder): spanwise position and width in % of the half span from the plane of symmetry, depth in % of the local chord, deflection. Connect it to Control Surfaces of Wing Definition.\n(Superficie mobile di bordo d'uscita: posizione e larghezza in % della semiapertura dal piano di simmetria, profondita in % della corda locale, deflessione. Collegala a Control Surfaces di Wing Definition.)",
+            "A trailing-edge control surface (aileron, flap, elevator, rudder): spanwise position and width in % of the half span from the plane of symmetry, hinge line in % of the local chord from the leading edge, hinge radius, deflection. Wing cuts it as a solid: convex nose on the moving part, concave cove on the fixed part. Connect it to Control Surfaces of Wing Definition.\n(Superficie mobile di bordo d'uscita: posizione e larghezza in % della semiapertura dal piano di simmetria, cerniera in % della corda locale dal bordo d'entrata, raggio della cerniera, deflessione. Wing la taglia come solido: naso convesso sulla parte mobile, incavo concavo su quella fissa. Collegala a Control Surfaces di Wing Definition.)",
             "Draw")
     {
     }
@@ -47,9 +48,14 @@ public sealed class ControlSurface_Component : ComponenteAirCoDe
             "Inboard edge in % of the half span, measured along the surface from the plane of symmetry (0) to the tip (100). OpenVSP EtaStart.\n(Bordo interno in % della semiapertura, misurato lungo la superficie dal piano di simmetria (0) all'estremita (100).)").Set(60.0);
         /* 3 */ inputs.AddNumber("Width", "Width%",
             "Spanwise width in % of the half span. Start + Width must not exceed 100.\n(Larghezza in apertura in % della semiapertura. Start + Width non oltre 100.)").Set(35.0);
-        /* 4 */ inputs.AddNumber("Chord Depth", "Depth%",
-            "Depth in % of the local chord, from the trailing edge to the hinge line. OpenVSP Length_C.\n(Profondita in % della corda locale, dal bordo d'uscita alla cerniera.)").Set(25.0);
-        /* 5 */ inputs.AddAngle("Deflection", "Defl",
+        /* 4 */ inputs.AddNumber("Hinge Start", "Hng%",
+            "Hinge line at the inboard edge, in % of the local chord from the leading edge (e.g. 75: the moving part is the last 25%).\n(Cerniera al bordo interno, in % della corda locale dal bordo d'entrata: 75 vuol dire che si muove l'ultimo 25%.)").Set(75.0);
+        /* 5 */ inputs.AddNumber("Hinge End", "HngE%",
+            "Optional: hinge line at the outboard edge, in % of the local chord from the leading edge. If empty, the same as Hinge Start.\n(Facoltativo: cerniera al bordo esterno, in % della corda locale dal bordo d'entrata. Se vuoto, uguale a Hinge Start.)",
+            Access.Item, Requirement.MayBeMissing);
+        /* 6 */ inputs.AddNumber("Hinge Radius", "R%",
+            "Radius of the hinge cylinder in % of the local chord at the inboard edge: convex nose on the moving part, concave cove on the fixed part. 0 = plain cut. Geometry only: OpenVSP does not change the shape.\n(Raggio del cilindro di cerniera in % della corda locale al bordo interno: naso convesso sulla parte mobile, incavo sulla fissa. 0 = taglio netto. Solo geometria: OpenVSP non cambia la forma.)").Set(1.5);
+        /* 7 */ inputs.AddAngle("Deflection", "Defl",
             "Deflection, positive trailing edge down. For an aileron it is the right one; the left moves opposite.\n(Deflessione, positiva con il bordo d'uscita in basso. Per l'alettone vale il destro; il sinistro si muove al contrario.)").Set(Angle.Zero);
     }
 
@@ -67,11 +73,14 @@ public sealed class ControlSurface_Component : ComponenteAirCoDe
         accesso.GetItem(1, out TipoSuperficieMobile tipo);
         if (!accesso.GetItem(2, out double inizio)) return;
         if (!accesso.GetItem(3, out double larghezza)) return;
-        if (!accesso.GetItem(4, out double profondita)) return;
-        accesso.GetItem(5, out Angle deflessione);
+        if (!accesso.GetItem(4, out double cernieraInizio)) return;
+        double cernieraFine = accesso.GetItem(5, out double letta) ? letta : cernieraInizio;
+        accesso.GetItem(6, out double raggio);
+        accesso.GetItem(7, out Angle deflessione);
 
         /* Ingressi in percento, dominio in frazione (come Eta e Length_C di OpenVSP). */
-        SuperficieMobile mobile = new(nome, tipo, inizio / 100.0, larghezza / 100.0, profondita / 100.0, deflessione.Degrees);
+        SuperficieMobile mobile = new(nome, tipo, inizio / 100.0, larghezza / 100.0,
+            cernieraInizio / 100.0, cernieraFine / 100.0, raggio / 100.0, deflessione.Degrees);
 
         IReadOnlyList<string> problemi = mobile.Valida();
         if (problemi.Count > 0)

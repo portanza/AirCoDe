@@ -28,8 +28,14 @@ public enum TipoSuperficieMobile
 ///   InizioApertura      -> EtaStart (con EtaFlag = 1): frazione dell'apertura della semiala,
 ///                          misurata lungo la superficie dalla radice (piano di simmetria) all'estremita
 ///   FineApertura        -> EtaEnd
-///   ProfonditaCorda     -> Length_C_Start = Length_C_End (Abs_Rel_Flag = REL, SE_Const_Flag = 1):
-///                          frazione della corda locale, dal bordo d'uscita alla cerniera
+///   CernieraInizio/Fine -> Length_C_Start = 1 - CernieraInizio, Length_C_End = 1 - CernieraFine
+///                          (Abs_Rel_Flag = REL, SE_Const_Flag = 0, LE_Flag = 0): OpenVSP vuole la
+///                          profondita dal bordo d'uscita; AirCoDe, come il master (foglio 07) e
+///                          AirCoDe 1, la posizione della cerniera dal bordo d'entrata
+///   RaggioCerniera      -> nessuno: OpenVSP non cambia la forma (il sub-surface "labels part of
+///                          it", help SubTab), VSPAERO ruota la zona attorno alla linea di cerniera.
+///                          Il raggio serve solo alla geometria Rhino (naso convesso della parte
+///                          mobile, incavo concavo della parte fissa).
 ///   DeflessioneGradi    -> DeflectionAngle del gruppo di comando VSPAERO
 ///   Tipo                -> guadagno della copia speculare: +1 alettone, -1 flap ed equilibratore
 ///
@@ -44,11 +50,21 @@ public sealed record SuperficieMobile(
     double InizioApertura,
     /* Larghezza in frazione della semiapertura. */
     double LarghezzaApertura,
-    /* Profondita in frazione della corda locale, misurata dal bordo d'uscita. */
-    double ProfonditaCorda,
+    /* Cerniera all'inizio (lato radice), in frazione della corda locale dal bordo d'entrata. */
+    double CernieraInizio,
+    /* Cerniera alla fine (lato estremita), in frazione della corda locale dal bordo d'entrata. */
+    double CernieraFine,
+    /* Raggio del cilindro di cerniera, in frazione della corda locale all'inizio. Solo geometria. */
+    double RaggioCerniera,
     /* Deflessione, positiva con il bordo d'uscita in basso. */
     double DeflessioneGradi)
 {
+    /// <summary>Profondita all'inizio, dal bordo d'uscita (Length_C_Start di OpenVSP).</summary>
+    public double ProfonditaInizio => 1.0 - CernieraInizio;
+
+    /// <summary>Profondita alla fine, dal bordo d'uscita (Length_C_End di OpenVSP).</summary>
+    public double ProfonditaFine => 1.0 - CernieraFine;
+
     /// <summary>Fine, lato estremita, in frazione della semiapertura.</summary>
     public double FineApertura => InizioApertura + LarghezzaApertura;
 
@@ -78,8 +94,11 @@ public sealed record SuperficieMobile(
         else if (FineApertura > 1.0 + 1e-9)
             problemi.Add($"{quale}: inizio + larghezza supera l'estremita ({FineApertura * 100.0:0.#}% della semiapertura).");
 
-        if (ProfonditaCorda is <= 0.0 or >= 1.0)
-            problemi.Add($"{quale}: la profondita deve stare fra 0 e 100% della corda, estremi esclusi.");
+        if (CernieraInizio is <= 0.0 or >= 1.0 || CernieraFine is <= 0.0 or >= 1.0)
+            problemi.Add($"{quale}: la cerniera deve stare fra 0 e 100% della corda dal bordo d'entrata, estremi esclusi.");
+
+        if (RaggioCerniera < 0.0 || RaggioCerniera >= 0.5 * Math.Min(1.0 - CernieraInizio, 1.0 - CernieraFine))
+            problemi.Add($"{quale}: il raggio della cerniera deve essere positivo e minore di meta della profondita della superficie mobile.");
 
         if (Math.Abs(DeflessioneGradi) >= 60.0)
             problemi.Add($"{quale}: deflessione di {DeflessioneGradi} gradi fuori dal campo fisico (|d| < 60).");
@@ -89,5 +108,5 @@ public sealed record SuperficieMobile(
 
     /// <inheritdoc />
     public override string ToString() =>
-        $"{Nome} ({Tipo}): {InizioApertura * 100.0:0.#}-{FineApertura * 100.0:0.#}% b/2, {ProfonditaCorda * 100.0:0.#}% c, d = {DeflessioneGradi:0.#} deg";
+        $"{Nome} ({Tipo}): {InizioApertura * 100.0:0.#}-{FineApertura * 100.0:0.#}% b/2, cerniera {CernieraInizio * 100.0:0.#}-{CernieraFine * 100.0:0.#}% c dal LE, r {RaggioCerniera * 100.0:0.#}% c, d = {DeflessioneGradi:0.#} deg";
 }
