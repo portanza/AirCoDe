@@ -1,3 +1,4 @@
+using AirCoDe.Aeronautica;
 using AirCoDe.Aeronautica.Aerodinamica;
 using AirCoDe.Aeronautica.Ali;
 using AirCoDe.Aeronautica.OpenVsp;
@@ -14,6 +15,7 @@ namespace AirCoDe.Geometria.Aerodinamica;
 /// <remarks>
 /// Vettori: una linea per striscia, dal fuoco (c/4) della sezione verso l'alto, lunga
 /// Scala * cl c / cref. Distribuzione: la polilinea che unisce le punte dei vettori.
+/// Distribuzione, ellittica e nastro chiudono a zero sulle estremita (tip).
 /// Ellittica: stessa costruzione con il carico ellittico di pari CL (vuota se l'ala non e
 /// simmetrica). Nastro: superficie (mesh) fra la linea dei fuochi e la distribuzione,
 /// colorata dal blu (carico minimo) al rosso (carico massimo).
@@ -74,47 +76,104 @@ public static class GeometriaCaricoApertura
             }
         }
 
+        #region Estremita alari: carico nullo
+
+        /* All'estremita la circolazione va a zero: la pressione di sotto e quella di sopra si
+           equalizzano. VSPAERO da il carico al centro di ogni striscia e l'ultima striscia ha il
+           centro mezza striscia prima della tip: senza un punto in piu la curva si fermerebbe li.
+           Si aggiunge quindi il punto (tip, carico 0) a ogni estremita presente nei risultati:
+           a destra sempre, a sinistra solo se VSPAERO ha calcolato anche la semiala sinistra.
+           I vettori NON cambiano: restano uno per striscia, paralleli alle uscite y, cl, cdi. */
+        List<Point3d> basiNastro = [.. vettori.Select(vettore => vettore.From)];
+        List<double> carichiNastro = [.. caricoNormalizzato];
+
+        double yEstremita = sezioni[^1].BordoEntrata.Y;
+        bool semialaSinistra = risultato.Stazioni.Count > 0 && risultato.Stazioni[0].Y < 0.0;
+        if (semialaSinistra)
+            AggiungiEstremita(sezioni, -yEstremita, 0, punte, basiNastro, carichiNastro, simmetrica ? punteEllittiche : null);
+        AggiungiEstremita(sezioni, yEstremita, punte.Count, punte, basiNastro, carichiNastro, simmetrica ? punteEllittiche : null);
+
+        #endregion
+
         Curve distribuzione = new PolylineCurve(punte);
         Curve? ellittica = punteEllittiche.Count > 1 ? new PolylineCurve(punteEllittiche) : null;
-        Mesh nastro = Nastro(vettori, caricoNormalizzato);
+        Mesh nastro = Nastro(basiNastro, punte, carichiNastro);
 
         return new DisegnoCaricoApertura(vettori, distribuzione, nastro, ellittica, caricoNormalizzato);
+    }
+
+    /// <summary>
+    /// Inserisce il punto di estremita (fuoco della sezione di tip, carico zero) nelle liste.
+    /// </summary>
+    /// <remarks>
+    /// Input: sezioni, Y della tip (negativa = sinistra), posizione di inserimento (0 = inizio,
+    /// Count = fine; le liste vanno da -y a +y), liste da completare; ellittiche null se l'ala
+    /// non e simmetrica. Output: nessuno, le liste vengono modificate.
+    /// Base e punta coincidono perche il carico e nullo: il nastro finisce a punta.
+    /// </remarks>
+    private static void AggiungiEstremita(
+        IReadOnlyList<SezioneAla> sezioni,
+        double yEstremita,
+        int posizione,
+        List<Point3d> punte,
+        List<Point3d> basiNastro,
+        List<double> carichiNastro,
+        List<Point3d>? punteEllittiche)
+    {
+        Point3d fuocoEstremita = CostruttoreAla.PuntoRhino(CaricoApertura.Stazione(sezioni, yEstremita).QuartoCorda);
+
+        /* L'ellisse si inserisce nella sua lista con lo stesso criterio (inizio o fine). */
+        int posizioneEllittica = posizione == 0 ? 0 : punteEllittiche?.Count ?? 0;
+
+        punte.Insert(posizione, fuocoEstremita);
+        basiNastro.Insert(posizione, fuocoEstremita);
+        carichiNastro.Insert(posizione, 0.0);
+        punteEllittiche?.Insert(posizioneEllittica, fuocoEstremita);
     }
 
     #region Nastro colorato
 
     /// <summary>
-    /// Mesh a nastro fra le basi e le punte dei vettori, con un colore per vertice.
+    /// Mesh a nastro fra le basi (linea dei fuochi) e le punte (distribuzione), con un colore per vertice.
     /// </summary>
     /// <remarks>
-    /// Input: vettori ordinati in apertura, carico di ciascuno.
-    /// Output: mesh di quadrilateri, uno fra ogni coppia di vettori consecutivi. Base e punta
-    /// di un vettore hanno lo stesso colore: il colore dice il carico della striscia, l'altezza
-    /// lo ripete. Scala dei colori lineare fra il carico minimo e il massimo.
+    /// Input: basi e punte ordinate in apertura (stesso numero), carico di ciascuna coppia.
+    /// Output: mesh con una faccia fra ogni coppia di punti consecutivi: quadrilatero, oppure
+    /// triangolo dove base e punta coincidono (carico nullo all'estremita). Base e punta hanno
+    /// lo stesso colore: il colore dice il carico, l'altezza lo ripete. Scala dei colori lineare
+    /// fra il carico minimo e il massimo; con le estremita a zero il blu e il carico nullo.
     /// </remarks>
-    private static Mesh Nastro(IReadOnlyList<Line> vettori, IReadOnlyList<double> carichi)
+    private static Mesh Nastro(IReadOnlyList<Point3d> basi, IReadOnlyList<Point3d> punte, IReadOnlyList<double> carichi)
     {
         Mesh nastro = new();
-        if (vettori.Count < 2)
+        if (basi.Count < 2)
             return nastro;
 
         double minimo = carichi.Min();
         double intervallo = carichi.Max() - minimo;
 
-        for (int i = 0; i < vettori.Count; i++)
+        for (int i = 0; i < basi.Count; i++)
         {
             double frazione = intervallo > 0.0 ? (carichi[i] - minimo) / intervallo : 0.5;
             Color colore = ColoreScala(frazione);
 
-            nastro.Vertices.Add(vettori[i].From);
-            nastro.Vertices.Add(vettori[i].To);
+            nastro.Vertices.Add(basi[i]);
+            nastro.Vertices.Add(punte[i]);
             nastro.VertexColors.Add(colore);
             nastro.VertexColors.Add(colore);
         }
 
-        /* Vertici 2i = base, 2i+1 = punta della striscia i. */
-        for (int i = 0; i < vettori.Count - 1; i++)
-            nastro.Faces.AddFace(2 * i, 2 * i + 2, 2 * i + 3, 2 * i + 1);
+        /* Vertici 2i = base, 2i+1 = punta della coppia i. Dove base e punta coincidono
+           (estremita) un quadrilatero sarebbe degenere: si usa un triangolo. */
+        for (int i = 0; i < basi.Count - 1; i++)
+        {
+            if (basi[i].DistanceTo(punte[i]) < CostantiNumeriche.TolleranzaGeometrica)
+                nastro.Faces.AddFace(2 * i, 2 * i + 2, 2 * i + 3);
+            else if (basi[i + 1].DistanceTo(punte[i + 1]) < CostantiNumeriche.TolleranzaGeometrica)
+                nastro.Faces.AddFace(2 * i, 2 * i + 2, 2 * i + 1);
+            else
+                nastro.Faces.AddFace(2 * i, 2 * i + 2, 2 * i + 3, 2 * i + 1);
+        }
 
         nastro.Normals.ComputeNormals();
         return nastro;
