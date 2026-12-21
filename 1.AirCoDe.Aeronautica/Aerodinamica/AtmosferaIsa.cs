@@ -31,8 +31,14 @@ public sealed record StatoAtmosfera(
     /// <remarks>Input: velocita vera [m/s], lunghezza di riferimento [m]. Output: Re (adimensionale).</remarks>
     public double Reynolds(double velocitaVera, double lunghezza) => Densita * velocitaVera * lunghezza / Viscosita;
 
-    /// <summary>Corrente asintotica (Vinf, Rho) per VSPAERO alla velocita vera data [m/s].</summary>
-    public CorrenteAsintotica Corrente(double velocitaVera) => new(velocitaVera, Densita);
+    /// <summary>
+    /// Corrente asintotica per VSPAERO alla velocita vera data [m/s].
+    /// </summary>
+    /// <remarks>
+    /// Output: corrente con Rho, velocita del suono, viscosita e quota di questo stato: Mach e
+    /// Reynolds della corrente sono quelli della quota, non del livello del mare.
+    /// </remarks>
+    public CorrenteAsintotica Corrente(double velocitaVera) => new(velocitaVera, Densita, VelocitaSuono, Viscosita, Quota);
 
     /// <summary>Controlla il campo di validita. Output: problemi in italiano, vuoto se la quota e nella troposfera.</summary>
     public IReadOnlyList<string> Valida()

@@ -1,6 +1,7 @@
 using System.Text;
 using AirCoDe.Aeronautica.Aerodinamica;
 using AirCoDe.Aeronautica.Ali;
+using AirCoDe.Aeronautica.Fusoliera;
 
 namespace AirCoDe.Aeronautica.OpenVsp;
 
@@ -30,11 +31,14 @@ public sealed record ScriptPolareVspAero(string Testo, string PercorsoScript, st
 ///    disegnare il carico (prova sull'MDM, 8 dic 2026);
 /// 2. salva e rilegge il .vsp3: VSPAERO lavora sui file accanto al modello, e
 ///    ReadVSPFile fissa il nome del modello;
-/// 3. VSPAEROComputeGeometry con le superfici sottili (vortex lattice, VLM) dell'insieme SET_SHOWN;
+/// 3. VSPAEROComputeGeometry con le superfici sottili (vortex lattice, VLM) dell'insieme SET_SHOWN,
+///    con il Cp slicer spento (CpSliceFlag = 0: AirCoDe non usa le sezioni di Cp);
 /// 4. VSPAEROSweep con Vinf, Rho e Reynolds della condizione di volo, il polo dei momenti
 ///    (Xcg, Ycg, Zcg, di solito il baricentro) e i riferimenti espliciti Sref, bref, cref
 ///    (RefFlag = 0, vedi <see cref="RiferimentiVspAero"/>);
-/// 5. stampa i risultati, una riga per dato, con il prefisso <see cref="Prefisso"/>.
+/// 5. stampa i risultati, una riga per dato, con il prefisso <see cref="Prefisso"/>;
+/// 6. solo nella polare: analisi ParasiteDrag di tutti i Geom, compresa la fusoliera facoltativa,
+///    che sta nel modello nascosta e non entra nel VLM (<see cref="AggiungiResistenzaParassita"/>).
 /// Si stampa invece di leggere i file .lod/.history perche i nomi dei campi dell'API
 /// (Yavg, cl, cdi, CLtot, Alpha, CMytot) sono verificati con vspscript, il formato dei file no.
 ///
@@ -83,7 +87,7 @@ public static class ScrittoreScriptVspAero
         script.AppendLine("void main()");
         script.AppendLine("{");
 
-        AggiungiModello(script, [ala], percorsoVsp3, strisceSemiala);
+        AggiungiModello(script, [ala], null, percorsoVsp3, strisceSemiala);
 
         #region Derivate di stabilita (a richiesta) e calcolo a un punto
 
@@ -158,9 +162,14 @@ public static class ScrittoreScriptVspAero
     ///   strisceSemiala: strisce in apertura per semiala, per ogni superficie;
     ///   calcolaDerivate: true = per ogni deflessione anche uno sweep -stab (derivate di stabilita in
     ///     ogni punto, compresi punto neutro X_np e margine statico SM di VSPAERO);
-    ///   nomeFile: radice dei nomi dei file; null = nome unico generato (data, ora e un codice casuale).
+    ///   nomeFile: radice dei nomi dei file; null = nome unico generato (data, ora e un codice casuale);
+    ///   fusoliera: facoltativa. Entra nel modello nascosta (fuori da SET_SHOWN, quindi fuori dalle
+    ///     superfici sottili del VLM) e serve solo all'analisi ParasiteDrag (vedi <see cref="AggiungiModello"/>).
+    /// Alla fine dello script, dopo gli sweep, l'analisi ParasiteDrag su tutti i Geom (SET_ALL), in SI
+    /// espliciti (<see cref="AggiungiResistenzaParassita"/>): righe lette da <see cref="ResistenzaParassitaVsp.Leggi"/>.
     /// Output: <see cref="ScriptPolareVspAero"/>; chi chiama scrive il testo in PercorsoScript, lo
-    /// esegue (<see cref="EsecutoreVspScript"/>) e legge l'uscita con <see cref="PolareVspAero.Leggi"/>.
+    /// esegue (<see cref="EsecutoreVspScript"/>) e legge l'uscita con <see cref="PolareVspAero.Leggi"/>,
+    /// che rifiuta l'uscita se lo script ha stampato righe <see cref="ScrittoreScriptVsp.PrefissoErrore"/>.
     /// Righe stampate: "AIRCODE;REF;Sref;bref;cref;Xcg;Ycg;Zcg", "AIRCODE;POLAR;de;alfa;CL;CDo;CDi;CD;CMy"
     /// (campi Alpha, CLtot, CDo, CDi, CDtot, CMytot del risultato VSPAERO_Polar) e, a richiesta,
     /// "AIRCODE;DERIV;de;alfa;nome;valore" (risultati VSPAERO_Stab, uno per alfa, alfa dal campo FC_AoA_).
@@ -177,10 +186,12 @@ public static class ScrittoreScriptVspAero
         string cartellaLavoro,
         int strisceSemiala = StrisceSemialaPolare,
         bool calcolaDerivate = false,
-        string? nomeFile = null)
+        string? nomeFile = null,
+        DefinizioneFusoliera? fusoliera = null)
     {
         IntervalloIncidenze incidenze = new(alfaDaGradi, alfaAGradi, numeroAlfa);
         (SuperficieMobile? gruppo, List<string> problemi) = ControllaPolare(superfici, incidenze, deflessioniGradi, gruppoComando, cartellaLavoro, strisceSemiala);
+        problemi.AddRange(ControllaFusoliera(superfici, fusoliera));
         if (problemi.Count > 0)
             throw new ArgumentException(string.Join(" ", problemi));
 
@@ -202,7 +213,7 @@ public static class ScrittoreScriptVspAero
         script.AppendLine("void main()");
         script.AppendLine("{");
 
-        AggiungiModello(script, superfici, percorsoVsp3, strisceSemiala);
+        AggiungiModello(script, superfici, fusoliera, percorsoVsp3, strisceSemiala);
 
         script.AppendLine($"    Print( {Riga("REF", riferimenti.Sref, riferimenti.Bref, riferimenti.Cref, riferimenti.Polo.X, riferimenti.Polo.Y, riferimenti.Polo.Z)} );");
 
@@ -217,7 +228,7 @@ public static class ScrittoreScriptVspAero
             script.AppendLine("    for ( int i = 0; i < GetNumControlSurfaceGroups(); i++ )");
             script.AppendLine($"        if ( GetVSPAEROControlGroupName( i ) == {ScrittoreScriptVsp.Testo(gruppo!.Nome)} )");
             script.AppendLine("            deflessione = FindParm( impostazioniVspAero, \"DeflectionAngle\", \"ControlSurfaceGroup_\" + i );");
-            script.AppendLine($"    if ( deflessione == \"\" ) Print( {ScrittoreScriptVsp.Testo($"ERRORE AirCoDe: gruppo di comando {gruppo.Nome} non trovato.")} );");
+            script.AppendLine($"    if ( deflessione == \"\" ) Print( {ScrittoreScriptVsp.Testo($"{ScrittoreScriptVsp.PrefissoErrore}: gruppo di comando {gruppo.Nome} non trovato.")} );");
         }
 
         #endregion
@@ -272,6 +283,9 @@ public static class ScrittoreScriptVspAero
         }
 
         #endregion
+
+        /* Dopo gli sweep: ParasiteDrag rifa la geometria (CompGeom) e non deve toccare il modello di VSPAERO. */
+        AggiungiResistenzaParassita(script, condizioni, riferimenti);
 
         ScrittoreScriptVsp.AggiungiControlloErrori(script);
         script.AppendLine("}");
@@ -335,6 +349,26 @@ public static class ScrittoreScriptVspAero
         return (trovati.FirstOrDefault(), problemi);
     }
 
+    /// <summary>
+    /// Controlla la fusoliera facoltativa della polare.
+    /// </summary>
+    /// <remarks>
+    /// Input: superfici, fusoliera (null = nessuna).
+    /// Output: problemi in italiano: quelli della fusoliera (<see cref="DefinizioneFusoliera.Valida"/>)
+    /// e un nome uguale a quello di una superficie (i Geom si distinguono per nome nei risultati).
+    /// </remarks>
+    private static List<string> ControllaFusoliera(IReadOnlyList<DefinizioneAla> superfici, DefinizioneFusoliera? fusoliera)
+    {
+        List<string> problemi = [];
+        if (fusoliera is null)
+            return problemi;
+
+        problemi.AddRange(fusoliera.Valida().Select(problema => $"Fusoliera {fusoliera.Nome}: {problema}"));
+        if (superfici is not null && superfici.Any(s => string.Equals(s.Nome, fusoliera.Nome, StringComparison.OrdinalIgnoreCase)))
+            problemi.Add($"La fusoliera e una superficie si chiamano entrambe \"{fusoliera.Nome}\": i nomi devono essere diversi.");
+        return problemi;
+    }
+
     #endregion
 
     #region Parti comuni dello script
@@ -343,12 +377,29 @@ public static class ScrittoreScriptVspAero
     /// Costruisce le superfici, le salva e le rilegge, e prepara la geometria VLM di VSPAERO.
     /// </summary>
     /// <remarks>
-    /// Input: script dentro main(), superfici valide, percorso del .vsp3, strisce per semiala.
+    /// Input: script dentro main(), superfici valide, fusoliera (null = nessuna), percorso del .vsp3,
+    /// strisce per semiala.
     /// Output: nessuno. Ogni superficie sta nel suo blocco { }: ala, superfici mobili con i loro
     /// gruppi di comando, SectTess_U dei tratti. I gruppi si creano prima di WriteVSPFile, cosi
     /// restano nel .vsp3 riletto; VSPAEROComputeGeometry usa SET_SHOWN (vedi il remarks della classe).
+    ///
+    /// La fusoliera (<see cref="ScrittoreScriptVsp.AggiungiFusoliera"/>) va nel suo blocco e si
+    /// nasconde (via da SET_SHOWN, dentro SET_NOT_SHOWN): le superfici sottili del VLM restano
+    /// quelle di SET_SHOWN, gia verificate con i gruppi di comando, e GeomSet (corpi spessi) resta
+    /// SET_NONE. La fusoliera serve solo a ParasiteDrag: prova con vspscript 3.57.1 sul modello tipo
+    /// MDM-01 (21 dic 2026, scratchpad fase-b/vsp2, modo "spesso"), che polare e polo stessi, con
+    /// la fusoliera nascosta, CL, CD e CMy restano identici a quelli senza fusoliera.
+    ///
+    /// Fusoliera come corpo spesso in VSPAERO (GeomSet = SET_NOT_SHOWN, maglia mista spessa e
+    /// sottile): NON supportata. Stessa prova: VSPAERO accetta la maglia mista (7736 triangoli spessi,
+    /// 3350 sottili) e tiene il gruppo di comando, ma il calcolo e 7 volte piu lento (133 s contro
+    /// 19 s, 3 alfa x 2 deflessioni) e il margine statico non regge: con -stab ad alfa 4 il margine
+    /// SM passa da 0.441 a 0.454 con delta_e -5 e da 0.442 a 0.487 con delta_e 0 (X_np 0.799 e
+    /// 0.828 m: senza fusoliera 0.788 e 0.789). Cresce, e in modo diverso con la deflessione, mentre
+    /// una fusoliera e destabilizzante (Raymer eq. 16.25, stima per questo modello circa -0.015);
+    /// CL_alfa cala da 5.92 a 5.55 per radiante. Il CDo di VSPAERO non conteneva l'attrito del corpo.
     /// </remarks>
-    private static void AggiungiModello(StringBuilder script, IReadOnlyList<DefinizioneAla> superfici, string percorsoVsp3, int strisceSemiala)
+    private static void AggiungiModello(StringBuilder script, IReadOnlyList<DefinizioneAla> superfici, DefinizioneFusoliera? fusoliera, string percorsoVsp3, int strisceSemiala)
     {
         #region 1-2. Superfici, salvate e rilette
 
@@ -366,6 +417,17 @@ public static class ScrittoreScriptVspAero
             });
         }
 
+        if (fusoliera is not null)
+        {
+            ScrittoreScriptVsp.AggiungiBlocco(script, blocco =>
+            {
+                ScrittoreScriptVsp.AggiungiFusoliera(blocco, fusoliera);
+                blocco.AppendLine("    SetSetFlag( fusoliera, SET_SHOWN, false );");
+                blocco.AppendLine("    SetSetFlag( fusoliera, SET_NOT_SHOWN, true );");
+                blocco.AppendLine("    Update();");
+            });
+        }
+
         string vsp3 = ScrittoreScriptVsp.Testo(percorsoVsp3);
         script.AppendLine($"    WriteVSPFile( {vsp3}, SET_ALL );");
         script.AppendLine("    ClearVSPModel();");
@@ -374,9 +436,14 @@ public static class ScrittoreScriptVspAero
 
         #endregion
 
-        #region 3. Geometria per VSPAERO (superfici sottili, VLM)
+        #region 3. Geometria per VSPAERO (superfici sottili, VLM), senza Cp slicer
 
         script.AppendLine("    {");
+        /* CpSliceFlag (contenitore VSPAEROSettings, gruppo VSPAERO) vale 1 e il modello ha una sezione
+           di Cp predefinita: dopo ogni VSPAEROSweep OpenVSP lancia "vsploads -slice" sul .adb. AirCoDe
+           non usa le sezioni di Cp. Prova con vspscript 3.57.1 (21 dic 2026, ala + orizzontale + deriva,
+           8 incidenze con -stab, .adb di 40 MB): vsploads ha girato 14 minuti a una CPU senza finire. */
+        script.AppendLine("    SetParmVal( FindParm( FindContainer( \"VSPAEROSettings\", 0 ), \"CpSliceFlag\", \"VSPAERO\" ), 0 );");
         script.AppendLine("    string geometria = \"VSPAEROComputeGeometry\";");
         script.AppendLine("    SetAnalysisInputDefaults( geometria );");
         script.AppendLine("    SetIntAnalysisInput( geometria, \"GeomSet\", {SET_NONE}, 0 );");
@@ -412,6 +479,8 @@ public static class ScrittoreScriptVspAero
         AggiungiNumero(script, "AlphaEnd", incidenze.Numero > 1 ? incidenze.AGradi : incidenze.DaGradi);
         script.AppendLine($"    array<int> puntiAlfa( 1, {incidenze.Numero} );");
         script.AppendLine("    SetIntAnalysisInput( calcolo, \"AlphaNpts\", puntiAlfa, 0 );");
+        /* Mach con la velocita del suono della corrente: quella della quota ISA se la corrente viene
+           dall'atmosfera (Altitude del Wind Frame), altrimenti quella del livello del mare. */
         AggiungiNumero(script, "MachStart", condizioni.Mach);
         AggiungiNumero(script, "BetaStart", condizioni.DerapataGradi);
         /* Corrente in SI: i coefficienti non cambiano, ma il Reynolds (stima di CDo) e le
@@ -422,7 +491,7 @@ public static class ScrittoreScriptVspAero
         AggiungiNumero(script, "Xcg", riferimenti.Polo.X);
         AggiungiNumero(script, "Ycg", riferimenti.Polo.Y);
         AggiungiNumero(script, "Zcg", riferimenti.Polo.Z);
-        /* Il Reynolds si riferisce alla stessa lunghezza dei coefficienti: cref = S/b. */
+        /* Il Reynolds si riferisce alla stessa lunghezza dei coefficienti, cref = S/b, con Rho e mu della corrente. */
         AggiungiNumero(script, "ReCref", condizioni.Reynolds(riferimenti.Cref));
         script.AppendLine("    array<int> unPunto( 1, 1 );");
         script.AppendLine("    SetIntAnalysisInput( calcolo, \"MachNpts\", unPunto, 0 );");
@@ -431,6 +500,78 @@ public static class ScrittoreScriptVspAero
             script.AppendLine("    SetIntAnalysisInput( calcolo, \"UnsteadyType\", {STABILITY_DEFAULT}, 0 );");
         script.AppendLine("    Update();");
         script.AppendLine("    string risultati = ExecAnalysis( calcolo );");
+    }
+
+    #endregion
+
+    #region Resistenza parassita (analisi ParasiteDrag)
+
+    /// <summary>
+    /// Aggiunge l'analisi ParasiteDrag di tutto il modello, in unita SI esplicite, e la stampa dei risultati.
+    /// </summary>
+    /// <remarks>
+    /// Input: script dentro main(), dopo gli sweep di VSPAERO; condizione di volo; riferimenti (Sref).
+    /// Output: righe "AIRCODE;PARASITE;tipo;Swet;Lref;FineRat;FF;Re;PercLam;Cf;Q;CD;nome" per Geom e
+    /// "AIRCODE;PARASITE_FC;rho;T;Vinf;Mach;Sref;CDtot", lette da <see cref="ResistenzaParassitaVsp.Leggi"/>.
+    ///
+    /// I predefiniti di ParasiteDrag sono imperiali e in quota (prova con PrintAnalysisInputs su
+    /// OpenVSP 3.57.1, 21 dic 2026): LengthUnit 4 (piedi), Vinf 500, Altitude 20000, GeomSet 1
+    /// (SET_SHOWN, che escluderebbe la fusoliera nascosta). Si impostano quindi tutti: GeomSet SET_ALL,
+    /// LengthUnit LEN_M, VelocityUnit V_UNIT_M_S, Vinf della corrente, TempUnit TEMP_UNIT_K,
+    /// PresUnit PRES_UNIT_PA, RefFlag MANUAL_REF con Sref dell'ala di riferimento.
+    /// Atmosfera: con la quota nota (corrente dall'ISA, Altitude del Wind Frame) atmosfera standard
+    /// US 1976 (uguale all'ISA sotto gli 11 km) con AltLengthUnit PD_UNITS_METRIC, Altitude in metri
+    /// e DeltaTemp 0; senza quota ATMOS_TYPE_MANUAL_R_T con la Rho della corrente e la temperatura
+    /// che da la sua velocita del suono, T = a^2 / (gamma R), gamma 1.4, R 287.05287 J/(kg K).
+    /// Il tipo di ogni Geom (GetGeomTypeName di Comp_ID) distingue le superfici portanti ("Wing").
+    /// ParasiteDrag rifa la geometria con CompGeom: per questo sta dopo gli sweep (il numero di Geom
+    /// del modello non cambia, prova del 21 dic 2026, ma VSPAERO ha gia finito).
+    /// </remarks>
+    private static void AggiungiResistenzaParassita(StringBuilder script, CondizioneVolo condizioni, RiferimentiVspAero riferimenti)
+    {
+        CorrenteAsintotica corrente = condizioni.Corrente;
+
+        script.AppendLine("    {");
+        script.AppendLine("    string parassita = \"ParasiteDrag\";");
+        script.AppendLine("    SetAnalysisInputDefaults( parassita );");
+        script.AppendLine("    SetIntAnalysisInput( parassita, \"GeomSet\", {SET_ALL}, 0 );");
+        script.AppendLine("    SetIntAnalysisInput( parassita, \"LengthUnit\", {LEN_M}, 0 );");
+        script.AppendLine("    SetIntAnalysisInput( parassita, \"VelocityUnit\", {V_UNIT_M_S}, 0 );");
+        script.AppendLine($"    SetDoubleAnalysisInput( parassita, \"Vinf\", {{{ScrittoreScriptVsp.Numero(corrente.Vinf)}}}, 0 );");
+        script.AppendLine("    SetIntAnalysisInput( parassita, \"TempUnit\", {TEMP_UNIT_K}, 0 );");
+        script.AppendLine("    SetIntAnalysisInput( parassita, \"PresUnit\", {PRES_UNIT_PA}, 0 );");
+        script.AppendLine("    SetIntAnalysisInput( parassita, \"AltLengthUnit\", {PD_UNITS_METRIC}, 0 );");
+        if (corrente.Quota is double quota)
+        {
+            script.AppendLine("    SetIntAnalysisInput( parassita, \"FreestreamPropChoice\", {ATMOS_TYPE_US_STANDARD_1976}, 0 );");
+            script.AppendLine($"    SetDoubleAnalysisInput( parassita, \"Altitude\", {{{ScrittoreScriptVsp.Numero(quota)}}}, 0 );");
+            script.AppendLine("    SetDoubleAnalysisInput( parassita, \"DeltaTemp\", {0.0}, 0 );");
+        }
+        else
+        {
+            double temperatura = corrente.VelocitaSuono * corrente.VelocitaSuono / (1.4 * 287.05287);
+            script.AppendLine("    SetIntAnalysisInput( parassita, \"FreestreamPropChoice\", {ATMOS_TYPE_MANUAL_R_T}, 0 );");
+            script.AppendLine("    SetDoubleAnalysisInput( parassita, \"Altitude\", {0.0}, 0 );");
+            script.AppendLine($"    SetDoubleAnalysisInput( parassita, \"Density\", {{{ScrittoreScriptVsp.Numero(corrente.Rho)}}}, 0 );");
+            script.AppendLine($"    SetDoubleAnalysisInput( parassita, \"Temperature\", {{{ScrittoreScriptVsp.Numero(temperatura)}}}, 0 );");
+        }
+        script.AppendLine("    SetIntAnalysisInput( parassita, \"RefFlag\", {MANUAL_REF}, 0 );");
+        script.AppendLine($"    SetDoubleAnalysisInput( parassita, \"Sref\", {{{ScrittoreScriptVsp.Numero(riferimenti.Sref)}}}, 0 );");
+        script.AppendLine("    string esitoParassita = ExecAnalysis( parassita );");
+
+        string[] campi = ["Comp_Swet", "Comp_Lref", "Comp_FineRat", "Comp_FFOut", "Comp_Re", "Comp_PercLam", "Comp_Cf", "Comp_Q", "Comp_CD"];
+        script.AppendLine("    array<string> @etichette = GetStringResults( esitoParassita, \"Comp_Label\", 0 );");
+        script.AppendLine("    array<string> @geom = GetStringResults( esitoParassita, \"Comp_ID\", 0 );");
+        for (int k = 0; k < campi.Length; k++)
+            script.AppendLine($"    array<double> @campo{k} = GetDoubleResults( esitoParassita, \"{campi[k]}\", 0 );");
+        script.AppendLine("    for ( uint i = 0; i < etichette.size(); i++ )");
+        string valori = string.Join(" + \";\" + ", Enumerable.Range(0, campi.Length).Select(k => Cifre($"campo{k}[i]")));
+        script.AppendLine($"        Print( \"{Prefisso};PARASITE;\" + GetGeomTypeName( geom[i] ) + \";\" + {valori} + \";\" + etichette[i] );");
+
+        string[] condizione = ["FC_Rho", "FC_Temp", "FC_Vinf", "FC_Mach", "FC_Sref", "Total_CD_Total"];
+        string valoriCondizione = string.Join(" + \";\" + ", condizione.Select(nome => Cifre($"GetDoubleResults( esitoParassita, \"{nome}\", 0 )[0]")));
+        script.AppendLine($"    Print( \"{Prefisso};PARASITE_FC;\" + {valoriCondizione} );");
+        script.AppendLine("    }");
     }
 
     #endregion

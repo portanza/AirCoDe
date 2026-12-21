@@ -1,12 +1,17 @@
 using System.Globalization;
 using System.Text.Json;
 using AirCoDe.Aeronautica.Aerodinamica;
+using AirCoDe.Aeronautica.Ali;
 using AirCoDe.Aeronautica.Equilibrio;
+using AirCoDe.Aeronautica.Fusoliera;
+using AirCoDe.Aeronautica.Geometria;
+using AirCoDe.Aeronautica.OpenVsp;
 using AirCoDe.Prove;
 
 /*
- * Prove del cantiere B: atmosfera ISA (P9), planata equilibrata (P5), punto neutro e margine
- * statico (P8), polare e diagrammi equilibrati (P7).
+ * Prove di AirCoDe: atmosfera ISA (P9), planata equilibrata (P5), punto neutro e margine
+ * statico (P8), polare e diagrammi equilibrati (P7), corrente in quota e lettura della polare
+ * VSPAERO, fusoliera e resistenza parassita (senza eseguire OpenVSP: righe di uscita scritte qui).
  * Uso: dotnet run --project Prove/AirCoDe.Prove [-- riferimento_python.json]
  * Il file JSON facoltativo e l'uscita di riferimento_python.py (solve_trim degli appunti
  * eseguito davvero in Python): se c'e, la curva in trim si confronta punto per punto.
@@ -21,6 +26,8 @@ ProveTabella.Esegui(esito);
 ProvePlanata.Esegui(esito, args.Length > 0 ? args[0] : null);
 ProvePuntoNeutro.Esegui(esito);
 ProveDiagrammiEquilibrati.Esegui(esito);
+ProveVspAero.Esegui(esito);
+ProveFusoliera.Esegui(esito);
 
 Console.WriteLine();
 Console.WriteLine($"PROVE: {esito.Passate} passate, {esito.Fallite} fallite.");
@@ -355,4 +362,218 @@ internal static class ProvePlanata
     /// <summary>numpy.linspace(inizio, fine, n).</summary>
     private static double[] Griglia(double inizio, double fine, int n)
         => [.. Enumerable.Range(0, n).Select(i => i == n - 1 ? fine : inizio + i * (fine - inizio) / (n - 1))];
+}
+
+/// <summary>Corrente in quota (Mach e Reynolds dall'ISA) e lettura della polare VSPAERO, senza eseguire OpenVSP.</summary>
+internal static class ProveVspAero
+{
+    /// <summary>Esegue le prove.</summary>
+    public static void Esegui(Esito esito)
+    {
+        Esito.Titolo("VSPAERO - corrente in quota e lettura della polare");
+
+        #region Corrente asintotica
+
+        CorrenteAsintotica livelloMare = new(30.0, 1.0);
+        esito.Verifica("CorrenteAsintotica(Vinf, Rho): a e mu del livello del mare, come prima",
+            Math.Abs(livelloMare.Mach - 30.0 / 340.294) < 1e-15 && Math.Abs(livelloMare.Reynolds(0.88) - 1.0 * 30.0 * 0.88 / 1.7894e-5) < 1e-6 && livelloMare.Quota is null,
+            $"Mach {livelloMare.Mach:0.000000}, Re(0.88 m) {livelloMare.Reynolds(0.88):0}");
+
+        StatoAtmosfera quota = AtmosferaIsa.Da(2000.0);
+        CorrenteAsintotica inQuota = quota.Corrente(30.0);
+        CondizioneVolo condizione = new(0.0, 0.0, inQuota, new Punto3D(0.4, 0.0, 0.0));
+        double reAtteso = quota.Densita * 30.0 * 0.88 / quota.Viscosita;
+        esito.Verifica("StatoAtmosfera.Corrente(V): Mach e Reynolds della quota",
+            Math.Abs(condizione.Mach - 30.0 / quota.VelocitaSuono) < 1e-15 && Math.Abs(condizione.Reynolds(0.88) / reAtteso - 1) < 1e-14
+            && inQuota.Rho == quota.Densita && inQuota.Quota == 2000.0 && inQuota.Valida().Count == 0,
+            $"a {quota.VelocitaSuono:0.000} m/s, Mach {condizione.Mach:0.000000} (livello del mare {30.0 / 340.294:0.000000}), Re(0.88 m) {condizione.Reynolds(0.88):0}");
+
+        #endregion
+
+        #region Script: Mach e ReCref della quota, gruppo sbagliato
+
+        DefinizioneAla ala = new("Ala", 1.31, 0.0, null, 0.25, [new TrattoAla(7.0, 0.45, 0.0, 0.25, 0.0, 0.0, null)], new Punto3D(0, 0, 0), 0.0, true);
+        DefinizioneAla orizzontale = new("Orizzontale", 0.88, 0.0, null, 0.25, [new TrattoAla(1.39, 0.45, 0.0, 0.25, 0.0, 0.0, null)],
+            new Punto3D(6.6, 0, 1.5), 0.0, true, 0.0, [new SuperficieMobile("Equilibratore", TipoSuperficieMobile.Elevator, 0.0, 1.0, 0.65, 0.65, 0.0, 0.0)]);
+        DefinizioneAla[] superfici = [ala, orizzontale];
+        string cartella = Path.Combine(Path.GetTempPath(), "AirCoDe", "Prove");
+        ScriptPolareVspAero script = ScrittoreScriptVspAero.ScriviPolare(superfici, condizione, -2, 12, 8, [-10, 0], null, cartella, nomeFile: "prova");
+        /* Stesso formato di ScrittoreScriptVsp.Numero (interno): "R", cultura invariante. */
+        string mach = condizione.Mach.ToString("R", CultureInfo.InvariantCulture), re = condizione.Reynolds(script.Riferimenti.Cref).ToString("R", CultureInfo.InvariantCulture);
+        esito.Verifica("script: MachStart e ReCref della quota", script.Testo.Contains($"ingressoMachStart( 1, {mach} )") && script.Testo.Contains($"ingressoReCref( 1, {re} )"),
+            $"MachStart {mach}, ReCref {re}, cref {script.Riferimenti.Cref:0.####} m");
+
+        string messaggio = "";
+        try { ScrittoreScriptVspAero.ScriviPolare(superfici, condizione, -2, 12, 8, [-10, 0], "Sbagliato", cartella); }
+        catch (ArgumentException eccezione) { messaggio = eccezione.Message; }
+        esito.Verifica("script: gruppo di comando inesistente rifiutato", messaggio.Contains("Sbagliato"), messaggio);
+
+        #endregion
+
+        #region Lettura della polare
+
+        /* Uscita come la stampa vspscript (con lo spazio iniziale che Print aggiunge), 2 deflessioni x 2 alfa. */
+        string[] righe =
+        [
+            " AIRCODE;REF;12.32;14;0.88;0.4;0;0",
+            " AIRCODE;POLAR;-10;0.0e+00;1.0e-01;1.7e-02;1.0e-03;1.8e-02;3.0e-01",
+            " AIRCODE;POLAR;-10;8.0e+00;9.0e-01;2.0e-02;2.0e-02;4.0e-02;-1.0e-01",
+            " AIRCODE;POLAR;0;0.0e+00;1.5e-01;1.7e-02;1.0e-03;1.8e-02;-2.0e-01",
+            " AIRCODE;POLAR;0;8.0e+00;9.5e-01;2.0e-02;2.2e-02;4.2e-02;-6.0e-01",
+            " AIRCODE;DERIV;0;0.0e+00;X_np;8.0e-01",
+            " AIRCODE;DERIV;0;0.0e+00;SM;4.5454545e-01",
+        ];
+        string buona = string.Join("\n", righe);
+        PolareVspAero? polare = PolareVspAero.Leggi(buona, out IReadOnlyList<string> problemi);
+        TabellaAerodinamica? tabella = polare?.Tabella();
+        CoefficientiAerodinamici? meta = tabella?.Coefficienti(4.0, -5.0);
+        esito.Verifica("Leggi: polare, derivate e tabella",
+            polare is not null && problemi.Count == 0 && polare.Righe.Count == 4 && polare.Derivate.Count == 1
+            && polare.Derivate[0].PuntoNeutroX == 0.8 && tabella is not null && Math.Abs(meta!.Value.CL - (0.1 + 0.9 + 0.15 + 0.95) / 4) < 1e-12
+            && tabella.CordaRiferimento == 0.88 && tabella.SuperficieRiferimento == 12.32,
+            polare is null ? string.Join(" | ", problemi) : $"{polare}; tabella al centro della cella CL {meta?.CL:0.0000}, Cm {meta?.Cm:0.0000}");
+
+        /* Gruppo non trovato: le righe POLAR ci sono, ma le deflessioni non sono state applicate. */
+        string conErrore = buona.Replace(righe[0], righe[0] + "\n ERRORE AirCoDe: gruppo di comando Equilibratore non trovato. ");
+        PolareVspAero? rifiutata = PolareVspAero.Leggi(conErrore, out IReadOnlyList<string> problemiErrore);
+        esito.Verifica("Leggi: righe ERRORE AirCoDe -> nessuna polare", rifiutata is null && problemiErrore.Count == 1 && problemiErrore[0].Contains("non trovato"),
+            string.Join(" | ", problemiErrore));
+
+        PolareVspAero? senzaRef = PolareVspAero.Leggi(buona.Replace(righe[0], ""), out IReadOnlyList<string> problemiRef);
+        esito.Verifica("Leggi: senza riga REF -> nessuna polare", senzaRef is null && problemiRef.Count == 1, string.Join(" | ", problemiRef));
+
+        PolareVspAero? unaDeflessione = PolareVspAero.Leggi(string.Join("\n", righe.Take(3)), out _);
+        esito.Verifica("tabella: una sola deflessione segnalata", unaDeflessione is not null && unaDeflessione.ValidaTabella().Count == 1,
+            unaDeflessione?.ValidaTabella().FirstOrDefault() ?? "polare non letta");
+
+        #endregion
+    }
+}
+
+/// <summary>Fusoliera (sezioni, validazione, grandezze), script OpenVSP e resistenza parassita, senza eseguire OpenVSP.</summary>
+internal static class ProveFusoliera
+{
+    /// <summary>Esegue le prove.</summary>
+    public static void Esegui(Esito esito)
+    {
+        Esito.Titolo("Fusoliera - sezioni, grandezze, script, resistenza parassita");
+
+        #region Sezione: misure e regole di OpenVSP
+
+        /* Ellisse 0.62 x 1.05 con centro (0.05, 0.3), 64 punti, partenza dall'alto e verso antiorario:
+           l'opposto di quello che vuole OpenVSP. Area del poligono inscritto: (M/2) sin(2 pi / M) a b. */
+        const int M = 64;
+        double a = 0.31, b = 0.525;
+        List<Punto2D> ellisse = [.. Enumerable.Range(0, M + 1).Select(k => new Punto2D(0.05 + a * Math.Cos(Math.PI / 2 + 2 * Math.PI * k / M), 0.3 + b * Math.Sin(Math.PI / 2 + 2 * Math.PI * k / M)))];
+        SezioneFusoliera sezione = new(1.0, ellisse);
+        double areaPoligono = M / 2.0 * Math.Sin(2 * Math.PI / M) * a * b;
+        esito.Verifica("sezione ellittica: larghezza, altezza, area, centro",
+            Math.Abs(sezione.Larghezza - 0.62) < 1e-12 && Math.Abs(sezione.Altezza - 1.05) < 1e-12 && Math.Abs(sezione.Area - areaPoligono) < 1e-12
+            && Math.Abs(sezione.Centro.X - 0.05) < 1e-12 && Math.Abs(sezione.Centro.Y - 0.3) < 1e-12 && sezione.Valida().Count == 0,
+            $"W {sezione.Larghezza:0.######}, H {sezione.Altezza:0.######}, A {sezione.Area:0.######} (poligono {areaPoligono:0.######}, ellisse {Math.PI * a * b:0.######})");
+
+        (Punto2D centro, IReadOnlyList<Punto2D> punti) = sezione.PuntiPerOpenVsp();
+        esito.Verifica("PuntiPerOpenVsp: centrati, dal punto destro verso il basso, chiusi",
+            Math.Abs(punti[0].X - a) < 1e-12 && Math.Abs(punti[0].Y) < 1e-12 && punti[1].Y < 0 && punti[0] == punti[^1]
+            && Math.Abs(punti.Max(p => p.X) + punti.Min(p => p.X)) < 1e-12 && Math.Abs(punti.Max(p => p.Y) + punti.Min(p => p.Y)) < 1e-12 && centro == sezione.Centro,
+            $"{punti.Count} punti, primo ({punti[0].X:0.###}, {punti[0].Y:0.###}), secondo ({punti[1].X:0.###}, {punti[1].Y:0.###}), centro ({centro.X:0.###}, {centro.Y:0.###})");
+
+        SezioneFusoliera aperta = new(1.0, ellisse.Take(M - 3).ToList());
+        esito.Verifica("sezione aperta rifiutata", aperta.Valida().Count == 1 && aperta.Valida()[0].Contains("chiuso"), aperta.Valida().FirstOrDefault() ?? "");
+
+        #endregion
+
+        #region Fusoliera: validazione e grandezze
+
+        DefinizioneFusoliera ellissoide = Ellissoide(7.38, 0.62, 1.05, 25, 48);
+        CaratteristicheFusoliera c = CaratteristicheFusoliera.Calcola(ellissoide);
+        /* Superficie dell'ellissoide di semiassi 3.69, 0.31, 0.525: 15.5368 m2 (integrazione numerica
+           2000 x 2000 della parametrizzazione, scratchpad fase-b/vsp2/ProvaFusoliera); OpenVSP sulla sua
+           tassellazione: 15.4915 m2 (ParasiteDrag, 21 dic 2026). Snellezza 7.38 / sqrt(0.62 * 1.05). */
+        double snellezza = 7.38 / Math.Sqrt(0.62 * 1.05);
+        esito.Verifica("ellissoide 7.38 x 0.62 x 1.05: valida, misure, snellezza, Swet",
+            ellissoide.Valida().Count == 0 && Math.Abs(c.LarghezzaMassima - 0.62) < 1e-9 && Math.Abs(c.AltezzaMassima - 1.05) < 1e-9
+            && Math.Abs(c.Snellezza / snellezza - 1) < 0.01 && Math.Abs(c.SuperficieBagnataStimata / 15.5368 - 1) < 0.005,
+            $"{c}; L/d esatta {snellezza:0.###}, Swet esatta 15.5368 m2");
+
+        DefinizioneFusoliera disordinata = ellissoide with { Sezioni = [ellissoide.Sezioni[0], ellissoide.Sezioni[2], ellissoide.Sezioni[1], .. ellissoide.Sezioni.Skip(3)] };
+        DefinizioneFusoliera corta = ellissoide with { Lunghezza = 7.0 };
+        DefinizioneFusoliera puntiSoli = ellissoide with { Sezioni = [.. ellissoide.Sezioni.Select(s => new SezioneFusoliera(s.Stazione, [new Punto2D(0, 0)]))] };
+        esito.Verifica("fusoliera: stazioni non crescenti, coda fuori dalla lunghezza, solo punti rifiutate",
+            disordinata.Valida().Any(p => p.Contains("crescere")) && corta.Valida().Any(p => p.Contains("coda")) && puntiSoli.Valida().Any(p => p.Contains("volume")),
+            string.Join(" | ", disordinata.Valida().Concat(corta.Valida()).Concat(puntiSoli.Valida())));
+
+        #endregion
+
+        #region Script della polare con la fusoliera
+
+        DefinizioneAla ala = new("Ala", 1.31, 0.0, null, 0.25, [new TrattoAla(7.0, 0.45, 0.0, 0.25, 0.0, 0.0, null)], new Punto3D(0, 0, 0), 0.0, true);
+        CondizioneVolo inQuota = new(0, 0, AtmosferaIsa.Da(2000).Corrente(30.0), new Punto3D(0.4, 0, 0));
+        CondizioneVolo senzaQuota = new(0, 0, new CorrenteAsintotica(30.0, 1.225), new Punto3D(0.4, 0, 0));
+        string cartella = Path.Combine(Path.GetTempPath(), "AirCoDe", "Prove");
+        string sottile = ScrittoreScriptVspAero.ScriviPolare([ala], inQuota, 0, 4, 2, [], null, cartella, nomeFile: "f", fusoliera: ellissoide).Testo;
+        string livelloMare = ScrittoreScriptVspAero.ScriviPolare([ala], senzaQuota, 0, 4, 2, [], null, cartella, nomeFile: "f", fusoliera: ellissoide).Testo;
+        int inserite = sottile.Split('\n').Count(r => r.Contains("InsertXSec( fusoliera"));
+        esito.Verifica("script: FUSELAGE con 25 sezioni (20 InsertXSec), FUSE_FREE, nascosta, Density 0, ParasiteDrag in SI",
+            sottile.Contains("AddGeom( \"FUSELAGE\"") && inserite == 20 && sottile.Contains("FUSE_FREE") && sottile.Contains("SetSetFlag( fusoliera, SET_SHOWN, false )")
+            && sottile.Contains("\"Density\", \"Mass_Props\", 0 )") && sottile.Contains("\"LengthUnit\", {LEN_M}") && sottile.Contains("\"VelocityUnit\", {V_UNIT_M_S}")
+            && sottile.Contains("\"GeomSet\", {SET_ALL}") && sottile.Contains("ATMOS_TYPE_US_STANDARD_1976") && sottile.Contains("\"Altitude\", {2000}")
+            && sottile.Contains("\"Sref\", {12.32"),
+            $"{inserite} InsertXSec, {sottile.Split('\n').Count(r => r.Contains("ChangeXSecShape") && r.Contains("XS_FILE_FUSE"))} sezioni XS_FILE_FUSE, {sottile.Split('\n').Count(r => r.Contains("XS_POINT"))} punte");
+        double temperatura = 340.294 * 340.294 / (1.4 * 287.05287);
+        esito.Verifica("script: fusoliera fuori da VSPAERO (GeomSet SET_NONE) e atmosfera manuale senza quota",
+            livelloMare.Split('\n').Count(r => r.Contains("\"GeomSet\", {SET_NONE}")) == 2 && !livelloMare.Contains("\"GeomSet\", {SET_NOT_SHOWN}")
+            && livelloMare.Contains("ATMOS_TYPE_MANUAL_R_T") && livelloMare.Contains("\"Density\", {1.225}")
+            && livelloMare.Contains($"\"Temperature\", {{{temperatura.ToString("R", CultureInfo.InvariantCulture)}}}"),
+            $"T da a = 340.294 m/s: {temperatura:0.####} K");
+
+        string messaggio = "";
+        try { ScrittoreScriptVspAero.ScriviPolare([ala], inQuota, 0, 4, 2, [], null, cartella, fusoliera: ellissoide with { Nome = "ala" }); }
+        catch (ArgumentException eccezione) { messaggio = eccezione.Message; }
+        esito.Verifica("script: fusoliera con il nome di una superficie rifiutata", messaggio.Contains("nomi devono essere diversi"), messaggio);
+
+        #endregion
+
+        #region Lettura della resistenza parassita e tabella con DeltaCD0
+
+        string[] righe =
+        [
+            " AIRCODE;REF;12.32;14;0.88;0.4;0;0",
+            " AIRCODE;POLAR;-10;0.0e+00;1.0e-01;1.7e-02;1.0e-03;1.8e-02;3.0e-01",
+            " AIRCODE;POLAR;-10;8.0e+00;9.0e-01;2.0e-02;2.0e-02;4.0e-02;-1.0e-01",
+            " AIRCODE;POLAR;0;0.0e+00;1.5e-01;1.7e-02;1.0e-03;1.8e-02;-2.0e-01",
+            " AIRCODE;POLAR;0;8.0e+00;9.5e-01;2.0e-02;2.2e-02;4.2e-02;-6.0e-01",
+            " AIRCODE;PARASITE;Wing;2.3433e+01;9.5e-01;1.0e-01;1.206e+00;1.662e+06;0;4.073e-03;1;9.343e-03;Ala",
+            " AIRCODE;PARASITE;Fuselage;1.1268e+01;7.383e+00;9.203e+00;1.063e+00;1.292e+07;0;2.884e-03;1;2.803e-03;Fus;oliera",
+            " AIRCODE;PARASITE_FC;1.00647;275.15;30;0.0902;12.32;1.2146e-02",
+        ];
+        PolareVspAero? polare = PolareVspAero.Leggi(string.Join("\n", righe), out IReadOnlyList<string> problemi);
+        ResistenzaParassitaVsp? parassita = polare?.Parassita;
+        TabellaAerodinamica? tabella = parassita is null ? null : polare!.Tabella(parassita.CDCorpi);
+        double differenza = tabella is null ? double.NaN : tabella.Coefficienti(4.0, -5.0).CD - polare!.Tabella().Coefficienti(4.0, -5.0).CD;
+        esito.Verifica("Leggi: resistenza parassita per componente, solo il corpo nella tabella",
+            parassita is not null && parassita.Voci.Count == 2 && parassita.Voci[1].Nome == "Fus;oliera" && !parassita.Voci[1].SuperficiePortante
+            && Math.Abs(parassita.CDCorpi - 2.803e-3) < 1e-15 && Math.Abs(parassita.CDSuperficiPortanti - 9.343e-3) < 1e-15 && Math.Abs(differenza - 2.803e-3) < 1e-12,
+            parassita is null ? string.Join(" | ", problemi) : $"{parassita}; CD della tabella +{differenza:0.000000}");
+
+        PolareVspAero? senza = PolareVspAero.Leggi(string.Join("\n", righe.Take(5)), out _);
+        esito.Verifica("Leggi: senza righe PARASITE la polare resta, Parassita null", senza is not null && senza.Parassita is null, senza?.ToString() ?? "polare non letta");
+
+        #endregion
+    }
+
+    /// <summary>Ellissoide a sezioni ellittiche (stazioni a coseno, punte ai due estremi), centrato sull'asse.</summary>
+    private static DefinizioneFusoliera Ellissoide(double l, double w, double h, int n, int m)
+    {
+        List<SezioneFusoliera> sezioni = [];
+        for (int i = 0; i < n; i++)
+        {
+            double x = i == n - 1 ? l : l / 2.0 * (1 - Math.Cos(Math.PI * i / (n - 1)));
+            double s = Math.Sqrt(Math.Max(0, 1 - Math.Pow(2 * x / l - 1, 2)));
+            sezioni.Add(i == 0 || i == n - 1
+                ? new SezioneFusoliera(x, [new Punto2D(0, 0)])
+                : new SezioneFusoliera(x, [.. Enumerable.Range(0, m + 1).Select(k => new Punto2D(w / 2 * s * Math.Cos(2 * Math.PI * k / m), h / 2 * s * Math.Sin(2 * Math.PI * k / m)))]));
+        }
+        return new DefinizioneFusoliera("Fusoliera", new Punto3D(-1.5, 0, 0), l, sezioni);
+    }
 }

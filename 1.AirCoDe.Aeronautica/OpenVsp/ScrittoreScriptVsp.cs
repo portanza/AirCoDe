@@ -1,6 +1,8 @@
 using System.Globalization;
 using System.Text;
 using AirCoDe.Aeronautica.Ali;
+using AirCoDe.Aeronautica.Fusoliera;
+using AirCoDe.Aeronautica.Geometria;
 
 namespace AirCoDe.Aeronautica.OpenVsp;
 
@@ -17,6 +19,16 @@ namespace AirCoDe.Aeronautica.OpenVsp;
 /// </remarks>
 public static class ScrittoreScriptVsp
 {
+    /// <summary>
+    /// Inizio delle righe d'errore che gli script di AirCoDe stampano quando non trovano quello che cercano.
+    /// </summary>
+    /// <remarks>
+    /// Superficie mobile con un numero di copie simmetriche diverso dall'atteso, gruppo di comando
+    /// non trovato: lo script prosegue (AngelScript non si ferma), ma i risultati non sono quelli
+    /// chiesti. Chi legge l'uscita (<see cref="PolareVspAero.Leggi"/>) deve rifiutarla.
+    /// </remarks>
+    public const string PrefissoErrore = "ERRORE AirCoDe";
+
     /// <summary>
     /// Genera lo script completo.
     /// </summary>
@@ -217,7 +229,7 @@ public static class ScrittoreScriptVsp
             script.AppendLine("        array<int> scelte;");
             script.AppendLine("        for ( uint i = 0; i < disponibili.size(); i++ )");
             script.AppendLine($"            if ( {string.Join(" || ", nomiCopie)} ) scelte.push_back( i + 1 );");
-            script.AppendLine($"        if ( scelte.size() != {copie} ) Print( {Testo($"ERRORE AirCoDe: superficie mobile {mobile.Nome} di {ala.Nome}: trovate ")} + scelte.size() + {Testo($" copie su {copie}.")} );");
+            script.AppendLine($"        if ( scelte.size() != {copie} ) Print( {Testo($"{PrefissoErrore}: superficie mobile {mobile.Nome} di {ala.Nome}: trovate ")} + scelte.size() + {Testo($" copie su {copie}.")} );");
             script.AppendLine("        AddSelectedToCSGroup( scelte, gruppo );");
             script.AppendLine("        Update();");
             script.AppendLine("        string nomeGruppo = \"ControlSurfaceGroup_\" + gruppo;");
@@ -269,11 +281,112 @@ public static class ScrittoreScriptVsp
 
     #endregion
 
+    #region Fusoliera (Geom FUSELAGE con sezioni da punti)
+
+    /// <summary>Punti di tassellazione attorno alla sezione (Tess_W): 33 al posto dei 17 predefiniti.</summary>
+    /// <remarks>
+    /// La superficie bagnata di ParasiteDrag si misura sulla tassellazione: con 16 lati un cerchio
+    /// perde lo 0.64% di perimetro (sin(pi/16) / (pi/16)), con 32 lo 0.16%.
+    /// </remarks>
+    public const int TassellazioneFusoliera = 33;
+
+    /// <summary>
+    /// Aggiunge allo script le righe che costruiscono la fusoliera nella variabile AngelScript "fusoliera".
+    /// </summary>
+    /// <remarks>
+    /// Input: script in costruzione, gia dentro main() (di solito in un blocco { }, vedi
+    /// <see cref="AggiungiBlocco"/>); fusoliera valida.
+    /// Output: nessuno (le righe si aggiungono allo script). Passi, verificati con vspscript 3.57.1
+    /// (21 dic 2026, scratchpad fase-b/vsp2):
+    /// 1. AddGeom("FUSELAGE"): nasce con 5 sezioni (XSec_0 e XSec_4 punti, tre ellissi);
+    ///    InsertXSec dopo la sezione 1 fino a N sezioni, oppure CutXSec fino a N;
+    /// 2. OrderPolicy = FUSE_FREE: con il predefinito FUSE_MONOTONIC ogni XLocPercent resta fra
+    ///    quelli delle sezioni vicine ancora da spostare (prova: 0.12 chiesto, 0.25 ottenuto);
+    /// 3. per ogni sezione: XS_POINT se degenere, altrimenti XS_FILE_FUSE con SetXSecPnts dei punti
+    ///    centrati (<see cref="SezioneFusoliera.PuntiPerOpenVsp"/>); XLocPercent = stazione / L,
+    ///    YLocPercent e ZLocPercent = centro / L;
+    /// 4. Length, posizione del naso (XForm), Tess_W, e Density = 0 (gruppo Mass_Props): con il
+    ///    predefinito 1 la fusoliera avrebbe una massa di volume in MassProp.
+    /// Le variabili "fusoliera", "sezioniFusoliera" e "punti" hanno nomi fissi: una fusoliera per blocco.
+    /// </remarks>
+    internal static void AggiungiFusoliera(StringBuilder script, DefinizioneFusoliera fusoliera)
+    {
+        #region Geom e numero di sezioni
+
+        int numero = fusoliera.Sezioni.Count;
+        script.AppendLine("    string fusoliera = AddGeom( \"FUSELAGE\", \"\" );");
+        script.AppendLine($"    SetGeomName( fusoliera, {Testo(fusoliera.Nome)} );");
+        script.AppendLine("    SetParmVal( fusoliera, \"OrderPolicy\", \"Design\", FUSE_FREE );");
+        script.AppendLine(ParametroDi("fusoliera", "Length", "Design", fusoliera.Lunghezza));
+
+        /* Una FUSELAGE nuova ha 5 sezioni: se ne aggiungono dopo la sezione 1, o se ne tolgono. */
+        for (int i = 5; i < numero; i++)
+            script.AppendLine("    InsertXSec( fusoliera, 1, XS_FILE_FUSE );");
+        for (int i = numero; i < 5; i++)
+            script.AppendLine("    CutXSec( fusoliera, 1 );");
+        script.AppendLine("    Update();");
+        script.AppendLine("    string sezioniFusoliera = GetXSecSurf( fusoliera, 0 );");
+
+        #endregion
+
+        #region Sezioni
+
+        for (int i = 0; i < numero; i++)
+        {
+            SezioneFusoliera sezione = fusoliera.Sezioni[i];
+            Punto2D centro;
+            if (sezione.Degenere)
+            {
+                centro = sezione.Centro;
+                script.AppendLine($"    ChangeXSecShape( sezioniFusoliera, {i}, XS_POINT );");
+            }
+            else
+            {
+                (centro, IReadOnlyList<Punto2D> punti) = sezione.PuntiPerOpenVsp();
+                script.AppendLine($"    ChangeXSecShape( sezioniFusoliera, {i}, XS_FILE_FUSE );");
+                script.AppendLine("    {");
+                script.AppendLine("    array<vec3d> punti;");
+                foreach (Punto2D punto in punti)
+                    script.AppendLine($"    punti.push_back( vec3d( {Numero(punto.X)}, {Numero(punto.Y)}, 0 ) );");
+                script.AppendLine($"    SetXSecPnts( GetXSec( sezioniFusoliera, {i} ), punti );");
+                script.AppendLine("    }");
+            }
+
+            /* Posizione della sezione in frazione della lunghezza: stazione e centro del contorno. */
+            script.AppendLine(ParametroSezione(i, "XLocPercent", sezione.Stazione / fusoliera.Lunghezza));
+            script.AppendLine(ParametroSezione(i, "YLocPercent", centro.X / fusoliera.Lunghezza));
+            script.AppendLine(ParametroSezione(i, "ZLocPercent", centro.Y / fusoliera.Lunghezza));
+        }
+        script.AppendLine("    Update();");
+
+        #endregion
+
+        #region Posizione, tassellazione, massa
+
+        script.AppendLine(ParametroDi("fusoliera", "X_Rel_Location", "XForm", fusoliera.PosizioneNaso.X));
+        script.AppendLine(ParametroDi("fusoliera", "Y_Rel_Location", "XForm", fusoliera.PosizioneNaso.Y));
+        script.AppendLine(ParametroDi("fusoliera", "Z_Rel_Location", "XForm", fusoliera.PosizioneNaso.Z));
+        script.AppendLine(ParametroDi("fusoliera", "Tess_W", "Shape", TassellazioneFusoliera));
+        script.AppendLine(ParametroDi("fusoliera", "Density", "Mass_Props", 0.0));
+        script.AppendLine("    Update();");
+
+        #endregion
+    }
+
+    /// <summary>Riga SetParmVal per un parametro della sezione i della fusoliera (variabile "sezioniFusoliera").</summary>
+    private static string ParametroSezione(int i, string nome, double valore)
+        => $"    SetParmVal( GetXSecParm( GetXSec( sezioniFusoliera, {i} ), \"{nome}\" ), {Numero(valore)} );";
+
+    #endregion
+
     #region Appoggio
 
     /// <summary>Una riga SetParmVal sulla variabile "ala"; il numero e scritto con il punto decimale, qualunque sia la lingua di Windows.</summary>
-    internal static string Parametro(string nome, string gruppo, double valore)
-        => $"    SetParmVal( ala, \"{nome}\", \"{gruppo}\", {Numero(valore)} );";
+    internal static string Parametro(string nome, string gruppo, double valore) => ParametroDi("ala", nome, gruppo, valore);
+
+    /// <summary>Una riga SetParmVal sul Geom della variabile AngelScript indicata ("ala", "fusoliera").</summary>
+    internal static string ParametroDi(string variabile, string nome, string gruppo, double valore)
+        => $"    SetParmVal( {variabile}, \"{nome}\", \"{gruppo}\", {Numero(valore)} );";
 
     /// <summary>Un numero AngelScript: punto decimale e tutte le cifre, qualunque sia la lingua di Windows.</summary>
     internal static string Numero(double valore) => valore.ToString("R", CultureInfo.InvariantCulture);
