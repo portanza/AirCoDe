@@ -37,6 +37,7 @@ ProveDiagrammiEquilibrati.Esegui(esito);
 ProveVspAero.Esegui(esito);
 ProveFusoliera.Esegui(esito);
 ProveCaricoApertura.Esegui(esito);
+ProveMomenti.Esegui(esito);
 ProveCalcolo.Esegui(esito);
 
 Console.WriteLine();

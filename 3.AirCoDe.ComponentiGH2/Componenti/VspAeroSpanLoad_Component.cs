@@ -3,6 +3,7 @@ using AirCoDe.Aeronautica.Aerodinamica;
 using AirCoDe.Aeronautica.Ali;
 using AirCoDe.Aeronautica.Diagnostica;
 using AirCoDe.Aeronautica.OpenVsp;
+using AirCoDe.Aeronautica.Riferimenti;
 using AirCoDe.Geometria;
 using AirCoDe.Geometria.Aerodinamica;
 using AirCoDe.Geometria.Ali;
@@ -26,7 +27,7 @@ namespace AirCoDe.Componenti;
 /// di lavoro, scala del disegno, strisce per semiala, Run; in coda Stability, che chiede le derivate di
 /// stabilita (-stab) anche in volo rettilineo. Le derivate si calcolano se Stability e vero oppure se la
 /// condizione di volo contiene una virata (CondizioneVolo.Virata): la virata e solo una condizione di
-/// volo, non ha un componente suo.
+/// volo, non ha un componente suo. Body Frame, facoltativo: gli assi lungo cui si danno i momenti.
 /// Output: vettori del carico, curva della distribuzione, nastro colorato, ellisse di confronto, CL (di
 /// VSPAERO e integrato), dati per striscia, sintesi, centro di pressione, fuoco, etichette, diario.
 /// Funzionamento: scrive lo script (<see cref="ScrittoreScriptVspAero"/>), lo esegue con
@@ -95,6 +96,9 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
         /* 8 */ inputs.AddGeneric("Other Surfaces", "Oth",
             "Optional: the other lifting surfaces of the aircraft (Horizontal Tail, Vertical Tail or Wing Definition), computed in the same VSPAERO run as the wing, so the tail feels the wing wake. Each gets its span load (horizontal surfaces) and its resultant L and D.\n(Facoltativo: le altre superfici portanti, calcolate nello stesso VSPAERO dell'ala, cosi la coda sente la scia dell'ala. Ognuna ha il suo carico in apertura, se orizzontale, e le sue risultanti L e D.)",
             Access.Twig, Requirement.MayBeMissing);
+        /* 9 */ inputs.AddPlane("Body Frame", "BF",
+            "Optional: the Frame output of Body Frame. The moments about the CG are given along its axes; empty = body axes with a horizontal datum.\n(Facoltativo: l'uscita Frame del Body Frame. I momenti attorno al baricentro sono dati lungo i suoi assi; vuoto = assi corpo con il datum orizzontale.)",
+            Access.Item, Requirement.MayBeMissing);
     }
 
     /// <inheritdoc />
@@ -128,9 +132,9 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
         /* 9 */ outputs.AddNumber("Span Load", "ccl",
             "cl*c/cref of each strip: the shape of the lift distribution.\n(cl*c/cref di ogni striscia: la forma della distribuzione di portanza.)", Access.Twig);
         /* 10 */ outputs.AddText("Summary", "Sum",
-            "Short summary of the run: flight condition, CL, CD, L/D, e, Cm. Wing alone until tail and fuselage are in the model.\n(Sintesi del calcolo: condizione di volo, CL, CD, L/D, e, Cm. Sola ala finche coda e fusoliera non sono nel modello.)");
+            "Short summary of the run: flight condition, CL, CD, L/D, e, Cm. Wing alone, or the wing with Other Surfaces; moments in body axes; never the fuselage.\n(Sintesi del calcolo: condizione di volo, CL, CD, L/D, e, Cm. Sola ala, o ala con Other Surfaces; momenti in assi corpo; mai la fusoliera.)");
         /* 11 */ outputs.AddPoint("Centre of Pressure", "CP",
-            "Centre of pressure: whole wing (on the plane of symmetry), then right and left half wing. x from Cm and CL (x_cp = x_ref - Cm*cref/CL, drag moment neglected), y from the span load.\n(Centro di pressione: ala intera sul piano di simmetria, poi semiala destra e sinistra. x da Cm e CL, trascurando il momento della resistenza; y dal carico in apertura.)", Access.Twig);
+            "Centre of pressure: whole wing (on the plane of symmetry), then right and left half wing. With Other Surfaces only one point, of all the surfaces together. x from Cm and CL (x_cp = x_ref - Cm*cref/CL, drag moment neglected), y from the span load.\n(Centro di pressione: ala intera sul piano di simmetria, poi semiala destra e sinistra. Con Other Surfaces un punto solo, di tutte le superfici insieme. x da Cm e CL, trascurando il momento della resistenza; y dal carico in apertura.)", Access.Twig);
         /* 12 */ outputs.AddPoint("Aerodynamic Centre", "AC",
             "Estimated wing aerodynamic centre, 25% of the MAC (Raymer 4.3), for comparison with the centre of pressure.\n(Fuoco dell'ala stimato al 25% della MAC, per confronto con il centro di pressione.)");
         /* 13 */ outputs.AddGeneric("Labels", "Tag",
@@ -156,6 +160,8 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
             "Resultant lift L and drag D of each surface (wing, then Other Surfaces), drawn at its aerodynamic centre along the wind axes: length Scale * 4 * F / (q Sref) metres; D is drawn 10 times longer.\n(Risultanti L e D di ogni superficie, dal suo fuoco lungo gli assi vento: lunghe Scale * 4 * F / (q Sref) metri; D disegnata 10 volte piu lunga.)", Access.Twig);
         /* 21 */ outputs.AddText("Surface Forces", "SF",
             "Lift, induced drag and drag of each surface in N and their totals, from the strips: F = q * sum(c_section * dArea).\n(Portanza, resistenza indotta e resistenza di ogni superficie in N, e i totali, dalle strisce.)", Access.Twig);
+        /* 22 */ outputs.AddNumber("Body Moments", "Mb",
+            "Aerodynamic moments of all the computed surfaces about the CG (Wind Frame origin), along the Body Frame axes, in N m: roll (positive right wing down), pitch (positive nose up), yaw (positive nose right).\n(Momenti aerodinamici di tutte le superfici calcolate attorno al baricentro, origine del Wind Frame, lungo gli assi del Body Frame, in N m: rollio positivo con l'ala destra in basso, beccheggio positivo a cabrare, imbardata positiva con il muso a destra.)", Access.Twig);
 
         #endregion
     }
@@ -208,6 +214,19 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
                 }
                 altre.Add(altra.Definizione);
             }
+        }
+
+        /* Terna su cui si danno i momenti: quella collegata, o la terna corpo con il datum orizzontale. */
+        TernaRiferimento ternaCorpo = TerneVelivolo.Corpo();
+        if (accesso.GetItem(9, out Plane pianoCorpo) && pianoCorpo.IsValid)
+        {
+            static Aeronautica.Geometria.Vettore3D Versore(Vector3d asse) => new(asse.X, asse.Y, asse.Z);
+            ternaCorpo = new TernaRiferimento("Body", Versore(pianoCorpo.XAxis), Versore(pianoCorpo.YAxis), Versore(pianoCorpo.ZAxis));
+
+            Point3d polo = CostruttoreAla.PuntoRhino(condizione.PoloMomenti);
+            polo.Transform(UnitaDocumento.DaMetri());
+            if (polo.DistanceTo(pianoCorpo.Origin) > 0.001 * UnitaDocumento.UnMetro())
+                diagnostica.Avviso("Body Frame", "L'origine del Body Frame non e quella del Wind Frame: i momenti restano attorno all'origine del Wind Frame. Collega Flight Condition anche al Body Frame.");
         }
 
         #endregion
@@ -402,7 +421,8 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
         {
             /* Quota: quella della linea dei fuochi alla stazione del punto (diedro). */
             centriPressione.Add(PuntoDocumento(xCp, ala.Simmetrica ? 0.0 : yCentroPressione ?? 0.0, sezioni, daMetri));
-            if (yCentroPressione is double yCp)
+            /* Con coda e deriva x_CP e di tutte le superfici insieme: non vale per la singola semiala. */
+            if (altre.Count == 0 && yCentroPressione is double yCp)
             {
                 centriPressione.Add(PuntoDocumento(xCp, yCp, sezioni, daMetri));
                 if (ala.Simmetrica)
@@ -427,10 +447,19 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
 
         #endregion
 
-        DatiSintesi dati = new(risultato, caso.Coefficienti, caratteristiche, condizione, fuocoVsp.X, xCentroPressione, yCentroPressione);
+        DatiSintesi dati = new(risultato, caso.Coefficienti, caratteristiche, condizione, fuocoVsp.X, xCentroPressione, yCentroPressione, [.. superfici.Select(superficie => superficie.Nome)]);
         string sintesiVirata = ScriviVirata(accesso, diagnostica, caso.Derivate, condizione, risultato, sezioni, caratteristiche, scala, daMetri);
         string sintesiStabilita = stabilita ? SintesiStabilita(diagnostica, caso.Derivate, condizione, risultato, caratteristiche) : string.Empty;
-        accesso.SetItem(10, Sintesi(dati) + sintesiStabilita + sintesiVirata + "\r\n" + string.Join("\r\n", righeForze));
+
+        string sintesiMomenti = string.Empty;
+        double cordaMomenti = risultato.CordaRiferimento ?? caratteristiche.Superficie / caratteristiche.Apertura;
+        if (caso.Coefficienti?.Momenti(pressioneDinamica, caratteristiche.Superficie, caratteristiche.Apertura, cordaMomenti, ternaCorpo) is { } momenti)
+        {
+            accesso.SetTwig(22, new[] { momenti.X, momenti.Y, momenti.Z }, null, null);
+            sintesiMomenti = SintesiMomenti(momenti, pressioneDinamica * caratteristiche.Superficie, caratteristiche.Apertura, cordaMomenti, condizione);
+        }
+
+        accesso.SetItem(10, Sintesi(dati) + sintesiMomenti + sintesiStabilita + sintesiVirata + "\r\n" + string.Join("\r\n", righeForze));
         accesso.SetTwig(11, [.. centriPressione], null, null);
         accesso.SetItem(12, fuoco);
         accesso.SetTwig(13, [.. etichette, .. etichetteForze], null, null);
@@ -625,7 +654,27 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
         CondizioneVolo Condizione,
         double XFuoco,
         double? XCentroPressione,
-        double? YCentroPressione);
+        double? YCentroPressione,
+        IReadOnlyList<string> Superfici);
+
+    /// <summary>
+    /// Righe di sintesi dei momenti attorno al baricentro, in assi corpo.
+    /// </summary>
+    /// <remarks>
+    /// Input: rollio, beccheggio, imbardata [N m], q S [N], bref e cref [m], condizione di volo. Output: testo.
+    /// In virata sono i momenti senza le velocita angolari: quelli con p, q, r sono in Turn Coefficients.
+    /// </remarks>
+    private static string SintesiMomenti(Aeronautica.Geometria.Vettore3D momenti, double qS, double apertura, double corda, CondizioneVolo condizione)
+    {
+        System.Text.StringBuilder testo = new();
+        testo.AppendLine();
+        testo.AppendLine();
+        testo.AppendLine($"MOMENTS, BODY AXES / MOMENTI IN ASSI CORPO (about / attorno: {NomePolo(condizione)}{(condizione.InVirata ? "; without p, q, r / senza p, q, r" : "")})");
+        testo.AppendLine($"  Roll  / rollio      {momenti.X,9:F1} N m   Cl {momenti.X / (qS * apertura):F5}  (+ right wing down / ala destra in basso)");
+        testo.AppendLine($"  Pitch / beccheggio  {momenti.Y,9:F1} N m   Cm {momenti.Y / (qS * corda):F5}  (+ nose up / cabra)");
+        testo.Append($"  Yaw   / imbardata   {momenti.Z,9:F1} N m   Cn {momenti.Z / (qS * apertura):F5}  (+ nose right / muso a destra)");
+        return testo.ToString();
+    }
 
     /// <summary>
     /// Testo di sintesi per un pannello: dati geometrici e aerodinamici dell'ala.
@@ -646,7 +695,9 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
         testo.AppendLine($"  AR  {ala.Allungamento,8:F2}        TR  {ala.Rastremazione,7:F3}");
         testo.AppendLine($"  MAC {ala.CordaMediaAerodinamica,8:F4} m      x_AC {dati.XFuoco,6:F4} m (25% MAC)");
         testo.AppendLine();
-        testo.AppendLine("VSPAERO (VLM, wing alone / sola ala)");
+        testo.AppendLine(dati.Superfici.Count == 1
+            ? "VSPAERO (VLM, wing alone / sola ala)"
+            : $"VSPAERO (VLM, all surfaces together / superfici insieme: {string.Join(" + ", dati.Superfici)}; no fuselage / senza fusoliera)");
         Aeronautica.Geometria.Punto3D polo = dati.Condizione.PoloMomenti;
         testo.AppendLine($"  Moment ref. / polo: {NomePolo(dati.Condizione)} ({polo.X:F3}, {polo.Y:F3}, {polo.Z:F3}) m, VSP axes");
 
@@ -654,7 +705,7 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
         {
             testo.AppendLine($"  AoA {coefficienti.IncidenzaGradi:F2} deg   Beta {dati.Condizione.DerapataGradi:F2} deg   Mach {coefficienti.Mach:F3}");
             testo.AppendLine($"  Vinf {dati.Condizione.Corrente.Vinf:F2} m/s   Rho {dati.Condizione.Corrente.Rho:F4} kg/m3   q {dati.Condizione.Corrente.PressioneDinamica:F1} Pa");
-            /* Forze dimensionali dell'ala: L = q S CL, D = q S CD, con la stessa S dei coefficienti. */
+            /* Forze dimensionali di tutte le superfici calcolate: L = q S CL, D = q S CD, con la stessa S dei coefficienti. */
             double qS = dati.Condizione.Corrente.PressioneDinamica * ala.Superficie;
             testo.AppendLine($"  CL  {coefficienti.CL,9:F4}    L {qS * coefficienti.CL:F0} N ({qS * coefficienti.CL / 9.80665:F1} kgf)");
             testo.AppendLine($"  CDi {coefficienti.CDi,9:F5}    CDo {coefficienti.CDo:F5}    CD {coefficienti.CD:F5}");

@@ -1,4 +1,6 @@
 using System.Globalization;
+using AirCoDe.Aeronautica.Geometria;
+using AirCoDe.Aeronautica.Riferimenti;
 
 namespace AirCoDe.Aeronautica.OpenVsp;
 
@@ -8,7 +10,11 @@ namespace AirCoDe.Aeronautica.OpenVsp;
 /// <remarks>
 /// Riferiti a Sref, cref, bref di VSPAERO; momenti attorno al punto Xcg, Ycg, Zcg del calcolo.
 /// CDo e la stima di resistenza parassita di VSPAERO, CDi la resistenza indotta (dalla scia),
-/// E il fattore di Oswald dell'ala, L/D = CLtot / CDtot.
+/// E il fattore di Oswald, L/D = CLtot / CDtot. Con piu superfici sono i coefficienti di tutte insieme.
+/// Cm, CmX, CmZ sono CMytot, CMxtot, CMztot: momenti destrorsi attorno agli assi OpenVSP (X verso coda,
+/// Y verso l'ala destra, Z in alto), Cm diviso per cref e gli altri due per bref. Segni e lunghezze
+/// controllati con le forze delle strisce (22 dic 2026, alettone a 5 gradi: CMx 0.02196 contro 0.02199).
+/// CmX e CmZ sono null se il file non ha quelle colonne.
 /// </remarks>
 public sealed record CoefficientiVspAero(
     double IncidenzaGradi,
@@ -19,7 +25,30 @@ public sealed record CoefficientiVspAero(
     double CD,
     double Efficienza,
     double FattoreOswald,
-    double Cm);
+    double Cm,
+    double? CmX = null,
+    double? CmZ = null)
+{
+    /// <summary>
+    /// Momenti attorno al polo del calcolo, sugli assi di una terna del velivolo.
+    /// </summary>
+    /// <remarks>
+    /// Input: pressione dinamica [Pa], Sref [m2], bref [m], cref [m], terna (di solito la terna corpo: X
+    /// avanti, Y destra, Z in basso). Output: componenti in N m lungo X, Y, Z della terna; in assi corpo sono
+    /// rollio (positivo con l'ala destra in basso), beccheggio (positivo a cabrare), imbardata (positiva con
+    /// il muso a destra). Null se mancano CmX e CmZ.
+    /// </remarks>
+    public Vettore3D? Momenti(double pressioneDinamica, double superficie, double apertura, double corda, TernaRiferimento terna)
+    {
+        if (CmX is not double cmX || CmZ is not double cmZ)
+            return null;
+
+        double qS = pressioneDinamica * superficie;
+        Vettore3D momento = TerneVelivolo.DaVspARhino(new Vettore3D(qS * apertura * cmX, qS * corda * Cm, qS * apertura * cmZ));
+        double Lungo(Vettore3D asse) => momento.X * asse.X + momento.Y * asse.Y + momento.Z * asse.Z;
+        return new Vettore3D(Lungo(terna.AsseX), Lungo(terna.AsseY), Lungo(terna.AsseZ));
+    }
+}
 
 /// <summary>
 /// Legge il file .polar che VSPAERO scrive accanto al modello.
@@ -65,7 +94,9 @@ public static class LettorePolareVspAero
 
         return new CoefficientiVspAero(
             colonne["AoA"], colonne["Mach"], colonne["CLtot"], colonne["CDo"], colonne["CDi"],
-            colonne["CDtot"], colonne["L/D"], colonne["E"], colonne["CMytot"]);
+            colonne["CDtot"], colonne["L/D"], colonne["E"], colonne["CMytot"],
+            colonne.TryGetValue("CMxtot", out double cmX) ? cmX : null,
+            colonne.TryGetValue("CMztot", out double cmZ) ? cmZ : null);
     }
 
     /// <summary>Divide una riga in campi separati da spazi (anche multipli).</summary>
