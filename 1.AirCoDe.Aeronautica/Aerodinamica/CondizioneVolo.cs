@@ -17,7 +17,8 @@ namespace AirCoDe.Aeronautica.Aerodinamica;
 /// e piu caricata e la forza laterale va verso sinistra: effetto diedro stabile, come atteso.
 /// Virata: facoltativa. Non ha un componente suo (una virata e solo una condizione di volo, decisione
 /// di Luca): se presente, le analisi chiedono le derivate di stabilita e aggiungono l'effetto di p, q, r
-/// attorno al polo dei momenti.
+/// attorno al polo dei momenti. La ricava <see cref="VirataStazionaria.DaAssetto"/> dal rollio di Earth Frame,
+/// quando la derapata e nulla.
 /// </remarks>
 public sealed record CondizioneVolo(double IncidenzaGradi, double DerapataGradi, CorrenteAsintotica Corrente,
     Punto3D PoloMomenti = default, VirataStazionaria? Virata = null)
@@ -61,5 +62,5 @@ public sealed record CondizioneVolo(double IncidenzaGradi, double DerapataGradi,
     /// <summary>Riassunto leggibile, mostrato da Grasshopper.</summary>
     public override string ToString()
         => $"Flight condition: AoA {IncidenzaGradi:0.##} deg, Beta {DerapataGradi:0.##} deg, Vinf {Corrente.Vinf:0.##} m/s, Rho {Corrente.Rho:0.####} kg/m3, Mach {Mach:0.###}{(Corrente.Quota is double quota ? $" (ISA h {quota:0.#} m)" : "")}, moment ref. ({PoloMomenti.X:0.###}, {PoloMomenti.Y:0.###}, {PoloMomenti.Z:0.###}) m"
-           + (InVirata ? $", turn rate {Virata!.VelocitaAngolare * 180.0 / Math.PI:0.##} deg/s (R {Virata.Raggio(Corrente.Vinf):0.#} m)" : "");
+           + (InVirata ? $", turn rate {Virata!.VelocitaAngolare * 180.0 / Math.PI:0.##} deg/s (R {Virata.Raggio(Virata.VelocitaOrizzontale(VelocitaCorpo)):0.#} m)" : "");
 }

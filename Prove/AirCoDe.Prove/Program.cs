@@ -39,6 +39,8 @@ ProveFusoliera.Esegui(esito);
 ProveCaricoApertura.Esegui(esito);
 ProveMomenti.Esegui(esito);
 ProveBilancio.Esegui(esito);
+ProveVirata.Esegui(esito);
+ProveStruttura.Esegui(esito);
 ProveCalcolo.Esegui(esito);
 
 Console.WriteLine();

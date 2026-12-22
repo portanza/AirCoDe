@@ -156,6 +156,59 @@ public sealed record RisultatoCaricoApertura(double CL, IReadOnlyList<StazioneCa
     }
 
     /// <summary>
+    /// Una superficie ruotata attorno a X (la deriva) riportata in piano, con le sue strisce.
+    /// </summary>
+    /// <remarks>
+    /// Input: definizione della superficie di cui sono le strisce. Output, per ogni meta (una sola se non e
+    /// simmetrica, due per una doppia deriva): la stessa superficie, non simmetrica, senza la rotazione e con la
+    /// radice in Y = 0, e le strisce con Y lungo l'apertura e cl = componente della forza normale alla
+    /// superficie (per la deriva, la forza laterale): correzione e disegno del carico valgono cosi come per
+    /// un'ala. Vuoto se VSPAERO non ha stampato le forze.
+    /// Rotazione inversa di angolo f attorno a X: y' = y cos f + z sin f, z' = -y sin f + z cos f.
+    /// La copia speculare (Specchiata) si calcola come la meta definita, dopo averla specchiata nel piano di simmetria.
+    /// Per tornare indietro si ruota il disegno di f attorno all'asse X per la radice, e si specchia la copia.
+    /// </remarks>
+    public IReadOnlyList<(DefinizioneAla Superficie, RisultatoCaricoApertura Carico, bool Specchiata)> InPiano(DefinizioneAla superficie)
+    {
+        if (Stazioni.Count == 0 || Stazioni.Any(stazione => stazione.Forza is null))
+            return [];
+
+        if (!superficie.Simmetrica)
+            return [(DefinizioneInPiano(superficie), MetaInPiano(superficie, Stazioni), false)];
+
+        /* La meta definita e dal lato della radice, che puo essere anche a sinistra; l'altra e la sua copia. */
+        double lato = superficie.PosizioneRadice.Y < 0.0 ? -1.0 : 1.0;
+        StazioneCarico[] definita = [.. Stazioni.Where(striscia => lato * striscia.Y > 0.0)];
+        StazioneCarico[] copia = [.. Stazioni.Where(striscia => lato * striscia.Y < 0.0)
+            .Select(striscia => striscia with { Y = -striscia.Y, Forza = new Vettore3D(striscia.Forza!.Value.X, -striscia.Forza.Value.Y, striscia.Forza.Value.Z) })];
+        return [.. new[] { (Strisce: definita, Specchiata: false), (Strisce: copia, Specchiata: true) }
+            .Where(meta => meta.Strisce.Length > 0)
+            .Select(meta => (DefinizioneInPiano(superficie), MetaInPiano(superficie, meta.Strisce), meta.Specchiata))];
+    }
+
+    /// <summary>La superficie senza rotazione, con la radice in Y = 0 e senza la meta specchiata.</summary>
+    private static DefinizioneAla DefinizioneInPiano(DefinizioneAla superficie)
+        => superficie with { RotazioneXGradi = 0.0, Simmetrica = false, PosizioneRadice = new Punto3D(superficie.PosizioneRadice.X, 0.0, 0.0) };
+
+    /// <summary>Le strisce della meta definita nella terna della superficie in piano, dalla radice all'estremita.</summary>
+    private RisultatoCaricoApertura MetaInPiano(DefinizioneAla superficie, IEnumerable<StazioneCarico> meta)
+    {
+
+        double angolo = superficie.RotazioneXGradi * Math.PI / 180.0, coseno = Math.Cos(angolo), seno = Math.Sin(angolo);
+        Punto3D radice = superficie.PosizioneRadice;
+
+        IEnumerable<StazioneCarico> strisce = meta.Select(striscia =>
+        {
+            double y = striscia.Y - radice.Y, z = striscia.Z - radice.Z;
+            Vettore3D forza = striscia.Forza!.Value;
+            Vettore3D inPiano = new(forza.X, forza.Y * coseno + forza.Z * seno, -forza.Y * seno + forza.Z * coseno);
+            return striscia with { Y = y * coseno + z * seno, Z = -y * seno + z * coseno, Cl = inPiano.Z, Forza = inPiano };
+        });
+
+        return this with { Stazioni = [.. strisce.OrderBy(striscia => striscia.Y)] };
+    }
+
+    /// <summary>
     /// Posizioni Y (terna OpenVSP, metri) dei bordi interni ed esterni delle superfici mobili.
     /// </summary>
     /// <remarks>

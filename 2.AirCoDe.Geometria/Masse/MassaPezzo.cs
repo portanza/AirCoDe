@@ -89,7 +89,7 @@ public static class MassaPezzo
     #region Supporto
 
     /// <summary>Un punto Rhino (metri) nella terna OpenVSP, quella dei dati di massa.</summary>
-    private static Punto3D InTernaVsp(Point3d puntoRhino)
+    internal static Punto3D InTernaVsp(Point3d puntoRhino)
         => TerneVelivolo.DaRhinoAVsp(new Punto3D(puntoRhino.X, puntoRhino.Y, puntoRhino.Z));
 
     /// <summary>Riunisce le parti di un pezzo in un solo elemento (null se la massa e nulla).</summary>

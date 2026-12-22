@@ -72,11 +72,8 @@ public static class CostruttoreFusoliera
         stazioni = Math.Max(3, stazioni);
         puntiSezione = Math.Max(8, puntiSezione);
 
-        /* Bordi liberi vicino agli estremi: la superficie e aperta li. */
-        Curve[] bordi = corpo.DuplicateNakedEdgeCurves(true, false) ?? [];
         double vicino = FrazionePunta * lunghezza;
-        bool nasoAperto = bordi.Any(bordo => bordo.GetBoundingBox(true).Min.Y < yNaso + vicino);
-        bool codaAperta = bordi.Any(bordo => bordo.GetBoundingBox(true).Max.Y > riquadro.Max.Y - vicino);
+        (bool nasoAperto, bool codaAperta) = EstremiAperti(corpo);
 
         #region Tagli in coordinate di Rhino
 
@@ -118,6 +115,15 @@ public static class CostruttoreFusoliera
         return Controlla(fusoliera, diagnostica);
     }
 
+    /// <summary>Dice se la superficie finisce con un bordo libero al naso (Y minima) e alla coda (Y massima).</summary>
+    internal static (bool Naso, bool Coda) EstremiAperti(Brep corpo)
+    {
+        BoundingBox riquadro = corpo.GetBoundingBox(true);
+        double vicino = FrazionePunta * (riquadro.Max.Y - riquadro.Min.Y);
+        BoundingBox[] bordi = [.. (corpo.DuplicateNakedEdgeCurves(true, false) ?? []).Select(bordo => bordo.GetBoundingBox(true))];
+        return (bordi.Any(bordo => bordo.Min.Y < riquadro.Min.Y + vicino), bordi.Any(bordo => bordo.Max.Y > riquadro.Max.Y - vicino));
+    }
+
     /// <summary>
     /// Contorno chiuso del taglio della superficie con il piano normale a Y passante per y.
     /// </summary>
@@ -125,7 +131,7 @@ public static class CostruttoreFusoliera
     /// Input: superficie, quota y del piano, tolleranza, diagnostica. Output: la curva chiusa piu
     /// grande (per area) fra quelle del taglio unite, oppure null se non ce n'e nessuna chiusa.
     /// </remarks>
-    private static Curve? Taglio(Brep corpo, double y, double tolleranza, IDiagnostica diagnostica)
+    internal static Curve? Taglio(Brep corpo, double y, double tolleranza, IDiagnostica diagnostica)
     {
         Plane piano = new(new Point3d(0.0, y, 0.0), Vector3d.YAxis);
         if (!Intersection.BrepPlane(corpo, piano, tolleranza, out Curve[] curve, out _) || curve is null || curve.Length == 0)

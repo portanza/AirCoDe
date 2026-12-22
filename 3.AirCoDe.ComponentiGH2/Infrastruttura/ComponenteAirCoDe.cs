@@ -216,6 +216,8 @@ public abstract class ComponenteAirCoDe : Component
     /// Input: nessuno (il componente appena letto). Output: ingressi e uscite che la versione
     /// installata ha in piu IN CODA vengono aggiunti, con i loro valori predefiniti; fili e
     /// valori interni di quelli esistenti restano intatti.
+    /// Gli ingressi esistenti prendono dalla versione installata descrizione, obbligo e voci dei menu, che GH2
+    /// salva nel file: senza, una voce nuova di un menu non si vedrebbe.
     /// Regola del progetto: i parametri nuovi si aggiungono sempre in coda. Si aggiorna quindi
     /// solo se ingressi e uscite salvati sono l'inizio esatto (stessi nomi, stesso accesso, stesso
     /// ordine) di quelli attuali. Se qualcosa e stato tolto, rinominato o spostato, non si tocca
@@ -233,7 +235,7 @@ public abstract class ComponenteAirCoDe : Component
 
             int ingressiNuovi = nuovo.Parameters.InputCount - Parameters.InputCount;
             int usciteNuove = nuovo.Parameters.OutputCount - Parameters.OutputCount;
-            if (ingressiNuovi < 0 || usciteNuove < 0 || ingressiNuovi + usciteNuove == 0)
+            if (ingressiNuovi < 0 || usciteNuove < 0)
                 return;
 
             for (int i = 0; i < Parameters.InputCount; i++)
@@ -242,6 +244,11 @@ public abstract class ComponenteAirCoDe : Component
             for (int i = 0; i < Parameters.OutputCount; i++)
                 if (!Uguale(Parameters.Output(i), nuovo.Parameters.Output(i)))
                     return;
+
+            for (int i = 0; i < Parameters.InputCount; i++)
+                Riallinea(Parameters.Input(i), nuovo.Parameters.Input(i));
+            for (int i = 0; i < Parameters.OutputCount; i++)
+                RiallineaTesto(Parameters.Output(i), nuovo.Parameters.Output(i));
 
             var ingressi = Enumerable.Range(Parameters.InputCount, ingressiNuovi).Select(i => nuovo.Parameters.Input(i)).ToList();
             var uscite = Enumerable.Range(Parameters.OutputCount, usciteNuove).Select(i => nuovo.Parameters.Output(i)).ToList();
@@ -263,6 +270,25 @@ public abstract class ComponenteAirCoDe : Component
 
         static bool Uguale(Grasshopper2.Parameters.IParameter salvato, Grasshopper2.Parameters.IParameter attuale)
             => salvato.Nomen.Name == attuale.Nomen.Name && salvato.Access == attuale.Access;
+
+        static void RiallineaTesto(Grasshopper2.Parameters.IParameter salvato, Grasshopper2.Parameters.IParameter attuale)
+        {
+            if (salvato.Nomen.Info != attuale.Nomen.Info)
+                salvato.ModifyNameAndInfo(attuale.Nomen.Name, attuale.Nomen.Info);
+        }
+
+        static void Riallinea(Grasshopper2.Parameters.IParameter salvato, Grasshopper2.Parameters.IParameter attuale)
+        {
+            RiallineaTesto(salvato, attuale);
+            salvato.Requirement = attuale.Requirement;
+
+            /* Solo i menu dei componenti: senza voci nella versione installata non si tocca nulla. */
+            if (attuale.PresetsWeak is { Count: > 0 } voci && salvato.PresetsWeak is { } vecchie && !vecchie.Names.SequenceEqual(voci.Names))
+            {
+                vecchie.Clear();
+                vecchie.TryCopyFrom(voci);
+            }
+        }
     }
 
     /// <summary>Nomi e accessi di ingressi e uscite, in ordine, in una stringa.</summary>

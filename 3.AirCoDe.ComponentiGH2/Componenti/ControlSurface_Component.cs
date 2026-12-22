@@ -15,7 +15,7 @@ namespace AirCoDe.Componenti;
 /// <remarks>
 /// Input: tipo, posizione e larghezza in percento della semiapertura (dal piano di simmetria),
 /// cerniera in percento della corda locale dal bordo d'entrata (all'inizio e alla fine, come nel
-/// master, foglio 07), raggio della cerniera, deflessione.
+/// master, foglio 07), raggio della cerniera, deflessione, fessura al centro (profondita e larghezza).
 /// Output: <see cref="SuperficieMobile"/>, da collegare all'ingresso Control Surfaces di Wing
 /// Definition, Horizontal Tail o Vertical Tail. Da li va a OpenVSP come sub-surface SS_CONTROL
 /// e a VSPAERO come gruppo di comando con la sua deflessione.
@@ -57,6 +57,10 @@ public sealed class ControlSurface_Component : ComponenteAirCoDe
             "Smallest radius of the nose around the hinge line, in % of the local chord. The nose is always at least as thick as the airfoil there, so a smaller value is enlarged to half the local thickness: convex nose on the moving part, concave cove on the fixed part. 0 = plain cut. Geometry only: OpenVSP does not change the shape.\n(Raggio minimo del naso attorno alla cerniera, in % della corda locale. Il naso e sempre spesso almeno quanto il profilo in quel punto: un valore piu piccolo si allarga fino a meta dello spessore locale. Naso convesso sulla parte mobile, incavo sulla fissa. 0 = taglio netto. Solo geometria: OpenVSP non cambia la forma.)").Set(1.5);
         /* 7 */ inputs.AddAngle("Deflection", "Defl",
             "Deflection, positive trailing edge down. For an aileron it is the right one; the left moves opposite. For a rudder on Vertical Tail, positive yaws the nose to the right.\n(Deflessione, positiva con il bordo d'uscita in basso. Per l'alettone vale il destro; il sinistro si muove al contrario. Per il timone su Vertical Tail, positiva porta il muso a destra.)").Set(Angle.Zero);
+        /* 8 */ inputs.AddNumber("Centre Slot Depth", "Slot%",
+            "Only for an Elevator or Flap that starts at the plane of symmetry: the two halves move together and are one piece, joined near the hinge. Depth of the slot between them, from the trailing edge towards the hinge, in % of the moving chord: 0 = no slot, 100 = up to the hinge line. Geometry only.\n(Solo per Elevator o Flap che partono dal piano di simmetria: le due meta si muovono insieme e sono un pezzo solo, unite vicino alla cerniera. Profondita della fessura fra le due, dal bordo d'uscita verso la cerniera, in % della corda mobile: 0 = nessuna fessura, 100 = fino alla cerniera. Solo geometria.)").Set(50.0);
+        /* 9 */ inputs.AddNumber("Centre Slot Width", "SlotW",
+            "Total width of the centre slot, in mm. 0 = no slot.\n(Larghezza totale della fessura al centro, in mm. 0 = nessuna fessura.)").Set(5.0);
     }
 
     /// <inheritdoc />
@@ -77,10 +81,13 @@ public sealed class ControlSurface_Component : ComponenteAirCoDe
         double cernieraFine = accesso.GetItem(5, out double letta) ? letta : cernieraInizio;
         accesso.GetItem(6, out double raggio);
         accesso.GetItem(7, out Angle deflessione);
+        double profonditaFessura = accesso.GetItem(8, out double profonditaLetta) ? profonditaLetta : 50.0;
+        double larghezzaFessura = accesso.GetItem(9, out double larghezzaLetta) ? larghezzaLetta : 5.0;
 
         /* Ingressi in percento, dominio in frazione (come Eta e Length_C di OpenVSP). */
         SuperficieMobile mobile = new(nome, tipo, inizio / 100.0, larghezza / 100.0,
-            cernieraInizio / 100.0, cernieraFine / 100.0, raggio / 100.0, deflessione.Degrees);
+            cernieraInizio / 100.0, cernieraFine / 100.0, raggio / 100.0, deflessione.Degrees,
+            profonditaFessura / 100.0, larghezzaFessura / 1000.0);
 
         IReadOnlyList<string> problemi = mobile.Valida();
         if (problemi.Count > 0)

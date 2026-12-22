@@ -31,7 +31,9 @@ public sealed record AlaConSuperficiMobili(IReadOnlyList<Brep> Fissa, IReadOnlyL
 ///    tronco di cono attorno all'asse di cerniera, alto quanto il profilo (il raggio dato e il minimo);
 /// 3. parte mobile = ala INTERSECATO taglio: il cono le da il naso convesso (ai fianchi il suo taglio
 ///    e piu stretto del gioco necessario a ruotare senza toccare la parte fissa);
-///    parte fissa = ala MENO taglio: il cono le lascia l'incavo concavo;
+///    parte fissa = ala MENO taglio: il cono, piu grande di <see cref="GiocoMinimo"/>, le lascia l'incavo concavo.
+///    Le due meta che si muovono insieme e partono dal piano di simmetria (equilibratore) sono un pezzo solo:
+///    arrivano al piano e fra loro resta la fessura, dal bordo d'uscita fino alla profondita data;
 /// 4. la parte mobile ruota della deflessione attorno all'asse di cerniera.
 /// OpenVSP non vede nulla di tutto questo: il sub-surface non cambia la forma, VSPAERO ruota la
 /// zona attorno alla sola linea di cerniera. La geometria qui serve a Rhino.
@@ -57,8 +59,14 @@ public static class CostruttoreSuperficiMobili
     /// <summary>Oltre questo ingrandimento del raggio l'ala non e diritta lungo la cerniera: si avvisa.</summary>
     private const double IngrandimentoMassimo = 1.5;
 
-    /// <summary>Gioco minimo ai fianchi della parte mobile, in metri.</summary>
+    /// <summary>Luce minima fra parte mobile e parte fissa, in metri: fra naso e incavo e ai fianchi (Luca, 22 dic 2026).</summary>
     private const double GiocoMinimo = 1e-3;
+
+    /// <summary>Quanto si puo accorciare il naso perche l'unione con il blocco riesca, in metri: si aggiunge al gioco dei fianchi.</summary>
+    private const double ScartoMassimo = 5e-4;
+
+    /// <summary>Oltre questa sovrapposizione, in metri, fra le due meta unite e deflesse si avvisa.</summary>
+    private const double SovrapposizioneMassima = 1e-3;
 
     /// <summary>
     /// Taglia e deflette. Restituisce null (con errore) se un'operazione booleana non riesce.
@@ -131,7 +139,8 @@ public static class CostruttoreSuperficiMobili
     #region Solido dell'ala
 
     /// <summary>Il loft di una semiala chiuso alle estremita; null se non diventa un solido.</summary>
-    private static Brep? Solido(Brep superficie, double tolleranza)
+    /// <remarks>Input: superficie di una semiala (o un solido) e tolleranza, nelle stesse unita. Output: solido con le normali verso l'esterno.</remarks>
+    public static Brep? Solido(Brep superficie, double tolleranza)
     {
         if (superficie.IsSolid)
             return superficie.DuplicateBrep();
@@ -229,6 +238,7 @@ public static class CostruttoreSuperficiMobili
     /// d'uscita e oltre lo spessore. Se la superficie arriva alla radice o all'estremita, il blocco
     /// sporge un poco oltre l'ala, cosi le booleane non lavorano su facce complanari.
     /// Per la parte mobile il solido e piu corto alle estremita che ruotano accanto a un'altra parte: vedi <see cref="GiocoFianco"/>.
+    /// Se le due meta sono un pezzo solo (<see cref="SuperficieMobile.MetaUnite"/>) gli si toglie la fessura al centro.
     /// Con il naso, la cerniera va a meta spessore e il raggio arriva al rivestimento: vedi <see cref="NasoPieno"/>.
     /// </remarks>
     private static Taglio TaglioDi(DefinizioneAla ala, RisultatoAla risultato, SuperficieMobile mobile, IReadOnlyList<Brep> semiala, IDiagnostica diagnostica)
@@ -260,9 +270,13 @@ public static class CostruttoreSuperficiMobili
         bool dallaRadice = mobile.InizioApertura <= 1e-9, finoAllEstremita = mobile.FineApertura >= 1.0 - 1e-9;
         double oltreInizio = dallaRadice ? sporgenza : 0.0, oltreFine = finoAllEstremita ? sporgenza : 0.0;
 
-        /* Parte mobile: gioco ai fianchi, anche sul piano di simmetria (di la c'e l'altra meta). */
-        double mobileInizio = dallaRadice && !ala.Simmetrica ? sporgenza : -GiocoFianco(inizio, cernieraInizio, asse, raggioInizio);
+        /* Parte mobile: gioco ai fianchi, anche sul piano di simmetria se di la c'e una meta che si muove al
+           contrario. Le due meta che si muovono insieme sono invece un pezzo solo e arrivano al piano. */
+        bool metaUnite = mobile.MetaUnite(ala);
+        double mobileInizio = dallaRadice && (!ala.RadiceSulPianoDiSimmetria || metaUnite) ? sporgenza : -GiocoFianco(inizio, cernieraInizio, asse, raggioInizio);
         double mobileFine = finoAllEstremita ? sporgenza : -GiocoFianco(fine, cernieraFine, asse, raggioFine);
+        if (metaUnite && 2.0 * UscitaFianco(inizio, cernieraInizio, asse, raggioInizio, Math.Abs(mobile.DeflessioneGradi)) is var uscita and > SovrapposizioneMassima)
+            diagnostica.Avviso("Control Surfaces", $"{mobile.Nome}: la cerniera cambia direzione al piano di simmetria, quindi le due meta unite, a questa deflessione, si scostano o si sovrappongono al centro fino a {uscita * 1000.0:0.0} mm. Con una cerniera diritta da un'estremita all'altra non succede.");
 
         /* Quadrilatero del blocco in una stazione: dalla cerniera, verso l'alto e il basso di una
            corda, e verso poppa fino a mezza corda oltre il bordo d'uscita. */
@@ -274,39 +288,99 @@ public static class CostruttoreSuperficiMobili
             return [p - alto, p - alto + dietro, p + alto + dietro, p + alto];
         }
 
-        /* Blocco, e blocco unito al naso (null se non riesce); oltre positivo = sporge dalla stazione, negativo = rientra. */
-        (Brep Blocco, Brep? ConNaso) SolidoDiTaglio(double primaDellInizio, double dopoLaFine)
+        static Brep Esaedro(Point3d[] a, Point3d[] b)
         {
-            Point3d[] a = Quadrilatero(inizio, cernieraInizio, -asse * primaDellInizio);
-            Point3d[] b = Quadrilatero(fine, cernieraFine, asse * dopoLaFine);
-            Brep blocco = Brep.CreateFromBox([a[0], a[1], b[1], b[0], a[3], a[2], b[2], b[3]])
+            Brep solido = Brep.CreateFromBox([a[0], a[1], b[1], b[0], a[3], a[2], b[2], b[3]])
                 ?? throw new InvalidOperationException("Blocco di taglio non costruibile.");
-            if (blocco.SolidOrientation == BrepSolidOrientation.Inward)
-                blocco.Flip();
+            if (solido.SolidOrientation == BrepSolidOrientation.Inward)
+                solido.Flip();
+            return solido;
+        }
+
+        /* Blocco dietro la cerniera; oltre positivo = sporge dalla stazione, negativo = rientra; arretra = distanza dal piano di cerniera. */
+        Brep Blocco(double primaDellInizio, double dopoLaFine, double arretra)
+        {
+            Vector3d Indietro(Stazione stazione)
+            {
+                Vector3d normale = Vector3d.CrossProduct(asse, stazione.Alto);
+                return normale.Unitize() && Math.Abs(normale * stazione.VersoCorda) > 0.1
+                    ? stazione.VersoCorda * (arretra / Math.Abs(normale * stazione.VersoCorda)) : stazione.VersoCorda * arretra;
+            }
+            return Esaedro(Quadrilatero(inizio, cernieraInizio, Indietro(inizio) - asse * primaDellInizio),
+                Quadrilatero(fine, cernieraFine, Indietro(fine) + asse * dopoLaFine));
+        }
+
+        /* Blocco unito al naso, con il raggio aumentato della luce data; null se non riesce. */
+        Brep? ConNaso(double primaDellInizio, double dopoLaFine, double luce)
+        {
             if (mobile.RaggioCerniera <= 1e-9)
-                return (blocco, null);
+                return null;
+
+            /* La luce e la distanza fra i due coni: lungo il raggio e un poco di piu. */
+            double pendenza = (raggioFine - raggioInizio) / cerniera.Length;
+            double luceRadiale = luce * Math.Sqrt(1.0 + pendenza * pendenza);
+            Brep blocco = Blocco(primaDellInizio, dopoLaFine, 0.0);
 
             /* Con le basi del naso e del blocco quasi sullo stesso piano l'unione puo non riuscire: dove
                il blocco sporge il naso e piu corto, altrove si riprova accorciandolo di pochi decimi di mm. */
-            foreach (double scarto in new[] { 0.0, 2e-4, 5e-4 })
+            foreach (double scarto in new[] { 0.0, 2e-4, ScartoMassimo })
             {
                 double Accorcia(double oltre) => oltre > 0.0 ? 0.8 * oltre : oltre - scarto;
-                if (Naso(cerniera, raggioInizio, raggioFine, Accorcia(primaDellInizio), Accorcia(dopoLaFine), inizio.VersoCorda) is not Brep naso)
+                if (Naso(cerniera, raggioInizio + luceRadiale, raggioFine + luceRadiale, Accorcia(primaDellInizio), Accorcia(dopoLaFine), inizio.VersoCorda) is not Brep naso)
                     continue;
                 foreach (double tolleranza in new[] { 1e-6, 1e-5, 1e-4 })
                     if (Brep.CreateBooleanUnion([blocco, naso], tolleranza) is { Length: 1 } uniti && uniti[0].IsSolid)
-                        return (blocco, uniti[0]);
+                        return uniti[0];
             }
-            return (blocco, null);
+            return null;
         }
 
-        /* Naso e incavo vanno insieme: se uno dei due non riesce, taglio dritto per tutti e due. */
-        (Brep Blocco, Brep? ConNaso) fissa = SolidoDiTaglio(oltreInizio, oltreFine), parteMobile = SolidoDiTaglio(mobileInizio, mobileFine);
-        bool conNaso = fissa.ConNaso is not null && parteMobile.ConNaso is not null;
+        /* Naso e incavo vanno insieme: se uno dei due non riesce, taglio dritto per tutti e due. L'incavo e piu
+           grande del naso di GiocoMinimo; nel taglio dritto e la faccia della parte mobile che arretra. */
+        Brep? incavo = ConNaso(oltreInizio, oltreFine, GiocoMinimo), convesso = ConNaso(mobileInizio, mobileFine, 0.0);
+        bool conNaso = incavo is not null && convesso is not null;
         if (!conNaso && mobile.RaggioCerniera > 1e-9)
             diagnostica.Avviso("Control Surfaces", $"{mobile.Nome}: il naso attorno alla cerniera non e costruibile, il taglio resta dritto.");
+        if (!conNaso && Math.Abs(mobile.DeflessioneGradi) > 1e-9)
+            diagnostica.Avviso("Control Surfaces", $"{mobile.Nome}: con il taglio dritto lo spigolo della parte mobile, ruotando, puo entrare in quella fissa.{(mobile.RaggioCerniera > 1e-9 ? "" : " Con Hinge Radius maggiore di zero c'e il naso rotondo.")}");
 
-        return new Taglio(conNaso ? fissa.ConNaso! : fissa.Blocco, conNaso ? parteMobile.ConNaso! : parteMobile.Blocco,
+        Brep taglioFisso = conNaso ? incavo! : Blocco(oltreInizio, oltreFine, 0.0);
+        Brep taglioMobile = conNaso ? convesso! : Blocco(mobileInizio, mobileFine, GiocoMinimo);
+
+        #region Fessura al centro
+
+        if (metaUnite && mobile.ProfonditaFessura > 1e-9 && mobile.LarghezzaFessura > 1e-9)
+        {
+            /* Dal bordo d'uscita verso la cerniera, larga meta per parte; oltre il piano di simmetria, il bordo
+               d'uscita e lo spessore il solido sporge, cosi le booleane non lavorano su facce complanari. */
+            Vector3d fuori = Vector3d.CrossProduct(inizio.VersoCorda, inizio.Alto);
+            fuori.Unitize();
+            if (fuori * asse < 0.0) fuori = -fuori;
+            Vector3d alto = inizio.Alto * (1.5 * inizio.Corda), dietro = inizio.VersoCorda * inizio.Corda;
+            Point3d fondo = inizio.BordoUscita - inizio.VersoCorda * (mobile.ProfonditaFessura * (1.0 - mobile.CernieraInizio) * inizio.Corda);
+            Point3d[] Faccia(double distanza)
+            {
+                Point3d p = fondo + fuori * distanza;
+                return [p - alto, p - alto + dietro, p + alto + dietro, p + alto];
+            }
+
+            Brep fessura = Esaedro(Faccia(-2.0 * sporgenza), Faccia(0.5 * mobile.LarghezzaFessura));
+            Brep? conFessura = null;
+            foreach (double tolleranza in new[] { 1e-6, 1e-5, 1e-4 })
+                if (Brep.CreateBooleanDifference(taglioMobile, fessura, tolleranza) is { Length: 1 } resto && resto[0].IsSolid)
+                {
+                    conFessura = resto[0];
+                    break;
+                }
+            if (conFessura is null)
+                diagnostica.Avviso("Control Surfaces", $"{mobile.Nome}: la fessura al centro non e costruibile, le due meta restano unite fino al bordo d'uscita.");
+            else
+                taglioMobile = conFessura;
+        }
+
+        #endregion
+
+        return new Taglio(taglioFisso, taglioMobile,
             cerniera, (inizio.Alto + fine.Alto) / 2.0, (inizio.BordoUscita + fine.BordoUscita) * 0.5);
     }
 
@@ -314,24 +388,38 @@ public static class CostruttoreSuperficiMobili
     /// Gioco, lungo la cerniera, perche il fianco della parte mobile ruoti senza toccare la parte fissa.
     /// </summary>
     /// <remarks>
-    /// Il fianco sta nel piano di sezione (parallelo alla corda), che con una cerniera a freccia non e
-    /// normale all'asse: ruotando esce dal suo piano. Si prova con il bordo d'uscita e con i due lati
-    /// del naso, fino a <see cref="DeflessioneLiberaGradi"/> nei due versi. Metri.
+    /// Fino a <see cref="DeflessioneLiberaGradi"/> nei due versi (<see cref="UscitaFianco"/>), piu la luce minima, misurata
+    /// normale al fianco, e lo scarto con cui si puo accorciare il naso. Metri.
     /// </remarks>
     private static double GiocoFianco(Stazione stazione, Point3d cerniera, Vector3d asse, double raggio)
     {
         Vector3d normale = Vector3d.CrossProduct(stazione.VersoCorda, stazione.Alto);
-        if (!normale.Unitize() || Math.Abs(normale * asse) < 0.1) return GiocoMinimo;
+        double luce = GiocoMinimo + ScartoMassimo;
+        if (!normale.Unitize() || Math.Abs(normale * asse) < 0.1) return luce;
+        return (luce + UscitaFianco(stazione, cerniera, asse, raggio, DeflessioneLiberaGradi)) / Math.Abs(normale * asse);
+    }
+
+    /// <summary>
+    /// Quanto il fianco della parte mobile esce dal suo piano ruotando fino all'angolo dato, nei due versi. Metri.
+    /// </summary>
+    /// <remarks>
+    /// Il fianco sta nel piano di sezione (parallelo alla corda), che con una cerniera a freccia non e
+    /// normale all'asse: ruotando esce dal suo piano. Si prova con il bordo d'uscita e con i due lati del naso.
+    /// </remarks>
+    private static double UscitaFianco(Stazione stazione, Point3d cerniera, Vector3d asse, double raggio, double angoloGradi)
+    {
+        Vector3d normale = Vector3d.CrossProduct(stazione.VersoCorda, stazione.Alto);
+        if (!normale.Unitize()) return 0.0;
 
         double uscita = 0.0;
         foreach (Vector3d braccio in new[] { stazione.BordoUscita - cerniera, stazione.Alto * raggio, -stazione.Alto * raggio })
             for (int i = -7; i <= 7; i++)
             {
                 Vector3d ruotato = braccio;
-                ruotato.Rotate(i / 7.0 * DeflessioneLiberaGradi * Math.PI / 180.0, asse);
+                ruotato.Rotate(i / 7.0 * angoloGradi * Math.PI / 180.0, asse);
                 uscita = Math.Max(uscita, Math.Abs((ruotato - braccio) * normale));
             }
-        return GiocoMinimo + uscita / Math.Abs(normale * asse);
+        return uscita;
     }
 
     /// <summary>
@@ -447,8 +535,12 @@ public static class CostruttoreSuperficiMobili
             }
 
             Brep[]? fissa = Brep.CreateBooleanDifference(solido, taglio.Solido, tolleranza);
-            if (fissa is not { Length: > 0 })
+            /* Ogni pezzo deve restare una polisuperficie chiusa: altrimenti il taglio non e riuscito. */
+            if (fissa is not { Length: > 0 } || !fissa.Concat(mobile).All(pezzo => pezzo.IsSolid))
                 return false;
+
+            foreach (Brep pezzo in fissa.Concat(mobile))
+                if (pezzo.SolidOrientation == BrepSolidOrientation.Inward) pezzo.Flip();
 
             mobili.AddRange(mobile);
             fisse.AddRange(fissa);

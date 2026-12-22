@@ -22,10 +22,12 @@ public sealed record ParametriCentine(
     IReadOnlyList<int> CampatePerTratto,
     /* Spessore della centina in metri. */
     double Spessore,
-    Materiale Materiale);
+    Materiale Materiale,
+    /* Centine di una semiala, radice ed estremita comprese; se c'e prevale su CampatePerTratto. */
+    int? NumeroPerSemiala = null);
 
-/// <summary>Un pezzo della struttura: i suoi dati di massa e la sua geometria (metri, terna Rhino).</summary>
-public sealed record PezzoStrutturale(ElementoMassa Dati, IReadOnlyList<Brep> Geometria);
+/// <summary>Un pezzo della struttura: i suoi dati di massa, la sua geometria (metri, terna Rhino) e il materiale, se noto.</summary>
+public sealed record PezzoStrutturale(ElementoMassa Dati, IReadOnlyList<Brep> Geometria, Materiale? Materiale = null);
 
 /// <summary>
 /// Struttura di un'ala: pezzi per tipo e controlli di gioco.
@@ -53,13 +55,18 @@ public sealed record RisultatoStruttura(
 /// superficie vera dell'ala, massa e baricentro di ogni pezzo.
 ///
 /// Ipotesi, scritte qui perche chi legge i numeri le conosca:
+/// - vale per qualunque superficie portante. Il calcolo lavora con l'apertura lungo X di Rhino: una
+///   superficie ruotata attorno all'asse longitudinale (la deriva) si da prima della rotazione, e i pezzi finiti si portano
+///   al loro posto;
 /// - le centine sono lastre piane parallele al piano di simmetria; il contorno e quello
 ///   della superficie nel piano medio della centina (lo spessore e di pochi millimetri);
 /// - le centine hanno l'asola del longherone (il volume del longherone non si conta due
 ///   volte); il rivestimento invece si sovrappone al bordo delle centine (errore pari a
 ///   spessore rivestimento x perimetro x spessore centina, trascurabile);
 /// - i longheroni sono dritti su ogni tratto; nei cambi di tratto i due pezzi si
-///   incontrano sul piano della sezione.
+///   incontrano sul piano della sezione;
+/// - solette e anime sono solidi separati, a contatto; nel cassone le centine si fermano ai due
+///   lati (niente diaframmi interni), negli altri longheroni arrivano fino all'anima.
 /// </remarks>
 public static class CostruttoreStrutturaLegno
 {
@@ -69,7 +76,8 @@ public static class CostruttoreStrutturaLegno
     /// Costruisce la semiala destra e, se l'ala e simmetrica, la specchia.
     /// </summary>
     /// <remarks>
-    /// Input: vedi la classe. Output: il risultato, o null se manca la superficie dell'ala o
+    /// Input: vedi la classe; inPosizione = movimento da applicare ai pezzi prima della simmetria, null se la
+    /// superficie non e ruotata. Output: il risultato, o null se manca la superficie dell'ala o
     /// le centine non si possono fare (spiegato in diagnostica).
     /// </remarks>
     public static RisultatoStruttura? Costruisci(
@@ -81,7 +89,8 @@ public static class CostruttoreStrutturaLegno
         double giocoMinimo,
         bool simmetrica,
         double tolleranza,
-        IDiagnostica diagnostica)
+        IDiagnostica diagnostica,
+        Transform? inPosizione = null)
     {
         if (alaMetri.Superfici.Count == 0)
         {
@@ -90,11 +99,25 @@ public static class CostruttoreStrutturaLegno
         }
 
         int numeroTratti = alaMetri.PianiSezione.Count - 1;
+        if (centine.NumeroPerSemiala is int numero)
+        {
+            double[] lunghezze = [.. Enumerable.Range(0, numeroTratti).Select(i => alaMetri.PianiSezione[i].Origin.DistanceTo(alaMetri.PianiSezione[i + 1].Origin))];
+            centine = centine with { CampatePerTratto = RipartizioneStruttura.CampatePerTratto(numero, lunghezze) };
+            if (numero < numeroTratti + 1)
+                diagnostica.Avviso("Rib Count", $"Servono almeno {numeroTratti + 1} centine per semiala, una per sezione dell'ala: se ne usano {numeroTratti + 1}.");
+        }
+
         if (centine.CampatePerTratto.Count != 1 && centine.CampatePerTratto.Count != numeroTratti)
         {
             diagnostica.Errore("Bays per Segment", $"Servono 1 valore oppure {numeroTratti} (uno per tratto).");
             return null;
         }
+
+        /* Tolleranza dei solidi: quella del documento, ma mai piu grossa di un centesimo del
+           pezzo piu sottile. In un documento in metri la tolleranza tipica e 1 mm, un terzo di
+           una centina da 3 mm: con quella le differenze booleane delle asole e la chiusura
+           delle centine falliscono. */
+        tolleranza = Math.Min(tolleranza, 0.01 * SpessoreMinimo(centine, longheroni));
 
         /* La prima superficie e quella della semiala destra. */
         Brep superficieDestra = alaMetri.Superfici[0];
@@ -105,21 +128,44 @@ public static class CostruttoreStrutturaLegno
         List<AsseLongherone> assi = [];
         foreach (Longherone longherone in longheroni)
         {
-            AsseLongherone? asse = Asse(longherone, alaMetri, corde, profiliChiusi, tolleranza, diagnostica);
+            AsseLongherone? asse = Asse(longherone, alaMetri, corde, profiliChiusi, Math.Max(0.0, giocoMinimo), tolleranza, diagnostica);
             if (asse is not null)
                 assi.Add(asse);
         }
 
         List<PezzoStrutturale> pezziCentine = Centine(stazioni, centine, assi, tolleranza, diagnostica);
-        List<PezzoStrutturale> pezziLongheroni = Longheroni(assi, tolleranza, diagnostica);
+        List<PezzoStrutturale> pezziLongheroni = Longheroni(assi, diagnostica);
         List<PezzoStrutturale> pezziRivestimenti = Rivestimenti(rivestimenti, alaMetri, corde, profiliChiusi, tolleranza, diagnostica);
         List<GiocoLongherone> giochi = Giochi(stazioni, assi, giocoMinimo, tolleranza);
 
         return new RisultatoStruttura(
-            ConSimmetria(pezziCentine, simmetrica),
-            ConSimmetria(pezziLongheroni, simmetrica),
-            ConSimmetria(pezziRivestimenti, simmetrica),
+            ConSimmetria(Spostati(pezziCentine, inPosizione), simmetrica),
+            ConSimmetria(Spostati(pezziLongheroni, inPosizione), simmetrica),
+            ConSimmetria(Spostati(pezziRivestimenti, inPosizione), simmetrica),
             giochi);
+    }
+
+    /// <summary>
+    /// La misura piu piccola dei pezzi, in metri: spessore delle centine, larghezza e
+    /// altezza dei listelli, anime e solette, diametro e parete dei tubi.
+    /// </summary>
+    /// <remarks>Serve a scegliere una tolleranza adatta ai pezzi, non solo al documento.</remarks>
+    private static double SpessoreMinimo(ParametriCentine centine, IReadOnlyList<Longherone> longheroni)
+    {
+        double minimo = centine.Spessore;
+
+        foreach (Longherone longherone in longheroni)
+        {
+            minimo = Math.Min(minimo, longherone.Larghezza);
+            if (longherone.Composto)
+                minimo = Math.Min(minimo, Math.Min(longherone.SpessoreAnima, longherone.SpessoreSoletta));
+            if (longherone.Sezione != SezioneLongherone.Tube && longherone.Altezza > 0.0)
+                minimo = Math.Min(minimo, longherone.Altezza);
+            if (longherone.Sezione == SezioneLongherone.Tube && longherone.SpessoreParete > 0.0)
+                minimo = Math.Min(minimo, longherone.SpessoreParete);
+        }
+
+        return minimo;
     }
 
     #endregion
@@ -236,10 +282,14 @@ public static class CostruttoreStrutturaLegno
                 continue;
             }
 
+            /* Con le normali verso l'interno la differenza booleana darebbe il complemento. */
+            if (lastra.SolidOrientation == BrepSolidOrientation.Inward)
+                lastra.Flip();
+
             List<Brep> parti = Asole(lastra, stazione, assi, tolleranza, diagnostica);
             ElementoMassa? dati = MassaPezzo.DaSolidi(stazione.Nome, "Rib", centine.Materiale, parti, diagnostica);
             if (dati is not null)
-                pezzi.Add(new PezzoStrutturale(dati, parti));
+                pezzi.Add(new PezzoStrutturale(dati, parti, centine.Materiale));
         }
 
         return pezzi;
@@ -256,29 +306,66 @@ public static class CostruttoreStrutturaLegno
     private static List<Brep> Asole(Brep lastra, StazioneCentina stazione, List<AsseLongherone> assi, double tolleranza, IDiagnostica diagnostica)
     {
         double x = stazione.Piano.Origin.X;
-        Brep[] taglienti = [.. assi.SelectMany(asse => asse.Taglienti).Where(tagliente =>
+        Brep[][] perLongherone = [.. assi.Select(asse => asse.Taglienti.Where(tagliente =>
         {
             BoundingBox scatola = tagliente.GetBoundingBox(false);
             return scatola.Min.X <= x && x <= scatola.Max.X;
-        })];
+        }).ToArray()).Where(taglienti => taglienti.Length > 0)];
 
-        if (taglienti.Length == 0)
+        if (perLongherone.Length == 0)
             return [lastra];
 
-        Brep[]? risultato = Brep.CreateBooleanDifference([lastra], taglienti, tolleranza);
-        if (risultato is null || risultato.Length == 0)
+        /* Sulla sezione fra due tratti passano due pezzi dello stesso longherone, con facce quasi
+           coincidenti: se insieme non riescono si prova uno alla volta, poi con uno solo per longherone. */
+        Brep[] tutti = [.. perLongherone.SelectMany(taglienti => taglienti)];
+        List<Brep>? parti = Togli(lastra, [tutti], tolleranza)
+            ?? Togli(lastra, [.. tutti.Select(tagliente => (Brep[])[tagliente])], tolleranza)
+            ?? Togli(lastra, [.. perLongherone.Select(taglienti => (Brep[])[taglienti[0]])], tolleranza);
+
+        if (parti is not null)
         {
-            diagnostica.Avviso("Asola non tagliata",
-                $"{stazione.Nome}: la differenza booleana con il longherone non e riuscita; la centina resta piena e la sua massa include il volume del longherone.");
-            return [lastra];
+            /* Solo dove il longherone cambia direzione resta una striscia fra le facce dei due tratti: si butta. */
+            if (tutti.Length == perLongherone.Length)
+                return parti;
+            double minimo = FrazioneScheggia * lastra.GetVolume();
+            return [.. parti.Where(parte => parte.GetVolume() > minimo)];
         }
 
-        return [.. risultato];
+        diagnostica.Avviso("Asola non tagliata",
+            $"{stazione.Nome}: la differenza booleana con il longherone non e riuscita; la centina resta piena e la sua massa include il volume del longherone.");
+        return [lastra];
+    }
+
+    /// <summary>Sotto questa frazione del volume della centina un pezzo e una scheggia del taglio.</summary>
+    private const double FrazioneScheggia = 0.01;
+
+    /// <summary>
+    /// Differenze booleane una dopo l'altra; null se una non riesce, lascia un pezzo aperto o non toglie volume.
+    /// </summary>
+    private static List<Brep>? Togli(Brep lastra, IReadOnlyList<Brep[]> gruppi, double tolleranza)
+    {
+        Brep[] parti = [lastra];
+        foreach (Brep[] taglienti in gruppi)
+        {
+            Brep[]? risultato = Brep.CreateBooleanDifference(parti, taglienti, tolleranza);
+            if (risultato is null || risultato.Length == 0 || risultato.Any(parte => !parte.IsSolid))
+                return null;
+            foreach (Brep parte in risultato)
+                if (parte.SolidOrientation == BrepSolidOrientation.Inward) parte.Flip();
+            if (!(risultato.Sum(parte => parte.GetVolume()) < parti.Sum(parte => parte.GetVolume())))
+                return null;
+            parti = risultato;
+        }
+
+        return [.. parti];
     }
 
     #endregion
 
     #region Longheroni
+
+    /// <summary>Luce fra le solette e la superficie dell'ala se l'altezza segue il profilo, in metri: colla e tolleranze.</summary>
+    private const double LuceSottoRivestimento = 0.0005;
 
     /// <summary>
     /// Un longherone gia collocato: punti dell'asse sulle sezioni, solidi dei tratti,
@@ -290,7 +377,9 @@ public static class CostruttoreStrutturaLegno
         IReadOnlyList<Point3d> Centri,
         /* Per ogni tratto: piano della sezione perpendicolare all'asse (X lungo la corda, Y in alto). */
         IReadOnlyList<Plane> PianiPerpendicolari,
-        IReadOnlyList<Brep> Solidi,
+        /* Per ogni tratto: altezza della sezione perpendicolare ai due estremi. */
+        IReadOnlyList<(double Inizio, double Fine)> Altezze,
+        IReadOnlyList<(ParteLongherone Parte, Brep Solido)> Solidi,
         IReadOnlyList<Brep> Taglienti);
 
     /// <summary>
@@ -299,13 +388,14 @@ public static class CostruttoreStrutturaLegno
     /// <remarks>
     /// Il centro su ogni sezione e il punto a meta spessore alla frazione di corda data.
     /// Su ogni tratto il longherone e un prisma dritto: la sua sezione PERPENDICOLARE
-    /// all'asse e quella data (listello o tubo vero), e le due facce di testa stanno sui
-    /// piani delle sezioni. Si ottiene proiettando la sezione perpendicolare sui due piani
-    /// lungo l'asse e unendo le due curve con un loft rigato: e un cilindro obliquo esatto,
-    /// quindi il volume e quello vero anche con freccia e diedro.
+    /// all'asse e quella data, e le due facce di testa stanno sui piani delle sezioni. Si
+    /// ottiene proiettando la sezione perpendicolare sui due piani lungo l'asse e unendo i
+    /// due contorni con facce rigate: il volume e quello vero anche con freccia e diedro.
+    /// Se l'altezza segue il profilo cambia linearmente lungo il tratto, come lo spessore dell'ala
+    /// rigata: le facce restano piane.
     /// </remarks>
     private static AsseLongherone? Asse(
-        Longherone longherone, RisultatoAla ala, IReadOnlyList<double> corde, Curve[] profiliChiusi, double tolleranza, IDiagnostica diagnostica)
+        Longherone longherone, RisultatoAla ala, IReadOnlyList<double> corde, Curve[] profiliChiusi, double giocoMinimo, double tolleranza, IDiagnostica diagnostica)
     {
         List<Point3d> centri = [];
         for (int i = 0; i < profiliChiusi.Length; i++)
@@ -319,8 +409,17 @@ public static class CostruttoreStrutturaLegno
             centri.Add(centro);
         }
 
+        double[]? nelProfilo = null;
+        if (longherone.AltezzaDalProfilo)
+        {
+            nelProfilo = AltezzeNelProfilo(longherone, ala, corde, profiliChiusi, centri, giocoMinimo + LuceSottoRivestimento, tolleranza, diagnostica);
+            if (nelProfilo is null)
+                return null;
+        }
+
         List<Plane> piani = [];
-        List<Brep> solidi = [];
+        List<(double Inizio, double Fine)> altezze = [];
+        List<(ParteLongherone, Brep)> solidi = [];
         List<Brep> taglienti = [];
 
         for (int i = 0; i < centri.Count - 1; i++)
@@ -331,30 +430,129 @@ public static class CostruttoreStrutturaLegno
             Plane pianoSezione = PianoPerpendicolare(0.5 * (centri[i] + centri[i + 1]), asse, alto);
             piani.Add(pianoSezione);
 
+            /* Lo spessore del profilo e misurato sul piano della sezione dell'ala: sul piano perpendicolare
+               all'asse e piu corto, per il diedro. */
+            double Perpendicolare(int sezione) => nelProfilo is null
+                ? longherone.Sezione == SezioneLongherone.Tube ? longherone.Larghezza : longherone.Altezza
+                : nelProfilo[sezione] / Math.Abs(LungoAsse(pianoSezione.YAxis, asse) * ala.PianiSezione[sezione].YAxis);
+            (double Inizio, double Fine) altezza = (Perpendicolare(i), Perpendicolare(i + 1));
+            altezze.Add(altezza);
+
             Plane testaInterna = new(centri[i], Vector3d.XAxis);
             Plane testaEsterna = new(centri[i + 1], Vector3d.XAxis);
 
-            Brep? solido = Prisma(longherone, pianoSezione, asse, testaInterna, testaEsterna, tolleranza, cavo: true);
-
             /* Per le asole: stesso prisma allungato oltre le teste, pieno. */
             double margine = 0.02 * asse.Length + 0.01;
-            Brep? tagliente = Prisma(longherone, pianoSezione, asse,
-                new Plane(centri[i] - Unitario(asse) * margine, Vector3d.XAxis),
-                new Plane(centri[i + 1] + Unitario(asse) * margine, Vector3d.XAxis),
-                tolleranza, cavo: false);
+            Plane primaDellaTesta = new(centri[i] - Unitario(asse) * margine, Vector3d.XAxis);
+            Plane dopoLaTesta = new(centri[i + 1] + Unitario(asse) * margine, Vector3d.XAxis);
 
-            if (solido is null || tagliente is null)
+            List<(ParteLongherone Parte, Brep? Solido)> parti = [];
+            Brep? tagliente;
+            if (longherone.Sezione == SezioneLongherone.Tube)
+            {
+                parti.Add((ParteLongherone.Intero, Tubo(longherone, pianoSezione, asse, testaInterna, testaEsterna, tolleranza, cavo: true)));
+                tagliente = Tubo(longherone, pianoSezione, asse, primaDellaTesta, dopoLaTesta, tolleranza, cavo: false);
+            }
+            else
+            {
+                (double Inizio, double Fine) soletta = (longherone.SolettaPer(altezza.Inizio), longherone.SolettaPer(altezza.Fine));
+                static (double X, double Y)[] Vertici(RettangoloSezione r) => [(r.X0, r.Y0), (r.X1, r.Y0), (r.X1, r.Y1), (r.X0, r.Y1)];
+
+                IReadOnlyList<RettangoloSezione> interni = longherone.Rettangoli(altezza.Inizio, soletta.Inizio), esterni = longherone.Rettangoli(altezza.Fine, soletta.Fine);
+                for (int k = 0; k < interni.Count; k++)
+                    parti.Add((interni[k].Parte, Prisma(Vertici(interni[k]), Vertici(esterni[k]), pianoSezione, asse, testaInterna, testaEsterna, tolleranza)));
+
+                /* Le facce del tagliente sono i prolungamenti di quelle del longherone. Alto quanto il profilo e senza
+                   materiale da lasciare: il tagliente esce da dorso e ventre e la centina resta divisa in due,
+                   naso e coda, incollati al longherone. */
+                double passo = margine / asse.Length;
+                static double Oltre(double da, double verso, double passo) => Math.Max(da + (da - verso) * passo, 0.1 * da);
+                double sporgenza = longherone.AltezzaDalProfilo && giocoMinimo == 0.0 ? 0.005 + 0.1 * Math.Max(altezza.Inizio, altezza.Fine) : 0.0;
+                tagliente = Prisma(
+                    longherone.Contorno(Oltre(altezza.Inizio, altezza.Fine, passo), Oltre(soletta.Inizio, soletta.Fine, passo), sporgenza),
+                    longherone.Contorno(Oltre(altezza.Fine, altezza.Inizio, passo), Oltre(soletta.Fine, soletta.Inizio, passo), sporgenza),
+                    pianoSezione, asse, primaDellaTesta, dopoLaTesta, tolleranza);
+            }
+
+            if (tagliente is null || parti.Any(parte => parte.Solido is null))
             {
                 diagnostica.Errore("Longherone non costruito", $"{longherone.Nome}: il tratto {i + 1} non e un solido chiuso.");
                 return null;
             }
 
-            solidi.Add(solido);
+            solidi.AddRange(parti.Select(parte => (parte.Parte, parte.Solido!)));
             taglienti.Add(tagliente);
         }
 
-        return new AsseLongherone(longherone, centri, piani, solidi, taglienti);
+        double minima = altezze.Min(altezza => Math.Min(altezza.Inizio, altezza.Fine));
+        if (longherone.Composto && longherone.SolettaPer(minima) < longherone.SpessoreSoletta)
+            diagnostica.Avviso("Cap Thickness",
+                $"{longherone.Nome}: verso l'estremita il profilo lascia {minima * 1000.0:0.#} mm di altezza e le solette si assottigliano fino a {longherone.SolettaPer(minima) * 1000.0:0.#} mm.");
+
+        return new AsseLongherone(longherone, centri, piani, altezze, solidi, taglienti);
     }
+
+    /// <summary>
+    /// Altezza disponibile dentro il profilo su ogni sezione, sul piano della sezione; sposta i centri a meta.
+    /// </summary>
+    /// <remarks>
+    /// Input: luce da lasciare sopra e sotto. Su tutta la larghezza del longherone si prendono il punto piu basso del dorso
+    /// e il piu alto del ventre. Il longherone di un tratto ha un piano solo, medio fra le due sezioni: con lo svergolamento,
+    /// o con freccia e diedro insieme, sulla sezione dell'ala le solette sono inclinate, e si toglie quanto si alza il loro
+    /// spigolo. Output: le altezze, o null con errore se non c'e posto.
+    /// </remarks>
+    private static double[]? AltezzeNelProfilo(
+        Longherone longherone, RisultatoAla ala, IReadOnlyList<double> corde, Curve[] profiliChiusi, List<Point3d> centri, double luce, double tolleranza, IDiagnostica diagnostica)
+    {
+        const int Campioni = 9;
+        double[] altezze = new double[centri.Count];
+        Point3d[] medi = [.. centri];
+
+        for (int i = 0; i < medi.Length; i++)
+        {
+            /* Con la freccia la larghezza vista lungo la corda e maggiore: si usa quella del tratto piu a freccia. */
+            double mezza = 0.0, spigolo = 0.0;
+            for (int tratto = Math.Max(0, i - 1); tratto <= Math.Min(i, medi.Length - 2); tratto++)
+            {
+                Vector3d asse = medi[tratto + 1] - medi[tratto];
+                Plane perpendicolare = PianoPerpendicolare(medi[i], asse, ala.PianiSezione[tratto].YAxis + ala.PianiSezione[tratto + 1].YAxis);
+                Vector3d largo = LungoAsse(perpendicolare.XAxis, asse), alto = LungoAsse(perpendicolare.YAxis, asse);
+
+                /* Anche il fianco puo essere inclinato: lo spigolo si sposta un poco lungo la corda. */
+                double fianco = ProfiloInSezione.ProvaDorsoVentre(profiliChiusi[i], ala.PianiSezione[i], longherone.PosizioneCorda(i) * corde[i], corde[i], tolleranza, out double dorso, out double ventre)
+                    ? 0.5 * (dorso - ventre) * Math.Abs(alto * ala.PianiSezione[i].XAxis) : 0.0;
+                mezza = Math.Max(mezza, 0.5 * longherone.Larghezza * Math.Abs(largo * ala.PianiSezione[i].XAxis) + fianco);
+                spigolo = Math.Max(spigolo, 0.5 * longherone.Larghezza * Math.Abs(largo * ala.PianiSezione[i].YAxis));
+            }
+
+            double x = longherone.PosizioneCorda(i) * corde[i], sopra = double.PositiveInfinity, sotto = double.NegativeInfinity;
+            for (int k = 0; k < Campioni; k++)
+            {
+                if (!ProfiloInSezione.ProvaDorsoVentre(profiliChiusi[i], ala.PianiSezione[i], x + mezza * (2.0 * k / (Campioni - 1) - 1.0), corde[i], tolleranza, out double yDorso, out double yVentre))
+                {
+                    sopra = double.NegativeInfinity;
+                    break;
+                }
+
+                sopra = Math.Min(sopra, yDorso);
+                sotto = Math.Max(sotto, yVentre);
+            }
+
+            altezze[i] = sopra - sotto - 2.0 * (luce + spigolo);
+            if (!(altezze[i] > 0.0))
+            {
+                diagnostica.Errore("Longherone fuori dal profilo", $"{longherone.Nome}: alla sezione {i} un longherone largo {longherone.Larghezza * 1000.0:0.#} mm non sta nel profilo. Riduci Width o sposta Chord Position.");
+                return null;
+            }
+
+            centri[i] = ala.PianiSezione[i].PointAt(x, 0.5 * (sopra + sotto));
+        }
+
+        return altezze;
+    }
+
+    /// <summary>Vettore portato lungo l'asse del longherone sul piano X = costante, quello delle sezioni dell'ala.</summary>
+    private static Vector3d LungoAsse(Vector3d vettore, Vector3d asse) => vettore - asse * (vettore.X / asse.X);
 
     /// <summary>
     /// Piano della sezione perpendicolare all'asse: X lungo la corda (verso il bordo d'uscita),
@@ -380,37 +578,58 @@ public static class CostruttoreStrutturaLegno
     }
 
     /// <summary>
-    /// Le curve della sezione perpendicolare all'asse: rettangolo, oppure cerchio esterno e
-    /// (tubo cavo) cerchio interno.
+    /// Prisma obliquo fra due piani di testa, con sezione poligonale che puo cambiare da una testa all'altra.
     /// </summary>
-    private static List<Curve> CurveSezione(Longherone longherone, Plane pianoSezione, bool cavo)
+    /// <remarks>
+    /// Input: vertici delle due sezioni nel piano perpendicolare all'asse, stesso numero e ordine, senza ripetere il
+    /// primo; i punti si portano sui piani di testa lungo l'asse. Una faccia rigata per lato, due facce piane di testa.
+    /// Output: solido chiuso con le normali verso l'esterno, o null.
+    /// </remarks>
+    private static Brep? Prisma(
+        IReadOnlyList<(double X, double Y)> interna, IReadOnlyList<(double X, double Y)> esterna,
+        Plane pianoSezione, Vector3d asse, Plane testaInterna, Plane testaEsterna, double tolleranza)
     {
-        if (longherone.Sezione == SezioneLongherone.Tube)
+        Point3d[] Vertici(IReadOnlyList<(double X, double Y)> sezione, Plane testa)
         {
-            double raggio = 0.5 * longherone.Larghezza;
-            List<Curve> cerchi = [new Circle(pianoSezione, raggio).ToNurbsCurve()];
-            if (cavo && longherone.SpessoreParete > 0.0)
-                cerchi.Add(new Circle(pianoSezione, raggio - longherone.SpessoreParete).ToNurbsCurve());
-            return cerchi;
+            Transform suTesta = Transform.ProjectAlong(testa, asse);
+            return [.. sezione.Select(vertice => suTesta * pianoSezione.PointAt(vertice.X, vertice.Y))];
         }
 
-        Rectangle3d rettangolo = new(pianoSezione,
-            new Interval(-0.5 * longherone.Larghezza, 0.5 * longherone.Larghezza),
-            new Interval(-0.5 * longherone.Altezza, 0.5 * longherone.Altezza));
-        return [rettangolo.ToNurbsCurve()];
+        Point3d[] a = Vertici(interna, testaInterna), b = Vertici(esterna, testaEsterna);
+        List<Brep> facce = [];
+        for (int i = 0; i < a.Length; i++)
+        {
+            int j = (i + 1) % a.Length;
+            if (NurbsSurface.CreateFromCorners(a[i], a[j], b[j], b[i])?.ToBrep() is not { } lato)
+                return null;
+            facce.Add(lato);
+        }
+
+        foreach (Point3d[] testa in new[] { a, b })
+        {
+            if (Brep.CreatePlanarBreps(new PolylineCurve([.. testa, testa[0]]), tolleranza) is not [{ } piana])
+                return null;
+            facce.Add(piana);
+        }
+
+        return Solido(facce, tolleranza);
     }
 
     /// <summary>
-    /// Prisma (o tubo) obliquo fra due piani di testa.
+    /// Tubo o tondino obliquo fra due piani di testa.
     /// </summary>
     /// <remarks>
-    /// Ogni curva della sezione si proietta sui due piani lungo l'asse (trasformazione affine:
-    /// un cerchio diventa un'ellisse esatta) e si unisce con un loft rigato; le teste si
-    /// chiudono con superfici piane. Output: solido chiuso, o null.
+    /// Ogni cerchio della sezione si proietta sui due piani lungo l'asse (trasformazione affine:
+    /// un cerchio diventa un'ellisse esatta) e si unisce con un loft rigato: e un cilindro obliquo
+    /// esatto; le teste si chiudono con superfici piane. Output: solido chiuso, o null.
     /// </remarks>
-    private static Brep? Prisma(Longherone longherone, Plane pianoSezione, Vector3d asse, Plane testaInterna, Plane testaEsterna, double tolleranza, bool cavo)
+    private static Brep? Tubo(Longherone longherone, Plane pianoSezione, Vector3d asse, Plane testaInterna, Plane testaEsterna, double tolleranza, bool cavo)
     {
-        List<Curve> sezione = CurveSezione(longherone, pianoSezione, cavo);
+        double raggio = 0.5 * longherone.Larghezza;
+        List<Curve> sezione = [new Circle(pianoSezione, raggio).ToNurbsCurve()];
+        if (cavo && longherone.SpessoreParete > 0.0)
+            sezione.Add(new Circle(pianoSezione, raggio - longherone.SpessoreParete).ToNurbsCurve());
+
         Transform suInterna = Transform.ProjectAlong(testaInterna, asse);
         Transform suEsterna = Transform.ProjectAlong(testaEsterna, asse);
 
@@ -442,27 +661,38 @@ public static class CostruttoreStrutturaLegno
             facce.AddRange(piana);
         }
 
-        Brep[] uniti = Brep.JoinBreps(facce, tolleranza);
-        if (uniti is null || uniti.Length != 1 || !uniti[0].IsSolid)
-            return null;
+        return Solido(facce, tolleranza);
+    }
 
-        Brep solido = uniti[0];
-        /* Normali verso l'esterno, cosi il volume esce positivo. */
+    /// <summary>Unisce le facce in un solido chiuso con le normali verso l'esterno, cosi il volume esce positivo; null se resta aperto.</summary>
+    private static Brep? Solido(List<Brep> facce, double tolleranza)
+    {
+        if (Brep.JoinBreps(facce, tolleranza) is not [{ IsSolid: true } solido])
+            return null;
         if (solido.SolidOrientation == BrepSolidOrientation.Inward)
             solido.Flip();
         return solido;
     }
 
-    /// <summary>Un pezzo per longherone (tutti i suoi tratti), con la sua massa.</summary>
-    private static List<PezzoStrutturale> Longheroni(List<AsseLongherone> assi, double tolleranza, IDiagnostica diagnostica)
+    /// <summary>
+    /// I pezzi dei longheroni, con tutti i loro tratti e la loro massa: uno per longherone, due (solette e
+    /// anime, che possono avere materiali diversi) per I, C, T e cassone.
+    /// </summary>
+    private static List<PezzoStrutturale> Longheroni(List<AsseLongherone> assi, IDiagnostica diagnostica)
     {
         List<PezzoStrutturale> pezzi = [];
 
         foreach (AsseLongherone asse in assi)
         {
-            ElementoMassa? dati = MassaPezzo.DaSolidi(asse.Dati.Nome, "Spar", asse.Dati.Materiale, asse.Solidi, diagnostica);
-            if (dati is not null)
-                pezzi.Add(new PezzoStrutturale(dati, asse.Solidi));
+            foreach (IGrouping<ParteLongherone, Brep> gruppo in asse.Solidi.GroupBy(solido => solido.Parte, solido => solido.Solido))
+            {
+                string nome = asse.Dati.Nome + gruppo.Key switch { ParteLongherone.Soletta => " caps", ParteLongherone.Anima => " web", _ => "" };
+                Materiale materiale = gruppo.Key == ParteLongherone.Anima ? asse.Dati.MaterialeAnima ?? asse.Dati.Materiale : asse.Dati.Materiale;
+                Brep[] solidi = [.. gruppo];
+                ElementoMassa? dati = MassaPezzo.DaSolidi(nome, "Spar", materiale, solidi, diagnostica);
+                if (dati is not null)
+                    pezzi.Add(new PezzoStrutturale(dati, solidi, materiale));
+            }
         }
 
         return pezzi;
@@ -512,7 +742,7 @@ public static class CostruttoreStrutturaLegno
 
             ElementoMassa? dati = MassaPezzo.DaSuperfici(rivestimento.Nome, "Skin", rivestimento.Materiale, rivestimento.MassaAreale, superfici, diagnostica);
             if (dati is not null)
-                pezzi.Add(new PezzoStrutturale(dati, superfici));
+                pezzi.Add(new PezzoStrutturale(dati, superfici, rivestimento.DatiMateriale));
         }
 
         return pezzi;
@@ -541,19 +771,18 @@ public static class CostruttoreStrutturaLegno
 
             foreach (AsseLongherone asse in assi)
             {
-                if (!ProvaCentroSuPiano(asse, x, out Point3d centro, out Vector3d direzione, out Plane pianoPerpendicolare))
+                if (!ProvaCentroSuPiano(asse, x, out Point3d centro, out Vector3d direzione, out Plane pianoPerpendicolare, out double altezza))
                     continue;
 
                 /* Sezione del longherone vista sul piano della centina. */
                 Plane pianoCentina = new(centro, stazione.Piano.XAxis, stazione.Piano.YAxis);
                 Transform proiezione = Transform.ProjectAlong(pianoCentina, direzione);
-                BoundingBox ingombro = BoundingBox.Empty;
-                foreach (Curve curva in CurveSezione(asse.Dati, pianoPerpendicolare, cavo: false))
-                {
-                    Curve proiettata = curva.DuplicateCurve();
-                    proiettata.Transform(proiezione);
-                    ingombro.Union(proiettata.GetBoundingBox(stazione.Piano));
-                }
+                Curve sezione = asse.Dati.Sezione == SezioneLongherone.Tube
+                    ? new Circle(pianoPerpendicolare, 0.5 * asse.Dati.Larghezza).ToNurbsCurve()
+                    : new Rectangle3d(pianoPerpendicolare,
+                        new Interval(-0.5 * asse.Dati.Larghezza, 0.5 * asse.Dati.Larghezza), new Interval(-0.5 * altezza, 0.5 * altezza)).ToNurbsCurve();
+                sezione.Transform(proiezione);
+                BoundingBox ingombro = sezione.GetBoundingBox(stazione.Piano);
 
                 double giocoSopra = double.PositiveInfinity;
                 double giocoSotto = double.PositiveInfinity;
@@ -584,14 +813,15 @@ public static class CostruttoreStrutturaLegno
     }
 
     /// <summary>
-    /// Punto dell'asse del longherone sul piano X = x, con direzione dell'asse e piano della
+    /// Punto dell'asse del longherone sul piano X = x, con direzione dell'asse, piano e altezza della
     /// sezione perpendicolare in quel punto.
     /// </summary>
-    private static bool ProvaCentroSuPiano(AsseLongherone asse, double x, out Point3d centro, out Vector3d direzione, out Plane pianoPerpendicolare)
+    private static bool ProvaCentroSuPiano(AsseLongherone asse, double x, out Point3d centro, out Vector3d direzione, out Plane pianoPerpendicolare, out double altezza)
     {
         centro = Point3d.Unset;
         direzione = Vector3d.Unset;
         pianoPerpendicolare = Plane.Unset;
+        altezza = 0.0;
 
         for (int i = 0; i < asse.Centri.Count - 1; i++)
         {
@@ -609,6 +839,7 @@ public static class CostruttoreStrutturaLegno
             /* Stesso orientamento della sezione usato per il solido del tratto, portato nel centro. */
             pianoPerpendicolare = asse.PianiPerpendicolari[i];
             pianoPerpendicolare.Origin = centro;
+            altezza = asse.Altezze[i].Inizio + t * (asse.Altezze[i].Fine - asse.Altezze[i].Inizio);
             return true;
         }
 
@@ -617,7 +848,26 @@ public static class CostruttoreStrutturaLegno
 
     #endregion
 
-    #region Simmetria
+    #region Posizione e simmetria
+
+    /// <summary>I pezzi portati al loro posto con un movimento rigido, baricentri compresi.</summary>
+    private static List<PezzoStrutturale> Spostati(List<PezzoStrutturale> pezzi, Transform? movimento)
+    {
+        if (movimento is not { } trasformazione)
+            return pezzi;
+
+        return [.. pezzi.Select(pezzo =>
+        {
+            Brep[] geometria = [.. pezzo.Geometria.Select(brep =>
+            {
+                Brep copia = brep.DuplicateBrep();
+                copia.Transform(trasformazione);
+                return copia;
+            })];
+            Point3d baricentro = trasformazione * CostruttoreAla.PuntoRhino(pezzo.Dati.Baricentro);
+            return pezzo with { Geometria = geometria, Dati = pezzo.Dati with { Baricentro = MassaPezzo.InTernaVsp(baricentro) } };
+        })];
+    }
 
     /// <summary>
     /// Aggiunge i pezzi della semiala sinistra, specchiati sul piano di simmetria.
@@ -643,9 +893,11 @@ public static class CostruttoreStrutturaLegno
             {
                 Brep copia = brep.DuplicateBrep();
                 copia.Transform(specchio);
+                /* Lo specchio rovescia le normali: devono restare verso l'esterno. */
+                if (copia.SolidOrientation == BrepSolidOrientation.Inward) copia.Flip();
                 return copia;
             })];
-            tutti.Add(new PezzoStrutturale(pezzo.Dati.Specchiato(pezzo.Dati.Nome + " L"), specchiati));
+            tutti.Add(pezzo with { Dati = pezzo.Dati.Specchiato(pezzo.Dati.Nome + " L"), Geometria = specchiati });
         }
 
         return tutti;

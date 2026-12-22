@@ -57,7 +57,11 @@ public sealed record SuperficieMobile(
     /* Raggio del naso attorno alla cerniera, in frazione della corda locale. Solo geometria. */
     double RaggioCerniera,
     /* Deflessione, positiva con il bordo d'uscita in basso. */
-    double DeflessioneGradi)
+    double DeflessioneGradi,
+    /* Fessura al centro fra le due meta: profondita dal bordo d'uscita, in frazione della profondita mobile alla radice. Solo geometria. */
+    double ProfonditaFessura = 0.5,
+    /* Fessura al centro fra le due meta: larghezza totale, in metri. Solo geometria. */
+    double LarghezzaFessura = 0.005)
 {
     /// <summary>Profondita all'inizio, dal bordo d'uscita (Length_C_Start di OpenVSP).</summary>
     public double ProfonditaInizio => 1.0 - CernieraInizio;
@@ -73,6 +77,17 @@ public sealed record SuperficieMobile(
     /// </summary>
     /// <remarks>In OpenVSP: guadagno +1 su entrambe le copie; altrimenti -1 sulla copia speculare.</remarks>
     public bool Antisimmetrica => Tipo == TipoSuperficieMobile.Aileron;
+
+    /// <summary>
+    /// Vero se le due meta sono un pezzo solo: si muovono insieme e arrivano tutte e due al piano di simmetria.
+    /// </summary>
+    /// <remarks>
+    /// Input: la superficie portante. Solo Elevator e Flap, e solo se la radice sta sul piano di simmetria: due
+    /// derive, o un'ala che parte dal fianco della fusoliera, hanno due meta staccate.
+    /// Fra le due meta resta solo la fessura, dal bordo d'uscita verso la cerniera.
+    /// </remarks>
+    public bool MetaUnite(DefinizioneAla ala) => ala.RadiceSulPianoDiSimmetria && Math.Abs(ala.RotazioneXGradi) < 1.0
+        && Tipo is (TipoSuperficieMobile.Elevator or TipoSuperficieMobile.Flap) && InizioApertura <= 1e-9;
 
     /// <summary>
     /// Controlla che la superficie stia sull'ala e abbia dimensioni costruibili.
@@ -99,6 +114,12 @@ public sealed record SuperficieMobile(
 
         if (RaggioCerniera < 0.0 || RaggioCerniera >= 0.5 * Math.Min(1.0 - CernieraInizio, 1.0 - CernieraFine))
             problemi.Add($"{quale}: il raggio della cerniera deve essere positivo e minore di meta della profondita della superficie mobile.");
+
+        if (!(ProfonditaFessura is >= 0.0 and <= 1.0))
+            problemi.Add($"{quale}: la profondita della fessura al centro deve stare fra 0 e 100% della superficie mobile.");
+
+        if (!(LarghezzaFessura is >= 0.0 and < 1.0))
+            problemi.Add($"{quale}: la larghezza della fessura al centro deve stare fra 0 e 1000 mm.");
 
         if (Math.Abs(DeflessioneGradi) >= 60.0)
             problemi.Add($"{quale}: deflessione di {DeflessioneGradi} gradi fuori dal campo fisico (|d| < 60).");

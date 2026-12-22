@@ -55,6 +55,9 @@ public sealed record DefinizioneAla(
     /// <summary>Le superfici mobili, mai null.</summary>
     public IReadOnlyList<SuperficieMobile> Mobili => SuperficiMobili ?? [];
 
+    /// <summary>Vero se le due semiali si toccano sul piano di simmetria; falso anche per una superficie non simmetrica.</summary>
+    public bool RadiceSulPianoDiSimmetria => Simmetrica && Math.Abs(PosizioneRadice.Y) <= CostantiNumeriche.TolleranzaGeometrica;
+
     #region Orientamento
 
     /// <summary>

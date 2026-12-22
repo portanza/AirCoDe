@@ -5,7 +5,7 @@ namespace AirCoDe.Aeronautica.Strutture;
 /// </summary>
 /// <remarks>
 /// Input: nome, estensione in frazione di corda a partire dal bordo d'entrata (sopra e sotto),
-/// massa per unita di superficie in kg/m2, nome del materiale.
+/// massa per unita di superficie in kg/m2, nome del materiale, e il materiale stesso se c'e.
 /// Output: valore immutabile.
 /// Estensione 1 = tutto il profilo (tela o film); per esempio 0.3 = dal bordo d'entrata al
 /// 30 % della corda su dorso e ventre, come il compensato del cassone davanti al longherone.
@@ -20,7 +20,9 @@ public sealed record Rivestimento(
     /* Massa per unita di superficie in kg/m2 (densita x spessore, oppure dato del fornitore). */
     double MassaAreale,
     /* Nome del materiale, o testo vuoto. */
-    string Materiale)
+    string Materiale,
+    /* Il materiale, se il rivestimento e dato con materiale e spessore. */
+    Strutture.Materiale? DatiMateriale = null)
 {
     #region Controlli
 

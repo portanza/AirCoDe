@@ -84,7 +84,7 @@ public sealed class Skin_Component : ComponenteAirCoDe
             massaAreale = materiale.Densita * spessore;
         }
 
-        Rivestimento rivestimento = new(nome, estensione, massaAreale, materiale?.Nome ?? string.Empty);
+        Rivestimento rivestimento = new(nome, estensione, massaAreale, materiale?.Nome ?? string.Empty, materiale);
         IReadOnlyList<string> problemi = rivestimento.Valida();
         if (problemi.Count > 0)
         {

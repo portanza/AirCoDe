@@ -49,8 +49,29 @@ public sealed record DerivateStabilitaVspAero(IReadOnlyDictionary<string, double
         return valoreBase + rispettoP * adimensionali.X + rispettoQ * adimensionali.Y + rispettoR * adimensionali.Z;
     }
 
-    /// <summary>Vero se ci sono caso base e derivate rispetto a p, q, r di tutti i coefficienti della virata.</summary>
-    public bool Completa => CoefficientiVirata.All(c => InVirata(c, default) is not null);
+    /// <summary>Vero se ci sono caso base e derivate rispetto a p, q, r di tutti i coefficienti usati in virata.</summary>
+    public bool Completa => CoefficientiVirata.Concat(ForzeVsp).Concat(MomentiVsp).All(c => InVirata(c, default) is not null);
+
+    /// <summary>Forza in assi OpenVSP (X coda, Y destra, Z su): le righe del .stab.</summary>
+    private static readonly string[] ForzeVsp = ["CFx", "CFy", "CFz"];
+
+    /// <summary>Momenti destrorsi attorno agli assi OpenVSP: CMx e CMz divisi per bref, CMy per cref, come nel .polar.</summary>
+    private static readonly string[] MomentiVsp = ["CMx", "CMy", "CMz"];
+
+    /// <summary>
+    /// Quanto cambiano i coefficienti di forza e di momento, in assi OpenVSP, per le velocita angolari date.
+    /// </summary>
+    /// <remarks>
+    /// Input: velocita angolari adimensionali (p^, q^, r^). Output: C_p p^ + C_q q^ + C_r r^ di CFx, CFy, CFz e di
+    /// CMx, CMy, CMz; null se manca una derivata. Si sommano al caso base, letto dalle strisce e dal .polar.
+    /// </remarks>
+    public (Vettore3D Forza, Vettore3D Momento)? IncrementiVirata(Vettore3D adimensionali)
+    {
+        if (!Completa) return null;
+        double Incremento(string coefficiente) => InVirata(coefficiente, adimensionali)!.Value - InVirata(coefficiente, default)!.Value;
+        return (new Vettore3D(Incremento(ForzeVsp[0]), Incremento(ForzeVsp[1]), Incremento(ForzeVsp[2])),
+            new Vettore3D(Incremento(MomentiVsp[0]), Incremento(MomentiVsp[1]), Incremento(MomentiVsp[2])));
+    }
 
     /// <summary>
     /// Legge le righe "AIRCODE;STAB;nome;valore" stampate dallo script.

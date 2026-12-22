@@ -21,7 +21,7 @@ internal static class Etichette
 
     private const int Minima = 4, Massima = 200;
 
-    /// <summary>Aggiunge l'ingresso facoltativo Label Size: va sempre per ultimo.</summary>
+    /// <summary>Aggiunge l'ingresso facoltativo Label Size, dopo quelli gia presenti nel componente.</summary>
     internal static void AggiungiIngresso(InputAdder inputs)
         => inputs.AddNumber("Label Size", "LblS",
             $"Optional: height of the label text, in points on the screen. If empty, {Predefinita}.\n(Facoltativa: altezza del testo delle etichette, in punti sullo schermo. Se vuota, {Predefinita}.)",

@@ -17,11 +17,11 @@ using Rhino.Geometry;
 namespace AirCoDe.Componenti;
 
 /// <summary>
-/// Struttura in legno di un'ala (aeromodelli, UAV, alianti in legno): centine, longheroni,
-/// rivestimenti, con massa e baricentro di ogni pezzo e i controlli di gioco.
+/// Struttura in legno di una superficie portante (ala, stabilizzatore, deriva): centine, longheroni,
+/// rivestimenti, con massa e baricentro di ogni pezzo e i controlli di gioco. Un componente per superficie.
 /// </summary>
 /// <remarks>
-/// Input: Wing Definition (la stessa di Wing), campate per tratto, spessore e materiale delle
+/// Input: Wing Definition (la stessa di Wing), campate per tratto oppure numero di centine, spessore e materiale delle
 /// centine, longheroni (Spar), rivestimenti (Skin), gioco minimo.
 /// Output: solidi e superfici con i metadati di massa, gli elementi di massa (per il futuro calcolo del CG),
 /// i controlli di gioco. Gli algoritmi sono in <see cref="CostruttoreStrutturaLegno"/>:
@@ -34,7 +34,7 @@ public sealed class WoodWingStructure_Component : ComponenteAirCoDe
     public WoodWingStructure_Component()
         : base(
             "Wood Wing Structure",
-            "Builds a wooden wing structure (ribs, spars, skins) with mass and CG of every part.\n(Costruisce la struttura in legno dell'ala, con massa e baricentro di ogni pezzo.)",
+            "Builds the wooden structure (ribs, spars, skins) of a wing, a horizontal tail or a fin, with mass and CG of every part. One component per surface.\n(Costruisce la struttura in legno di un'ala, di uno stabilizzatore o di una deriva, con massa e baricentro di ogni pezzo. Un componente per superficie.)",
             "Structure")
     {
     }
@@ -48,7 +48,7 @@ public sealed class WoodWingStructure_Component : ComponenteAirCoDe
     protected override void AddInputs(InputAdder inputs)
     {
         /* 0 */ inputs.AddGeneric("Wing Definition", "WDef",
-            "Wing data from Wing Definition (with the airfoil of each section), the same that goes to Wing.\n(Dati dell'ala da Wing Definition, con il profilo di ogni sezione: gli stessi che vanno a Wing.)");
+            "Wing data from Wing Definition, Horizontal Tail or Vertical Tail (with the airfoil of each section), the same that goes to Wing.\n(Dati della superficie da Wing Definition, Horizontal Tail o Vertical Tail, con il profilo di ogni sezione: gli stessi che vanno a Wing.)");
         /* 1 */ inputs.AddInteger("Bays per Segment", "Bays",
             "Rib bays (spaces between ribs) in each wing segment: 1 value for all, or one per segment.\n(Campate fra le centine in ogni tratto: 1 valore per tutti, o uno per tratto.)",
             Access.Twig).Set(4);
@@ -63,13 +63,16 @@ public sealed class WoodWingStructure_Component : ComponenteAirCoDe
             Access.Tree, Requirement.MayBeMissing);
         /* 6 */ inputs.AddNumber("Min Clearance", "Clr",
             "Minimum material left between a spar and the airfoil, in metres; below it the check gives Warning.\n(Materiale minimo fra longherone e profilo, in metri; sotto si ha un Warning.)").Set(0.0);
+        /* 7 */ inputs.AddInteger("Rib Count", "NRib",
+            "Optional: ribs in each half wing (in the whole wing if it is not symmetric), root and tip included. They are shared among the segments to keep the bays as even as possible, with a rib on every wing section, and Bays per Segment is ignored.\n(Facoltativo: centine di ogni semiala, o di tutta l'ala se non e simmetrica, radice ed estremita comprese. Si ripartiscono fra i tratti con campate il piu possibile uguali, una centina su ogni sezione dell'ala, e Bays per Segment non si usa.)",
+            Access.Item, Requirement.MayBeMissing);
     }
 
     /// <inheritdoc />
     protected override void AddOutputs(OutputAdder outputs)
     {
         /* 0 */ outputs.AddSurface("Ribs", "Ribs", "Rib solids with spar slots; mass and CG in the metadata.\n(Centine con le asole dei longheroni; massa e baricentro nei metadati.)", Access.Twig);
-        /* 1 */ outputs.AddSurface("Spars", "Spars", "Spar solids, one per wing segment.\n(Longheroni, un solido per tratto.)", Access.Twig);
+        /* 1 */ outputs.AddSurface("Spars", "Spars", "Spar solids, one per wing segment; for I, C, T and Box one per cap and per web.\n(Longheroni, un solido per tratto; per I, C, T e cassone uno per soletta e per anima.)", Access.Twig);
         /* 2 */ outputs.AddSurface("Skins", "Skins", "Skin surfaces.\n(Superfici dei rivestimenti.)", Access.Twig);
         /* 3 */ outputs.AddGeneric("Elements", "El",
             "Mass and CG of every part, for the aircraft CG.\n(Massa e baricentro di ogni pezzo, per il baricentro del velivolo.)", Access.Twig);
@@ -93,6 +96,7 @@ public sealed class WoodWingStructure_Component : ComponenteAirCoDe
         if (!accesso.GetItem(2, out double spessoreCentine)) return;
         if (!accesso.GetItem(3, out object datoMateriale)) return;
         accesso.GetItem(6, out double giocoMinimo);
+        int? numeroCentine = accesso.GetItem(7, out int centineLette) ? centineLette : null;
 
         if (datoMateriale is not Materiale materialeCentine)
         {
@@ -122,6 +126,15 @@ public sealed class WoodWingStructure_Component : ComponenteAirCoDe
 
         #region Ala e struttura in metri
 
+        /* Una superficie ruotata (la deriva) si costruisce distesa e si rialza alla fine, attorno alla sua
+           radice. L'asse X di OpenVSP e l'asse Y di Rhino, con lo stesso verso. */
+        Transform? inPosizione = null;
+        if (alaConProfili.Definizione.RotazioneXGradi is var rotazione and not 0.0)
+        {
+            inPosizione = Transform.Rotation(rotazione * Math.PI / 180.0, Vector3d.YAxis, CostruttoreAla.PuntoRhino(alaConProfili.Definizione.PosizioneRadice));
+            alaConProfili = alaConProfili with { Definizione = alaConProfili.Definizione with { RotazioneXGradi = 0.0 } };
+        }
+
         if (!alaConProfili.ProvaProfiliSezioni([], diagnostica, out ProfiloAla[] profili))
             return;
 
@@ -134,13 +147,14 @@ public sealed class WoodWingStructure_Component : ComponenteAirCoDe
         RisultatoStruttura? struttura = CostruttoreStrutturaLegno.Costruisci(
             alaMetri,
             [.. sezioni.Select(sezione => sezione.Corda)],
-            new ParametriCentine(campate, spessoreCentine, materialeCentine),
+            new ParametriCentine(campate, spessoreCentine, materialeCentine, numeroCentine),
             longheroni,
             rivestimenti,
             giocoMinimo,
             alaConProfili.Definizione.Simmetrica,
             tolleranza / unMetro,
-            diagnostica);
+            diagnostica,
+            inPosizione);
 
         if (struttura is null) return;
 
@@ -149,9 +163,9 @@ public sealed class WoodWingStructure_Component : ComponenteAirCoDe
         #region Uscite
 
         Transform daMetri = UnitaDocumento.DaMetri();
-        ScriviPezzi(accesso, 0, struttura.Centine, daMetri);
-        ScriviPezzi(accesso, 1, struttura.Longheroni, daMetri);
-        ScriviPezzi(accesso, 2, struttura.Rivestimenti, daMetri);
+        PezziInUscita.Scrivi(accesso, 0, struttura.Centine, daMetri);
+        PezziInUscita.Scrivi(accesso, 1, struttura.Longheroni, daMetri);
+        PezziInUscita.Scrivi(accesso, 2, struttura.Rivestimenti, daMetri);
 
         ElementoMassa[] elementi = [.. struttura.Centine.Concat(struttura.Longheroni).Concat(struttura.Rivestimenti).Select(pezzo => pezzo.Dati)];
         accesso.SetTwig(3, elementi);
@@ -191,38 +205,6 @@ public sealed class WoodWingStructure_Component : ComponenteAirCoDe
         }
 
         return [.. oggetti.Cast<T>()];
-    }
-
-    /// <summary>
-    /// Scrive la geometria di un gruppo di pezzi nelle unita del documento, con i metadati di
-    /// massa del pezzo su ognuno dei suoi solidi o superfici.
-    /// </summary>
-    private static void ScriviPezzi(IDataAccess accesso, int uscita, IReadOnlyList<PezzoStrutturale> pezzi, Transform daMetri)
-    {
-        List<Brep> geometrie = [];
-        List<MetaData> metadati = [];
-
-        foreach (PezzoStrutturale pezzo in pezzi)
-        {
-            MetaData dati = DatiAggiuntivi.Da(
-                ("elemento", pezzo.Dati.Nome),
-                ("tipo", pezzo.Dati.Tipo),
-                ("materiale", pezzo.Dati.Materiale),
-                ("massa kg", pezzo.Dati.Massa),
-                ("cg x m", pezzo.Dati.Baricentro.X),
-                ("cg y m", pezzo.Dati.Baricentro.Y),
-                ("cg z m", pezzo.Dati.Baricentro.Z));
-
-            foreach (Brep brep in pezzo.Geometria)
-            {
-                Brep copia = brep.DuplicateBrep();
-                copia.Transform(daMetri);
-                geometrie.Add(copia);
-                metadati.Add(dati);
-            }
-        }
-
-        accesso.SetTwig(uscita, [.. geometrie], [.. metadati], null);
     }
 
     #endregion

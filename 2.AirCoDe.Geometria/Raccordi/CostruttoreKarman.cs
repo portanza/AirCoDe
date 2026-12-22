@@ -234,7 +234,8 @@ public static class CostruttoreKarman
         {
             double peso = Math.Min(1.0, giunzione.Frazioni[i] / TransizioneCoda);
             peso = peso * peso * (3.0 - 2.0 * peso);
-            Vector3d passo = peso * raggio * fuori[i] + (1.0 - peso) * coda * poppa[i];
+            Vector3d laterale = fuori[i];
+            Vector3d passo = peso * raggio * laterale + (1.0 - peso) * coda * poppa[i];
             double lunghezza = passo.Length;
             Vector3d direzione = passo / lunghezza;
             Point3d punto = giunzione.Punti[i];
@@ -247,7 +248,13 @@ public static class CostruttoreKarman
                 fermo |= vicino.DistanceTo(punto) < 0.5 * lunghezza / PassiCammino;
                 percorsa += vicino.DistanceTo(punto);
                 punto = vicino;
-                direzione -= direzione * normale * normale;
+                /* La parte verso poppa si rilegge a ogni passo: seguendo le stesse linee del corpo i due lati della
+                   coda non si incrociano. Andando dritti si incrocerebbero dove il corpo si stringe, di pochi
+                   micron: basta a non poter piu unire il raccordo al corpo. */
+                laterale -= laterale * normale * normale;
+                Vector3d versoPoppa = Vector3d.YAxis - Vector3d.YAxis * normale * normale;
+                direzione = laterale.Unitize() && versoPoppa.Unitize()
+                    ? peso * raggio * laterale + (1.0 - peso) * coda * versoPoppa : Vector3d.Zero;
                 if (!direzione.Unitize()) break;
             }
             if (fermo || Math.Abs(percorsa - lunghezza) > 0.1 * lunghezza || !direzione.IsValid || direzione.IsZero)

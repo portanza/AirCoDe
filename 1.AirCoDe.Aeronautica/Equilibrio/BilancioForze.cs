@@ -14,6 +14,8 @@ namespace AirCoDe.Aeronautica.Equilibrio;
 ///   Peso [N] = m g0;
 ///   Residuo [N] = R + W in assi vento (X lungo la velocita, Y destra, Z in basso): sono le equazioni di
 ///     equilibrio, X: -D - W sin(gamma), Z: -L + W cos(gamma) ad ali livellate. Zero = volo rettilineo uniforme;
+///     in virata (condizione di volo con velocita angolare) si toglie la forza centripeta m omega x V:
+///     zero = virata stazionaria;
 ///   RampaGradi = gamma, inclinazione della traiettoria sull'orizzonte, positiva in salita:
 ///     sin(gamma) = -V . Z terra.
 /// Senza motore l'equilibrio vuole R opposta al peso. Allora, con r = R / |R| in assi corpo e
@@ -33,7 +35,9 @@ public sealed record BilancioForze(
     double BeccheggioEquilibrioGradi,
     double RollioEquilibrioGradi,
     double RampaEquilibrioGradi,
-    double VelocitaEquilibrio)
+    double VelocitaEquilibrio,
+    /* Forza centripeta m omega x V, con le componenti nella terna di Rhino; nulla in volo rettilineo. */
+    Vettore3D Centripeta)
 {
     /// <summary>
     /// Calcola il bilancio.
@@ -50,7 +54,10 @@ public sealed record BilancioForze(
 
         double peso = massa * AtmosferaIsa.GravitaStandard;
         Vettore3D verticale = giu * (1.0 / g), verso = risultante * (1.0 / r);
-        Vettore3D totale = risultante + verticale * peso;
+        /* In virata il baricentro accelera di omega x V (assi corpo): e la parte di R + W che curva la traiettoria. */
+        Vettore3D centripeta = condizione.InVirata
+            ? TerneVelivolo.DaCorpoARhino(condizione.Virata!.AccelerazioneBaricentro(condizione.VelocitaCorpo)) * massa : default;
+        Vettore3D totale = risultante + verticale * peso - centripeta;
 
         TernaRiferimento vento = TerneVelivolo.Vento(condizione.IncidenzaGradi * Math.PI / 180.0, condizione.DerapataGradi * Math.PI / 180.0);
         Vettore3D corpo = TerneVelivolo.DaRhinoACorpo(verso);
@@ -61,7 +68,7 @@ public sealed record BilancioForze(
             ArcoSeno(corpo.X),
             Math.Atan2(-corpo.Y, -corpo.Z) * 180.0 / Math.PI,
             ArcoSeno(Scalare(vento.AsseX, verso)),
-            condizione.Corrente.Vinf * Math.Sqrt(peso / r));
+            condizione.Corrente.Vinf * Math.Sqrt(peso / r), centripeta);
     }
 
     /// <summary>Prodotto scalare.</summary>

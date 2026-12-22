@@ -83,7 +83,7 @@ public sealed class Wing_Component : ComponenteAirCoDe
         /* 9  */ outputs.AddCurve("Trailing Edge", "TE", "Trailing edge of the right wing.\n(Bordo d'uscita della semiala destra.)");
         /* 10 */ outputs.AddCurve("Quarter Chord Line", "C/4",
             "Line of the section aerodynamic centres, at 25% of each chord (thin airfoil theory, subsonic).\n(Linea dei fuochi dei profili, al 25% di ogni corda: teoria dei profili sottili, subsonico.)");
-        /* 11 */ outputs.AddSurface("Surfaces", "Srf", "Ruled loft between the sections, one per half wing, if Build Surface is on.\n(Loft rigato fra le sezioni, uno per semiala, con Build Surface attivo.)", Access.Twig);
+        /* 11 */ outputs.AddSurface("Surfaces", "Srf", "Ruled loft between the sections, closed at the ends: one solid per half wing, if Build Surface is on.\n(Loft rigato fra le sezioni, chiuso alle estremita: un solido per semiala, con Build Surface attivo.)", Access.Twig);
 
         #endregion
 
@@ -106,7 +106,7 @@ public sealed class Wing_Component : ComponenteAirCoDe
         /* 19 */ outputs.AddNumber("MAC Station", "Ymac", "Spanwise distance of the MAC from the root, in plan, in metres.\n(Distanza in pianta della MAC dalla radice, in metri.)");
         /* 20 */ outputs.AddNumber("AC Location", "Xac",
             "Aerodynamic centre X in metres, OpenVSP axes (from the datum, positive aft).\n(X del fuoco in metri, assi OpenVSP: dal datum, positivo verso coda.)");
-        /* 21 */ outputs.AddNumber("Wetted Area", "Swet", "Area of the Surfaces in m2 (both sides of the skin, no fuselage cut-out); empty without surfaces.\n(Area delle superfici in m2, tutta la pelle, senza togliere la fusoliera; vuota senza superfici.)");
+        /* 21 */ outputs.AddNumber("Wetted Area", "Swet", "Area of the outer skin in m2 (upper and lower side; no end faces, no hinge cuts, no fuselage cut-out); empty without surfaces.\n(Area della pelle esterna in m2, dorso e ventre; senza le facce di radice ed estremita e i tagli di cerniera, senza togliere la fusoliera; vuota senza superfici.)");
 
         #endregion
 
@@ -153,6 +153,9 @@ public sealed class Wing_Component : ComponenteAirCoDe
         if (risultatoMetri is null)
             return;
 
+        /* Area bagnata: la pelle dell'ala intera, prima dei tagli e delle facce di chiusura, che l'aria non tocca. */
+        double areaPelle = risultatoMetri.Superfici.Sum(superficie => superficie.GetArea());
+
         /* Superfici mobili: si tagliano in metri, come il resto della costruzione. */
         IReadOnlyList<SuperficieMobileCostruita> mobiliCostruite = [];
         if (ala.Mobili.Count > 0 && risultatoMetri.Superfici.Count > 0)
@@ -166,6 +169,17 @@ public sealed class Wing_Component : ComponenteAirCoDe
                 mobiliCostruite = tagliata.Mobili;
             }
         }
+
+        /* Ogni superficie esce come polisuperficie chiusa, cosi il bake da un solido (con le superfici mobili lo e gia). */
+        List<Brep> solidi = [];
+        foreach (Brep superficie in risultatoMetri.Superfici)
+        {
+            Brep? solido = CostruttoreSuperficiMobili.Solido(superficie, tolleranza / UnitaDocumento.UnMetro());
+            if (solido is null)
+                diagnostica.Avviso("Surfaces", "La superficie dell'ala non si chiude in un solido: servono profili chiusi e piani.");
+            solidi.Add(solido ?? superficie);
+        }
+        risultatoMetri = risultatoMetri with { Superfici = solidi };
 
         RisultatoAla risultato = CostruttoreAla.Trasforma(risultatoMetri, UnitaDocumento.DaMetri());
         Transform inDocumento = UnitaDocumento.DaMetri();
@@ -240,12 +254,7 @@ public sealed class Wing_Component : ComponenteAirCoDe
         accesso.SetItem(20, fuocoVsp.X);
 
         if (risultato.Superfici.Count > 0)
-        {
-            /* L'area esce nelle unita del documento al quadrato: si riporta in m2. */
-            double area = risultato.Superfici.Sum(superficie => superficie.GetArea()) + partiMobili.Sum(parte => parte.GetArea());
-            double unMetro = UnitaDocumento.UnMetro();
-            accesso.SetItem(21, area / (unMetro * unMetro));
-        }
+            accesso.SetItem(21, areaPelle);
 
         #endregion
     }
