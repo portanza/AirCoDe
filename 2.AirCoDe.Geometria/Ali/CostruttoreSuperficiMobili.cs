@@ -1,5 +1,6 @@
 using AirCoDe.Aeronautica.Ali;
 using AirCoDe.Aeronautica.Diagnostica;
+using AirCoDe.Aeronautica.Strutture;
 using AirCoDe.Aeronautica.Geometria;
 using Rhino.Geometry;
 using Rhino.Geometry.Intersect;
@@ -196,17 +197,7 @@ public static class CostruttoreSuperficiMobili
     /// </summary>
     private static Stazione StazioneA(DefinizioneAla ala, RisultatoAla risultato, double eta)
     {
-        double totale = ala.Tratti.Sum(tratto => tratto.Apertura);
-        double resto = Math.Clamp(eta, 0.0, 1.0) * totale;
-
-        int tratto = 0;
-        while (tratto < ala.Tratti.Count - 1 && resto > ala.Tratti[tratto].Apertura)
-        {
-            resto -= ala.Tratti[tratto].Apertura;
-            tratto++;
-        }
-
-        double t = Math.Clamp(resto / ala.Tratti[tratto].Apertura, 0.0, 1.0);
+        (int tratto, double t) = TrattoA(ala, eta);
         Line interna = risultato.Corde[tratto], esterna = risultato.Corde[tratto + 1];
         Vector3d alto = (1.0 - t) * risultato.PianiSezione[tratto].YAxis + t * risultato.PianiSezione[tratto + 1].YAxis;
         alto.Unitize();
@@ -215,6 +206,86 @@ public static class CostruttoreSuperficiMobili
             interna.From + t * (esterna.From - interna.From),
             interna.To + t * (esterna.To - interna.To),
             alto);
+    }
+
+    /// <summary>Tratto in cui cade la frazione eta della semiapertura, e frazione dentro il tratto.</summary>
+    private static (int Tratto, double T) TrattoA(DefinizioneAla ala, double eta)
+    {
+        double resto = Math.Clamp(eta, 0.0, 1.0) * ala.Tratti.Sum(tratto => tratto.Apertura);
+
+        int indice = 0;
+        while (indice < ala.Tratti.Count - 1 && resto > ala.Tratti[indice].Apertura)
+        {
+            resto -= ala.Tratti[indice].Apertura;
+            indice++;
+        }
+
+        return (indice, Math.Clamp(resto / ala.Tratti[indice].Apertura, 0.0, 1.0));
+    }
+
+    #endregion
+
+    #region Longheroni davanti alla parte mobile
+
+    /// <summary>
+    /// Avvisa se un longherone entra nell'incavo di una superficie mobile, e dice fin dove puo arrivare.
+    /// </summary>
+    /// <remarks>
+    /// Input: ala distesa (senza rotazione attorno a X) con la sua geometria e i longheroni, in metri. L'incavo comincia
+    /// davanti alla cerniera di un raggio del naso piu la luce (<see cref="GiocoMinimo"/>); il longherone finisce mezza
+    /// larghezza dietro il suo asse. Si confrontano lungo la corda, in piu stazioni della superficie mobile.
+    /// Output: solo avvisi. La posizione consigliata, in frazione di corda, vale per tutta l'apertura della superficie mobile.
+    /// </remarks>
+    public static void ControllaLongheroni(DefinizioneAla ala, RisultatoAla risultato, IReadOnlyList<Longherone> longheroni, IDiagnostica diagnostica)
+    {
+        const int campioni = 21;
+
+        foreach (SuperficieMobile mobile in ala.Mobili)
+        {
+            (Line cerniera, double raggioInizio, double raggioFine) = AsseNaso(mobile,
+                StazioneA(ala, risultato, mobile.InizioApertura), StazioneA(ala, risultato, mobile.FineApertura), risultato.Superfici, null);
+            Vector3d asse = cerniera.Direction;
+            if (!asse.Unitize())
+                continue;
+
+            foreach (Longherone longherone in longheroni)
+            {
+                double invasione = 0.0, posizioneMassima = 1.0;
+                for (int i = 0; i < campioni; i++)
+                {
+                    double t = i / (campioni - 1.0);
+                    double eta = mobile.InizioApertura + t * mobile.LarghezzaApertura;
+                    Stazione stazione = StazioneA(ala, risultato, eta);
+                    (Point3d centro, Vector3d asseLongherone) = LongheroneA(ala, risultato, longherone, eta);
+                    Vector3d corda = stazione.VersoCorda;
+
+                    /* Un cilindro obliquo rispetto alla corda la taglia per una lunghezza maggiore: si divide per il seno dell'angolo. */
+                    double raggio = mobile.RaggioCerniera > 1e-9 ? (1.0 - t) * raggioInizio + t * raggioFine + GiocoMinimo : 0.0;
+                    double limite = (cerniera.PointAt(t) - stazione.BordoEntrata) * corda - raggio / Seno(corda, asse);
+                    double mezzaLarghezza = 0.5 * longherone.Larghezza / Seno(corda, asseLongherone);
+
+                    invasione = Math.Max(invasione, (centro - stazione.BordoEntrata) * corda + mezzaLarghezza - limite);
+                    posizioneMassima = Math.Min(posizioneMassima, (limite - mezzaLarghezza) / stazione.Corda);
+                }
+
+                if (invasione > 1e-4)
+                    diagnostica.Avviso("Chord Position", $"{longherone.Nome}: entra di {invasione * 1000.0:0.#} mm nello spazio di {mobile.Nome}, davanti alla cerniera. "
+                        + (posizioneMassima > 0.0 ? $"Porta Chord Position a {Math.Floor(posizioneMassima * 100.0) / 100.0:0.00} o meno." : "Riduci Width."));
+            }
+        }
+
+        static double Seno(Vector3d a, Vector3d b) => Math.Max(Vector3d.CrossProduct(a, b).Length, 0.1);
+    }
+
+    /// <summary>Punto dell'asse di un longherone, sulla corda, e verso dell'asse, alla frazione eta della semiapertura.</summary>
+    private static (Point3d Centro, Vector3d Asse) LongheroneA(DefinizioneAla ala, RisultatoAla risultato, Longherone longherone, double eta)
+    {
+        (int tratto, double t) = TrattoA(ala, eta);
+        Point3d interno = risultato.Corde[tratto].PointAt(longherone.PosizioneCorda(tratto));
+        Point3d esterno = risultato.Corde[tratto + 1].PointAt(longherone.PosizioneCorda(tratto + 1));
+        Vector3d asse = esterno - interno;
+        asse.Unitize();
+        return (interno + t * (esterno - interno), asse);
     }
 
     #endregion
@@ -274,22 +345,8 @@ public static class CostruttoreSuperficiMobili
         Stazione inizio = StazioneA(ala, risultato, mobile.InizioApertura);
         Stazione fine = StazioneA(ala, risultato, mobile.FineApertura);
 
-        Point3d cernieraInizio = inizio.BordoEntrata + mobile.CernieraInizio * (inizio.BordoUscita - inizio.BordoEntrata);
-        Point3d cernieraFine = fine.BordoEntrata + mobile.CernieraFine * (fine.BordoUscita - fine.BordoEntrata);
-        Line cerniera = new(cernieraInizio, cernieraFine);
-        double raggioInizio = mobile.RaggioCerniera * inizio.Corda, raggioFine = mobile.RaggioCerniera * fine.Corda;
-        if (mobile.RaggioCerniera > 1e-9)
-        {
-            if (NasoPieno(semiala, cerniera, inizio, fine) is { } pieno)
-            {
-                (cerniera, raggioInizio, raggioFine) = (pieno.Cerniera, Math.Max(raggioInizio, pieno.RaggioInizio), Math.Max(raggioFine, pieno.RaggioFine));
-                (cernieraInizio, cernieraFine) = (cerniera.From, cerniera.To);
-                if (pieno.Ingrandimento > IngrandimentoMassimo)
-                    diagnostica?.Avviso("Control Surfaces", $"{mobile.Nome}: l'ala non e diritta lungo la cerniera (per esempio cambia il diedro), il naso e {pieno.Ingrandimento:0.0} volte il mezzo spessore. Dividi la superficie mobile dove cambia il tratto.");
-            }
-            else
-                diagnostica?.Avviso("Control Surfaces", $"{mobile.Nome}: spessore dell'ala alla cerniera non misurabile, il naso ha il raggio dato (Hinge Radius) e puo lasciare un gradino.");
-        }
+        (Line cerniera, double raggioInizio, double raggioFine) = AsseNaso(mobile, inizio, fine, semiala, diagnostica);
+        (Point3d cernieraInizio, Point3d cernieraFine) = (cerniera.From, cerniera.To);
         raggioInizio *= 1.0 + RitoccoRaggio * ritocco;
         raggioFine *= 1.0 + RitoccoRaggio * ritocco;
         Vector3d asse = cerniera.Direction;
@@ -424,6 +481,34 @@ public static class CostruttoreSuperficiMobili
 
         return new Taglio(taglioFisso, taglioMobile, fianchi,
             cerniera, (inizio.Alto + fine.Alto) / 2.0, (inizio.BordoUscita + fine.BordoUscita) * 0.5);
+    }
+
+    /// <summary>
+    /// Asse di cerniera e raggi del naso alle due estremita della superficie mobile.
+    /// </summary>
+    /// <remarks>
+    /// Con il naso la cerniera sta a meta spessore e il raggio arriva al rivestimento (<see cref="NasoPieno"/>); senza, sta
+    /// sulla corda e i raggi sono zero. Metri. Diagnostica null = nessun avviso.
+    /// </remarks>
+    private static (Line Cerniera, double RaggioInizio, double RaggioFine) AsseNaso(
+        SuperficieMobile mobile, Stazione inizio, Stazione fine, IReadOnlyList<Brep> semiala, IDiagnostica? diagnostica)
+    {
+        Line cerniera = new(
+            inizio.BordoEntrata + mobile.CernieraInizio * (inizio.BordoUscita - inizio.BordoEntrata),
+            fine.BordoEntrata + mobile.CernieraFine * (fine.BordoUscita - fine.BordoEntrata));
+        double raggioInizio = mobile.RaggioCerniera * inizio.Corda, raggioFine = mobile.RaggioCerniera * fine.Corda;
+        if (mobile.RaggioCerniera <= 1e-9)
+            return (cerniera, raggioInizio, raggioFine);
+
+        if (NasoPieno(semiala, cerniera, inizio, fine) is not { } pieno)
+        {
+            diagnostica?.Avviso("Control Surfaces", $"{mobile.Nome}: spessore dell'ala alla cerniera non misurabile, il naso ha il raggio dato (Hinge Radius) e puo lasciare un gradino.");
+            return (cerniera, raggioInizio, raggioFine);
+        }
+
+        if (pieno.Ingrandimento > IngrandimentoMassimo)
+            diagnostica?.Avviso("Control Surfaces", $"{mobile.Nome}: l'ala non e diritta lungo la cerniera (per esempio cambia il diedro), il naso e {pieno.Ingrandimento:0.0} volte il mezzo spessore. Dividi la superficie mobile dove cambia il tratto.");
+        return (pieno.Cerniera, Math.Max(raggioInizio, pieno.RaggioInizio), Math.Max(raggioFine, pieno.RaggioFine));
     }
 
     /// <summary>

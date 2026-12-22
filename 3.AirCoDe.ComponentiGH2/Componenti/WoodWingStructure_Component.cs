@@ -158,6 +158,8 @@ public sealed class WoodWingStructure_Component : ComponenteAirCoDe
 
         if (struttura is null) return;
 
+        CostruttoreSuperficiMobili.ControllaLongheroni(alaConProfili.Definizione, alaMetri, longheroni, diagnostica);
+
         #endregion
 
         #region Uscite
