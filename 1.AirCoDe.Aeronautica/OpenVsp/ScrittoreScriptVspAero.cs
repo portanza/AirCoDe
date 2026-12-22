@@ -142,10 +142,15 @@ public static class ScrittoreScriptVspAero
         script.AppendLine("    array<double> larghezza = GetDoubleResults( carichi, \"dSpan\" );");
         script.AppendLine("    array<double> area = GetDoubleResults( carichi, \"dArea\" );");
         script.AppendLine("    array<double> cdSezione = GetDoubleResults( carichi, \"cd\" );");
+        /* Forza della striscia lungo gli assi del modello: sommata su una superficie da la sua risultante. */
+        script.AppendLine("    array<double> cxSezione = GetDoubleResults( carichi, \"cx\" );");
+        script.AppendLine("    array<double> cySezione = GetDoubleResults( carichi, \"cy\" );");
+        script.AppendLine("    array<double> czSezione = GetDoubleResults( carichi, \"cz\" );");
         script.AppendLine("    for ( uint i = 0; i < y.length(); i++ )");
         script.AppendLine("    {");
         script.AppendLine("        string extra = \";\" + ( i < foglio.length() ? foglio[i] : 0 ) + \";\" + ( i < xStriscia.length() ? xStriscia[i] : 0 ) + \";\" + ( i < zStriscia.length() ? zStriscia[i] : 0 )");
         script.AppendLine("            + \";\" + ( i < larghezza.length() ? larghezza[i] : 0 ) + \";\" + ( i < area.length() ? area[i] : 0 ) + \";\" + ( i < cdSezione.length() ? cdSezione[i] : 0 );");
+        script.AppendLine("        if ( i < cxSezione.length() && i < cySezione.length() && i < czSezione.length() ) extra += \";\" + cxSezione[i] + \";\" + cySezione[i] + \";\" + czSezione[i];");
         script.AppendLine($"        Print( \"{Prefisso};LOAD;\" + y[i] + \";\" + clSezione[i] + \";\" + cdiSezione[i] + extra );");
         script.AppendLine("    }");
 

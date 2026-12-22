@@ -7,6 +7,7 @@ using AirCoDe.Aeronautica.Riferimenti;
 using AirCoDe.Geometria;
 using AirCoDe.Geometria.Aerodinamica;
 using AirCoDe.Geometria.Ali;
+using AirCoDe.Geometria.Riferimenti;
 using AirCoDe.Geometria.Unita;
 using AirCoDe.Infrastruttura;
 using Grasshopper2.Components;
@@ -149,7 +150,7 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
         /* 15 */ outputs.AddNumber("Turn Coefficients", "Cturn",
             "CL, CD, CS, Cl, Cm, Cn in the turn: base case plus VSPAERO stability derivatives times p b/2V, q c/2V, r b/2V (linear). Empty in straight flight.\n(CL, CD, CS, Cl, Cm, Cn in virata: caso base piu derivate di stabilita di VSPAERO per le velocita angolari adimensionali, modello lineare. Vuoto in volo rettilineo.)", Access.Twig);
         /* 16 */ outputs.AddLine("Local Velocity", "Vloc",
-            "Velocity of each strip quarter chord, V_CG + omega x r, drawn from the quarter chord, length Scale * V_local / Vinf.\n(Velocita del quarto di corda di ogni striscia, V_CG + omega x r, disegnata dal quarto di corda, lunga Scale * V_locale / Vinf.)", Access.Twig);
+            "Velocity of each strip quarter chord, V_CG + omega x r, drawn from the quarter chord, length Scale * V_local / Vinf. Only in a turn: in straight flight they are all equal and are not drawn.\n(Velocita del quarto di corda di ogni striscia, V_CG + omega x r, disegnata dal quarto di corda, lunga Scale * V_locale / Vinf. Solo in virata: in volo rettilineo sono tutte uguali e non si disegnano.)", Access.Twig);
         /* 17 */ outputs.AddNumber("Local Airspeed", "Vl",
             "Airspeed of each strip quarter chord in m/s (rigid-body kinematics).\n(Velocita rispetto all'aria del quarto di corda di ogni striscia in m/s, cinematica del corpo rigido.)", Access.Twig);
         /* 18 */ outputs.AddNumber("Local AoA", "al",
@@ -162,6 +163,10 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
             "Lift, induced drag and drag of each surface in N and their totals, from the strips: F = q * sum(c_section * dArea).\n(Portanza, resistenza indotta e resistenza di ogni superficie in N, e i totali, dalle strisce.)", Access.Twig);
         /* 22 */ outputs.AddNumber("Body Moments", "Mb",
             "Aerodynamic moments of all the computed surfaces about the CG (Wind Frame origin), along the Body Frame axes, in N m: roll (positive right wing down), pitch (positive nose up), yaw (positive nose right).\n(Momenti aerodinamici di tutte le superfici calcolate attorno al baricentro, origine del Wind Frame, lungo gli assi del Body Frame, in N m: rollio positivo con l'ala destra in basso, beccheggio positivo a cabrare, imbardata positiva con il muso a destra.)", Access.Twig);
+        /* 23 */ outputs.AddLine("Resultant Forces", "R",
+            "Resultant aerodynamic force of each surface (wing, then Other Surfaces), side force included, as VSPAERO gives it (sum of cx, cy, cz over the strips), drawn from the aerodynamic centre of the surface. Same scale as Force Vectors; tail and fin 10 times longer.\n(Risultante aerodinamica di ogni superficie, forza laterale compresa, come la da VSPAERO, somma di cx, cy, cz sulle strisce, disegnata dal fuoco della superficie. Stessa scala di Force Vectors; coda e deriva 10 volte piu lunghe.)", Access.Twig);
+        /* 24 */ outputs.AddMesh("Resultant Tips", "RT",
+            "Arrow heads of Resultant Forces.\n(Punte delle frecce di Resultant Forces.)", Access.Twig);
 
         #endregion
     }
@@ -314,7 +319,8 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
         #region Altre superfici e risultanti L e D
 
         List<Curve> distribuzioniAltre = [];
-        List<Line> vettoriForze = [];
+        List<Line> vettoriForze = [], risultanti = [];
+        List<Mesh> punteRisultanti = [];
         List<TextDot> etichetteForze = [];
         List<string> righeForze = [$"Forces by surface / forze per superficie (q = {pressioneDinamica:F1} Pa)"];
         double sommaPortanza = 0.0, sommaResistenza = 0.0, sommaClArea = 0.0;
@@ -347,8 +353,28 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
             Point3d puntaD = fuoco + direzioneD * (10.0 * forze.Resistenza * lunghezzaUnitaria);
             vettoriForze.Add(new Line(fuoco, puntaL));
             vettoriForze.Add(new Line(fuoco, puntaD));
-            etichetteForze.Add(new TextDot($"L_{pedice} = {forze.Portanza:F0} N", puntaL));
+            /* Sulla deriva la portanza non dice nulla: la sua forza e laterale, ed e nella risultante. */
+            if (pedice != "V")
+                etichetteForze.Add(new TextDot($"L_{pedice} = {forze.Portanza:F0} N", puntaL));
             etichetteForze.Add(new TextDot($"D_{pedice} = {forze.Resistenza:F1} N (x10)", puntaD));
+
+            if (carico.Risultante(pressioneDinamica) is not { } risultante)
+                return;
+
+            double Lungo(Aeronautica.Geometria.Vettore3D asse, Aeronautica.Geometria.Vettore3D forza) => forza.X * asse.X + forza.Y * asse.Y + forza.Z * asse.Z;
+            Aeronautica.Geometria.Vettore3D inRhino = TerneVelivolo.DaVspARhino(risultante);
+            righeForze.Add($"     R {risultante.Modulo:F1} N   body axes / assi corpo: X {Lungo(ternaCorpo.AsseX, inRhino):F1}  Y {Lungo(ternaCorpo.AsseY, inRhino):F1}  Z {Lungo(ternaCorpo.AsseZ, inRhino):F1} N");
+
+            /* Coda e deriva portano molto meno dell'ala: a pari scala non si vedrebbero. */
+            double ingrandimento = pedice == "W" ? 1.0 : 10.0;
+            Vector3d freccia = inRhino.AlVettore3d() * (ingrandimento * lunghezzaUnitaria);
+            if (freccia.Length <= 0.001 * UnitaDocumento.UnMetro())
+                return;
+
+            Point3d puntaR = fuoco + freccia;
+            risultanti.Add(new Line(fuoco, puntaR));
+            punteRisultanti.Add(GeometriaTerne.Punta(puntaR, freccia, Math.Min(0.2 * freccia.Length, 0.15 * UnitaDocumento.UnMetro())));
+            etichetteForze.Add(new TextDot($"R_{pedice} = {risultante.Modulo:F0} N{(ingrandimento > 1.0 ? " (x10)" : "")}", puntaR));
         }
 
         Forze("W", ala, risultato);
@@ -466,6 +492,8 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
         accesso.SetTwig(19, [.. distribuzioniAltre], null, null);
         accesso.SetTwig(20, [.. vettoriForze], null, null);
         accesso.SetTwig(21, [.. righeForze], null, null);
+        accesso.SetTwig(23, [.. risultanti], null, null);
+        accesso.SetTwig(24, [.. punteRisultanti], null, null);
         accesso.SetTwig(14, caso.Diario, null, null);
 
         if (Math.Abs(clIntegrato - risultato.CL) > 0.02 * Math.Abs(risultato.CL))
@@ -564,7 +592,9 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
             vettori.Add(freccia);
         }
 
-        accesso.SetTwig(16, [.. vettori], null, null);
+        /* In volo rettilineo la velocita e la stessa ovunque: tante linee uguali davanti all'ala, solo ingombro. */
+        if (condizione.InVirata)
+            accesso.SetTwig(16, [.. vettori], null, null);
         accesso.SetTwig(17, [.. moduli], null, null);
         accesso.SetTwig(18, [.. incidenze], null, null);
 

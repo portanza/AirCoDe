@@ -1,4 +1,5 @@
 using System.Globalization;
+using AirCoDe.Aeronautica.Geometria;
 
 namespace AirCoDe.Aeronautica.OpenVsp;
 
@@ -18,7 +19,7 @@ public static class LettoreUscitaVspAero
     /// </summary>
     /// <remarks>
     /// Input: uscita di vspscript. Righe "AIRCODE;LOAD;Yavg;cl;cdi" oppure estese
-    /// "AIRCODE;LOAD;Yavg;cl;cdi;VortexSheet;Xavg;Zavg;dSpan;dArea;cd".
+    /// "AIRCODE;LOAD;Yavg;cl;cdi;VortexSheet;Xavg;Zavg;dSpan;dArea;cd", seguite da ";cx;cy;cz" se VSPAERO le da.
     /// Output: risultato con le stazioni ordinate per Y crescente,
     /// oppure null. Le righe illeggibili (per esempio "nan") si saltano.
     /// </remarks>
@@ -57,7 +58,9 @@ public static class LettoreUscitaVspAero
                         && Numero(campi[8], out double larghezza)
                         && Numero(campi[9], out double area)
                         && Numero(campi[10], out double cdSezione))
-                        stazioni.Add(new StazioneCarico(y, clSezione, cdiSezione, (int)Math.Round(foglio), x, z, larghezza, area, cdSezione));
+                        stazioni.Add(new StazioneCarico(y, clSezione, cdiSezione, (int)Math.Round(foglio), x, z, larghezza, area, cdSezione,
+                            campi.Length >= 14 && Numero(campi[11], out double cx) && Numero(campi[12], out double cy) && Numero(campi[13], out double cz)
+                                ? new Vettore3D(cx, cy, cz) : null));
                     else
                         stazioni.Add(new StazioneCarico(y, clSezione, cdiSezione));
                     break;

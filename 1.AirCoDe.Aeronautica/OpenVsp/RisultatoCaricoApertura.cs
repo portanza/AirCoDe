@@ -32,7 +32,9 @@ public sealed record StazioneCarico(
     /* dArea: area della striscia. */
     double Area = 0.0,
     /* cd: coefficiente di resistenza della sezione, attrito compreso. */
-    double Cd = 0.0);
+    double Cd = 0.0,
+    /* cx, cy, cz: forza della sezione lungo gli assi OpenVSP, stesso riferimento di cl; null se non stampata. */
+    Vettore3D? Forza = null);
 
 /// <summary>
 /// Esito di un calcolo VSPAERO a un punto: CL del velivolo e carico striscia per striscia.
@@ -236,6 +238,7 @@ public sealed record RisultatoCaricoApertura(double CL, IReadOnlyList<StazioneCa
                         Cl = striscia.Cl / rapporto,
                         Cdi = striscia.Cdi / rapporto,
                         Cd = striscia.Cd / rapporto,
+                        Forza = striscia.Forza * (1.0 / rapporto),
                     });
                     bordo = 2.0 * centro - bordo;
                 }
@@ -361,7 +364,9 @@ public sealed record RisultatoCaricoApertura(double CL, IReadOnlyList<StazioneCa
         double frazione = 0.5 * (larghezza - primo.Larghezza) / (larghezza - 0.5 * (primo.Larghezza + ultimo.Larghezza));
 
         return new StazioneCarico(primo.Y + frazione * (ultimo.Y - primo.Y), Pesato(p => p.Cl), Pesato(p => p.Cdi), primo.Foglio,
-            Medio(p => p.X), Medio(p => p.Z), larghezza, area, Pesato(p => p.Cd));
+            Medio(p => p.X), Medio(p => p.Z), larghezza, area, Pesato(p => p.Cd),
+            pezzi.All(p => p.Forza is not null)
+                ? new Vettore3D(Pesato(p => p.Forza!.Value.X), Pesato(p => p.Forza!.Value.Y), Pesato(p => p.Forza!.Value.Z)) : null);
     }
 
     /// <summary>
@@ -379,5 +384,21 @@ public sealed record RisultatoCaricoApertura(double CL, IReadOnlyList<StazioneCa
         return (pressioneDinamica * Stazioni.Sum(s => s.Cl * s.Area),
                 pressioneDinamica * Stazioni.Sum(s => s.Cdi * s.Area),
                 pressioneDinamica * Stazioni.Sum(s => s.Cd * s.Area));
+    }
+
+    /// <summary>
+    /// Risultante aerodinamica della superficie, in N, nella terna OpenVSP (X verso coda, Y destra, Z in alto).
+    /// </summary>
+    /// <remarks>
+    /// Input: pressione dinamica q [Pa]. Output: q * somma((cx, cy, cz) A) sulle stazioni presenti; null se
+    /// VSPAERO non ha stampato aree o forze. Contiene anche la forza laterale, che Portanza e Resistenza non
+    /// vedono: e quella della deriva con il timone. Controllo sui file veri del 22 dic 2026 (flap, alettone,
+    /// equilibratore): la somma su tutte le superfici da CFxtot, CFytot, CFztot del .polar.
+    /// </remarks>
+    public Vettore3D? Risultante(double pressioneDinamica)
+    {
+        if (Stazioni.Count == 0 || Stazioni.Any(stazione => stazione.Area <= 0.0 || stazione.Forza is null))
+            return null;
+        return Stazioni.Aggregate(new Vettore3D(0.0, 0.0, 0.0), (somma, s) => somma + s.Forza!.Value * (pressioneDinamica * s.Area));
     }
 }

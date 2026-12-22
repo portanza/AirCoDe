@@ -152,6 +152,47 @@ internal static class ProveCaricoApertura
             $"{letto?.Stazioni.Count} stazioni");
 
         #endregion
+
+        ProvaRisultante(esito);
+    }
+
+    /// <summary>Risultante di una superficie dalle forze cx, cy, cz delle strisce.</summary>
+    /// <remarks>Tre strisce vere dell'equilibratore a -5 gradi, calcolo del 22 dic 2026, file .lod, foglio 2.</remarks>
+    private static void ProvaRisultante(Esito esito)
+    {
+        const string righe = "AIRCODE;CL;0.763\n"
+            + "AIRCODE;LOAD;1.24514;-0.08246;-0.00257;2;7.84164;1.51059;0.05792;0.02864;0.01175;0.01762;0.00062;-0.08141\n"
+            + "AIRCODE;LOAD;1.30306;-0.07282;-0.00198;2;7.82822;1.51021;0.05792;0.02760;0.01244;0.01761;0.00078;-0.07174\n"
+            + "AIRCODE;LOAD;1.36098;-0.06206;-0.00149;2;7.81479;1.50983;0.05792;0.02656;0.01302;0.01742;0.00489;-0.06097\n";
+        RisultatoCaricoApertura letto = LettoreUscitaVspAero.Leggi(righe)!;
+        Vettore3D r = letto.Risultante(737.5)!.Value;
+        (double portanza, _, double resistenza) = letto.Forze(737.5)!.Value;
+
+        /* L e D sono la stessa forza sugli assi vento, qui a 4.1 gradi di incidenza. */
+        double c = Math.Cos(4.1 * Math.PI / 180.0), s = Math.Sin(4.1 * Math.PI / 180.0);
+        esito.Verifica("risultante: le sue proiezioni sugli assi vento sono L e D", Math.Abs(r.Z * c - r.X * s - portanza) < 0.01 && Math.Abs(r.X * c + r.Z * s - resistenza) < 0.01,
+            $"L {portanza:0.00} N, D {resistenza:0.00} N, R {r.Modulo:0.00} N");
+
+        /* Superficie verticale: la portanza e nulla, la forza e laterale e si vede solo nella risultante. */
+        RisultatoCaricoApertura deriva = new(0.0, [new(0.0, 0.0, 0.0, 3, 6.5, 1.0, 1.3, 1.2, 0.01, new Vettore3D(0.01, 0.2, 0.0))], null);
+        esito.Verifica("deriva: forza laterale nella risultante", Math.Abs(deriva.Risultante(700)!.Value.Y - 168.0) < 1e-9 && deriva.Forze(700)!.Value.Portanza == 0.0, "168 N");
+
+        StazioneCarico intera = new(0.15, 0.5, 0.01, 1, 0, 0, 0.3, 0.3, 0.02, new Vettore3D(0.1, 0.0, 0.5));
+        RisultatoCaricoApertura spezzata = new(0.5,
+        [
+            intera, intera with { Y = 0.45 },
+            intera with { Y = 0.65, Larghezza = 0.1, Area = 0.02, Forza = new Vettore3D(0.02, 0.01, 0.1) },
+            intera with { Y = 0.80, Larghezza = 0.2, Area = 0.2, Forza = new Vettore3D(0.15, 0.0, 0.92) },
+            intera with { Y = 1.05 },
+        ], 1.0);
+        RisultatoCaricoApertura unita = spezzata.ConBordiUniti([0.7], _ => 1.0);
+        esito.Verifica("bordi uniti: risultante conservata", unita.Stazioni.Count == 4 && (unita.Risultante(700)!.Value - spezzata.Risultante(700)!.Value).Modulo < 1e-9, $"{unita.Risultante(700)!.Value.Modulo:0.0} N");
+        RisultatoCaricoApertura larga = new(0.5, [intera with { Larghezza = 0.33, Area = 0.33 }, intera with { Y = 0.45 }], 1.0);
+        RisultatoCaricoApertura vera = larga.ConLarghezzeVere(0.0, false, _ => 1.0);
+        esito.Verifica("larghezze vere: risultante conservata", vera.Stazioni[0].Larghezza < 0.301 && (vera.Risultante(700)!.Value - larga.Risultante(700)!.Value).Modulo < 1e-9, "uguale");
+
+        esito.Verifica("uscita senza cx, cy, cz: niente risultante, L e D restano",
+            LettoreUscitaVspAero.Leggi("AIRCODE;CL;0.5\nAIRCODE;LOAD;4.163;0.115;0.001;1;3.6;-0.01;0.109;0.0231;0.012")! is var senza && senza.Risultante(700) is null && senza.Forze(700) is not null, "null");
     }
 
     /// <summary>Estremita di una superficie deflessa: VSPAERO stampa una larghezza maggiore di quella vera.</summary>
