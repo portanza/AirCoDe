@@ -71,7 +71,7 @@ public sealed class WoodWingStructure_Component : ComponenteAirCoDe
     /// <inheritdoc />
     protected override void AddOutputs(OutputAdder outputs)
     {
-        /* 0 */ outputs.AddSurface("Ribs", "Ribs", "Rib solids with spar slots; mass and CG in the metadata.\n(Centine con le asole dei longheroni; massa e baricentro nei metadati.)", Access.Twig);
+        /* 0 */ outputs.AddSurface("Ribs", "Ribs", "Rib solids with spar slots; mass and CG in the metadata. Behind a hinge the ribs are cut and turn with the control surface.\n(Centine con le asole dei longheroni; massa e baricentro nei metadati. Dietro una cerniera le centine sono tagliate e ruotano con la superficie mobile.)", Access.Twig);
         /* 1 */ outputs.AddSurface("Spars", "Spars", "Spar solids, one per wing segment; for I, C, T and Box one per cap and per web.\n(Longheroni, un solido per tratto; per I, C, T e cassone uno per soletta e per anima.)", Access.Twig);
         /* 2 */ outputs.AddSurface("Skins", "Skins", "Skin surfaces.\n(Superfici dei rivestimenti.)", Access.Twig);
         /* 3 */ outputs.AddGeneric("Elements", "El",
@@ -154,7 +154,8 @@ public sealed class WoodWingStructure_Component : ComponenteAirCoDe
             alaConProfili.Definizione.Simmetrica,
             tolleranza / unMetro,
             diagnostica,
-            inPosizione);
+            inPosizione,
+            CostruttoreSuperficiMobili.Divisori(alaConProfili.Definizione, alaMetri, tolleranza / unMetro, diagnostica));
 
         if (struttura is null) return;
 

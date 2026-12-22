@@ -29,7 +29,8 @@ internal static class PezziInUscita
                 ("massa kg", pezzo.Dati.Massa),
                 ("cg x m", pezzo.Dati.Baricentro.X),
                 ("cg y m", pezzo.Dati.Baricentro.Y),
-                ("cg z m", pezzo.Dati.Baricentro.Z)).ConColore(pezzo.Materiale?.Colore);
+                ("cg z m", pezzo.Dati.Baricentro.Z),
+                ("superficie mobile", pezzo.SuperficieMobile)).ConColore(pezzo.Materiale?.Colore);
 
             foreach (Brep brep in pezzo.Geometria)
             {

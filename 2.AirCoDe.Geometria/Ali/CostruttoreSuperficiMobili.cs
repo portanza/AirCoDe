@@ -46,7 +46,7 @@ public sealed record AlaConSuperficiMobili(IReadOnlyList<Brep> Fissa, IReadOnlyL
 /// punta all'estradosso): il verso della rotazione si prova sul bordo d'uscita, non si deduce.
 /// Sulla semiala sinistra il taglio si specchia; l'alettone devia al contrario, il flap uguale.
 /// </remarks>
-public static class CostruttoreSuperficiMobili
+public static partial class CostruttoreSuperficiMobili
 {
     /// <summary>Deflessione, nei due versi, fino a cui la parte mobile non tocca quella fissa.</summary>
     private const double DeflessioneLiberaGradi = 35.0;
@@ -233,7 +233,8 @@ public static class CostruttoreSuperficiMobili
     /// <remarks>
     /// Input: ala distesa (senza rotazione attorno a X) con la sua geometria e i longheroni, in metri. L'incavo comincia
     /// davanti alla cerniera di un raggio del naso piu la luce (<see cref="GiocoMinimo"/>); il longherone finisce mezza
-    /// larghezza dietro il suo asse. Si confrontano lungo la corda, in piu stazioni della superficie mobile.
+    /// larghezza dietro il suo asse. Si confrontano lungo la corda, in piu stazioni della superficie mobile. Un longherone
+    /// tutto dietro la cerniera e della superficie mobile, e non si segnala.
     /// Output: solo avvisi. La posizione consigliata, in frazione di corda, vale per tutta l'apertura della superficie mobile.
     /// </remarks>
     public static void ControllaLongheroni(DefinizioneAla ala, RisultatoAla risultato, IReadOnlyList<Longherone> longheroni, IDiagnostica diagnostica)
@@ -261,11 +262,11 @@ public static class CostruttoreSuperficiMobili
 
                     /* Un cilindro obliquo rispetto alla corda la taglia per una lunghezza maggiore: si divide per il seno dell'angolo. */
                     double raggio = mobile.RaggioCerniera > 1e-9 ? (1.0 - t) * raggioInizio + t * raggioFine + GiocoMinimo : 0.0;
-                    double limite = (cerniera.PointAt(t) - stazione.BordoEntrata) * corda - raggio / Seno(corda, asse);
-                    double mezzaLarghezza = 0.5 * longherone.Larghezza / Seno(corda, asseLongherone);
-
-                    invasione = Math.Max(invasione, (centro - stazione.BordoEntrata) * corda + mezzaLarghezza - limite);
+                    double posizioneCerniera = (cerniera.PointAt(t) - stazione.BordoEntrata) * corda, limite = posizioneCerniera - raggio / Seno(corda, asse);
+                    double mezzaLarghezza = 0.5 * longherone.Larghezza / Seno(corda, asseLongherone), posizione = (centro - stazione.BordoEntrata) * corda;
                     posizioneMassima = Math.Min(posizioneMassima, (limite - mezzaLarghezza) / stazione.Corda);
+                    if (posizione - mezzaLarghezza < posizioneCerniera)
+                        invasione = Math.Max(invasione, posizione + mezzaLarghezza - limite);
                 }
 
                 if (invasione > 1e-4)
@@ -727,20 +728,21 @@ public static class CostruttoreSuperficiMobili
         solidi.Clear();
         solidi.AddRange(fisse);
 
-        if (Math.Abs(deflessioneGradi) < 1e-9)
-            return true;
+        if (Math.Abs(deflessioneGradi) >= 1e-9)
+            parte.Transform(Rotazione(taglio, deflessioneGradi));
+        return true;
+    }
 
+    /// <summary>Rotazione attorno alla cerniera: con deflessione positiva il bordo d'uscita scende.</summary>
+    private static Transform Rotazione(Taglio taglio, double deflessioneGradi)
+    {
         /* Il verso si prova: con deflessione positiva il bordo d'uscita deve scendere (contro "Alto"). */
         Vector3d asse = taglio.Cerniera.Direction;
         Transform rotazione = Transform.Rotation(deflessioneGradi * Math.PI / 180.0, asse, taglio.Cerniera.From);
         Point3d prova = taglio.BordoUscita;
         prova.Transform(rotazione);
         double discesa = -((prova - taglio.BordoUscita) * taglio.Alto);
-        if (discesa * deflessioneGradi < 0.0)
-            rotazione = Transform.Rotation(-deflessioneGradi * Math.PI / 180.0, asse, taglio.Cerniera.From);
-
-        parte.Transform(rotazione);
-        return true;
+        return discesa * deflessioneGradi < 0.0 ? Transform.Rotation(-deflessioneGradi * Math.PI / 180.0, asse, taglio.Cerniera.From) : rotazione;
     }
 
     #endregion

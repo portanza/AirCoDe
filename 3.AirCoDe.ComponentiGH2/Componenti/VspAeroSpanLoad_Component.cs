@@ -115,6 +115,8 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
         /* 12 */ Etichette.AggiungiIngresso(inputs);
         /* 13 */ inputs.AddNumber("Tail Scale", "TScl",
             "How many times larger than those of the wing the span load and the force arrows of Other Surfaces are drawn: tail and fin carry much less than the wing. It changes the drawing only; the labels show it.\n(Quante volte piu grandi di quelli dell'ala si disegnano il carico in apertura e le frecce delle forze di Other Surfaces: coda e deriva portano molto meno dell'ala. Cambia solo il disegno; il fattore e scritto nelle etichette.)").Set(IngrandimentoPredefinito);
+        /* 14 */ inputs.AddNumber("Velocity Difference Scale", "VScl",
+            "In a turn, how many times larger the differences between the Local Velocity arrows are drawn: on a wide turn the two wing tips differ by about 1%. 1 = true lengths. It changes the drawing only; the labels give the true airspeed. If needed it is reduced, so that no arrow changes by more than half.\n(In virata, quante volte si ingrandiscono le differenze fra le frecce di Local Velocity: in una virata larga le due estremita differiscono di circa l'1%. 1 = lunghezze vere. Cambia solo il disegno; le etichette danno la velocita vera. Se serve si riduce da se, perche nessuna freccia cambi di piu della meta.)").Set(IngrandimentoPredefinito);
     }
 
     /// <inheritdoc />
@@ -165,7 +167,7 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
         /* 15 */ outputs.AddNumber("Turn Coefficients", "Cturn",
             "CL, CD, CS, Cl, Cm, Cn in the turn: base case plus VSPAERO stability derivatives times p b/2V, q c/2V, r b/2V (linear). Empty in straight flight.\n(CL, CD, CS, Cl, Cm, Cn in virata: caso base piu derivate di stabilita di VSPAERO per le velocita angolari adimensionali, modello lineare. Vuoto in volo rettilineo.)", Access.Twig);
         /* 16 */ outputs.AddLine("Local Velocity", "Vloc",
-            "Velocity of each strip quarter chord, V_CG + omega x r, drawn from the quarter chord, length Scale * V_local / Vinf. Only in a turn: in straight flight they are all equal and are not drawn.\n(Velocita del quarto di corda di ogni striscia, V_CG + omega x r, disegnata dal quarto di corda, lunga Scale * V_locale / Vinf. Solo in virata: in volo rettilineo sono tutte uguali e non si disegnano.)", Access.Twig);
+            "Velocity of each strip quarter chord, V_CG + omega x r, drawn from the quarter chord, length Scale * V_local / Vinf with the differences enlarged by Velocity Difference Scale. Only in a turn: in straight flight they are all equal and are not drawn.\n(Velocita del quarto di corda di ogni striscia, V_CG + omega x r, disegnata dal quarto di corda, lunga Scale * V_locale / Vinf con le differenze ingrandite di Velocity Difference Scale. Solo in virata: in volo rettilineo sono tutte uguali e non si disegnano.)", Access.Twig);
         /* 17 */ outputs.AddNumber("Local Airspeed", "Vl",
             "Airspeed of each strip quarter chord in m/s (rigid-body kinematics).\n(Velocita rispetto all'aria del quarto di corda di ogni striscia in m/s, cinematica del corpo rigido.)", Access.Twig);
         /* 18 */ outputs.AddNumber("Local AoA", "al",
@@ -234,6 +236,13 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
         {
             diagnostica.Avviso("Tail Scale", $"Il fattore di disegno deve essere positivo: uso {IngrandimentoPredefinito:0}.");
             ingrandimentoCoda = IngrandimentoPredefinito;
+        }
+        if (!accesso.GetItem(14, out double ingrandimentoVelocita))
+            ingrandimentoVelocita = IngrandimentoPredefinito;
+        else if (!(ingrandimentoVelocita > 0.0))
+        {
+            diagnostica.Avviso("Velocity Difference Scale", $"Il fattore di disegno deve essere positivo: uso {IngrandimentoPredefinito:0}.");
+            ingrandimentoVelocita = IngrandimentoPredefinito;
         }
 
         /* Altre superfici: piano orizzontale, deriva... nello stesso calcolo, nell'ordine dato. */
@@ -573,7 +582,7 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
         (Aeronautica.Geometria.Vettore3D Forza, Aeronautica.Geometria.Vettore3D Momento)? incrementi =
             condizione.InVirata ? caso.Derivate?.IncrementiVirata(adimensionali) : null;
 
-        string sintesiVirata = ScriviVirata(accesso, diagnostica, caso.Derivate, condizione, adimensionali, risultato, sezioni, caratteristiche, scala, daMetri, out TextDot[] etichetteVelocita);
+        string sintesiVirata = ScriviVirata(accesso, diagnostica, caso.Derivate, condizione, adimensionali, risultato, sezioni, caratteristiche, scala, ingrandimentoVelocita, daMetri, out TextDot[] etichetteVelocita);
         string sintesiStabilita = stabilita ? SintesiStabilita(diagnostica, caso.Derivate, condizione, risultato, caratteristiche) : string.Empty;
 
         string sintesiMomenti = string.Empty;
@@ -713,14 +722,14 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
     /// </summary>
     /// <remarks>
     /// Input: condizione di volo (con o senza virata), velocita angolari adimensionali, risultato, sezioni, caratteristiche dell'ala, scala
-    /// in metri, trasformazione metri -> documento. Output: uscite 15-18 e 28, righe di sintesi, e in virata le etichette
+    /// in metri, ingrandimento delle differenze di velocita, trasformazione metri -> documento. Output: uscite 15-18 e 28, righe di sintesi, e in virata le etichette
     /// con la velocita in m/s della prima e dell'ultima striscia dell'ala.
     /// Le velocita locali si calcolano sempre (in volo rettilineo sono tutte uguali a V); i coefficienti in
     /// virata solo con la virata e le derivate di VSPAERO.
     /// </remarks>
     private string ScriviVirata(IDataAccess accesso, IDiagnostica diagnostica, DerivateStabilitaVspAero? derivate, CondizioneVolo condizione, Aeronautica.Geometria.Vettore3D adimensionali,
         RisultatoCaricoApertura risultato, IReadOnlyList<SezioneAla> sezioni, CaratteristicheAla caratteristiche,
-        double scala, Transform daMetri, out TextDot[] etichetteVelocita)
+        double scala, double ingrandimentoVelocita, Transform daMetri, out TextDot[] etichetteVelocita)
     {
         #region Velocita locali (cinematica del corpo rigido)
 
@@ -729,17 +738,24 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
         List<Line> vettori = [];
         List<double> moduli = [];
         List<double> incidenze = [];
+        List<(Point3d Inizio, Vector3d Velocita)> punti = [];
         foreach (StazioneCarico stazione in risultato.Stazioni)
         {
             Aeronautica.Geometria.Punto3D quartoCorda = CaricoApertura.Stazione(sezioni, stazione.Y).QuartoCorda;
             Aeronautica.Geometria.Vettore3D velocitaPunto = VelocitaLocali.VelocitaPuntoCorpo(condizione, quartoCorda);
             moduli.Add(velocitaPunto.Modulo);
             incidenze.Add(VelocitaLocali.IncidenzaCinematica(velocitaPunto) * 180.0 / Math.PI);
+            punti.Add((CostruttoreAla.PuntoRhino(quartoCorda), Aeronautica.Riferimenti.TerneVelivolo.DaCorpoARhino(velocitaPunto).AlVettore3d()));
+        }
 
-            /* Freccia in metri nella terna di Rhino, lunga Scale * V_locale / Vinf, poi nel documento. */
-            Point3d inizio = CostruttoreAla.PuntoRhino(quartoCorda);
-            Vector3d direzione = Aeronautica.Riferimenti.TerneVelivolo.DaCorpoARhino(velocitaPunto).AlVettore3d() * (scala / velocita);
-            Line freccia = new(inizio, inizio + direzione);
+        /* Freccia in metri nella terna di Rhino, lunga Scale * V_locale / Vinf, poi nel documento. La differenza dalla
+           velocita del baricentro si ingrandisce, ma mai oltre meta freccia. */
+        Vector3d velocitaBaricentro = Aeronautica.Riferimenti.TerneVelivolo.DaCorpoARhino(condizione.VelocitaCorpo).AlVettore3d();
+        double massima = punti.Select(punto => (punto.Velocita - velocitaBaricentro).Length).DefaultIfEmpty(0.0).Max();
+        double ingrandimento = massima > 0.0 ? Math.Min(ingrandimentoVelocita, Math.Max(1.0, 0.5 * velocita / massima)) : ingrandimentoVelocita;
+        foreach ((Point3d inizio, Vector3d velocitaPunto) in punti)
+        {
+            Line freccia = new(inizio, inizio + (velocitaBaricentro + ingrandimento * (velocitaPunto - velocitaBaricentro)) * (scala / velocita));
             freccia.Transform(daMetri);
             vettori.Add(freccia);
         }
@@ -749,7 +765,8 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
         {
             accesso.SetTwig(16, [.. vettori], null, null);
             accesso.SetTwig(28, [.. vettori.Select(freccia => GeometriaTerne.Punta(freccia.To, freccia.Direction, Math.Min(0.08 * freccia.Length, 0.08 * UnitaDocumento.UnMetro())))], null, null);
-            etichetteVelocita = [new TextDot($"V = {moduli[0]:F1} m/s", vettori[0].To), new TextDot($"V = {moduli[^1]:F1} m/s", vettori[^1].To)];
+            etichetteVelocita = [new TextDot(Etichetta(moduli[0]), vettori[0].To), new TextDot(Etichetta(moduli[^1]), vettori[^1].To)];
+            string Etichetta(double modulo) => $"V = {modulo:F1} m/s ({modulo - velocita:+0.00;-0.00;0.00}{(Math.Abs(ingrandimento - 1.0) > 1e-9 ? $", x{ingrandimento:0.#}" : string.Empty)})";
         }
         accesso.SetTwig(17, [.. moduli], null, null);
         accesso.SetTwig(18, [.. incidenze], null, null);
@@ -948,10 +965,10 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
         testo.AppendLine($"  x_CP {(dati.XCentroPressione is double x ? $"{x:F4} m" : "n/a")}    y_CP {(dati.YCentroPressione is double y ? $"{y:F3} m ({y / (0.5 * ala.Apertura):F3} b/2)" : "n/a")}");
         if (dati.XCentroPressione is double xCp)
         {
-            testo.AppendLine($"  x_CP - x_AC {xCp - dati.XFuoco:+0.0000;-0.0000} m ({(xCp - dati.XFuoco) / ala.CordaMediaAerodinamica:+0.0%;-0.0%} MAC)");
+            testo.AppendLine($"  x_CP - x_AC {xCp - dati.XFuoco:+0.0000;-0.0000} m ({(xCp - dati.XFuoco) / ala.CordaMediaAerodinamica:+0.0%;-0.0%;0.0%} MAC)");
             /* Positivo: il CP e dietro al polo, la portanza da un momento picchiante. */
             if (!dati.Condizione.PoloNelDatum)
-                testo.AppendLine($"  x_CP - x_CG {xCp - polo.X:+0.0000;-0.0000} m ({(xCp - polo.X) / ala.CordaMediaAerodinamica:+0.0%;-0.0%} MAC)");
+                testo.AppendLine($"  x_CP - x_CG {xCp - polo.X:+0.0000;-0.0000} m ({(xCp - polo.X) / ala.CordaMediaAerodinamica:+0.0%;-0.0%;0.0%} MAC)");
         }
         testo.Append($"  Strips / strisce: {dati.Carico.Stazioni.Count}");
         return testo.ToString();

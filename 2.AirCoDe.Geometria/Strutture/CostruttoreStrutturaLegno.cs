@@ -26,8 +26,11 @@ public sealed record ParametriCentine(
     /* Centine di una semiala, radice ed estremita comprese; se c'e prevale su CampatePerTratto. */
     int? NumeroPerSemiala = null);
 
-/// <summary>Un pezzo della struttura: i suoi dati di massa, la sua geometria (metri, terna Rhino) e il materiale, se noto.</summary>
-public sealed record PezzoStrutturale(ElementoMassa Dati, IReadOnlyList<Brep> Geometria, Materiale? Materiale = null);
+/// <summary>
+/// Un pezzo della struttura: i suoi dati di massa, la sua geometria (metri, terna Rhino), il materiale, se noto, e il nome
+/// della superficie mobile che lo porta con se (null se e fisso).
+/// </summary>
+public sealed record PezzoStrutturale(ElementoMassa Dati, IReadOnlyList<Brep> Geometria, Materiale? Materiale = null, string? SuperficieMobile = null);
 
 /// <summary>
 /// Struttura di un'ala: pezzi per tipo e controlli di gioco.
@@ -66,7 +69,10 @@ public sealed record RisultatoStruttura(
 /// - i longheroni sono dritti su ogni tratto; nei cambi di tratto i due pezzi si
 ///   incontrano sul piano della sezione;
 /// - solette e anime sono solidi separati, a contatto; nel cassone le centine si fermano ai due
-///   lati (niente diaframmi interni), negli altri longheroni arrivano fino all'anima.
+///   lati (niente diaframmi interni), negli altri longheroni arrivano fino all'anima;
+/// - con le superfici mobili ogni pezzo si divide con il taglio dell'ala: la parte dietro la cerniera
+///   ruota con la superficie, l'altra resta ferma, e fra le due c'e la stessa luce. Massa e baricentro
+///   si ricalcolano per ciascuna. La centina mobile a cavallo di un fianco si sposta sulla parte mobile.
 /// </remarks>
 public static class CostruttoreStrutturaLegno
 {
@@ -77,7 +83,8 @@ public static class CostruttoreStrutturaLegno
     /// </summary>
     /// <remarks>
     /// Input: vedi la classe; inPosizione = movimento da applicare ai pezzi prima della simmetria, null se la
-    /// superficie non e ruotata. Output: il risultato, o null se manca la superficie dell'ala o
+    /// superficie non e ruotata; divisori = le superfici mobili (<see cref="CostruttoreSuperficiMobili.Divisori"/>),
+    /// null o vuoto se non ce ne sono. Output: il risultato, o null se manca la superficie dell'ala o
     /// le centine non si possono fare (spiegato in diagnostica).
     /// </remarks>
     public static RisultatoStruttura? Costruisci(
@@ -90,8 +97,10 @@ public static class CostruttoreStrutturaLegno
         bool simmetrica,
         double tolleranza,
         IDiagnostica diagnostica,
-        Transform? inPosizione = null)
+        Transform? inPosizione = null,
+        IReadOnlyList<CostruttoreSuperficiMobili.Divisore>? divisori = null)
     {
+        divisori ??= [];
         if (alaMetri.Superfici.Count == 0)
         {
             diagnostica.Errore("Superficie dell'ala", "Serve la superficie dell'ala per tagliare le centine.");
@@ -133,16 +142,46 @@ public static class CostruttoreStrutturaLegno
                 assi.Add(asse);
         }
 
-        List<PezzoStrutturale> pezziCentine = Centine(stazioni, centine, assi, tolleranza, diagnostica);
-        List<PezzoStrutturale> pezziLongheroni = Longheroni(assi, diagnostica);
-        List<PezzoStrutturale> pezziRivestimenti = Rivestimenti(rivestimenti, alaMetri, corde, profiliChiusi, tolleranza, diagnostica);
+        /* Centina della parte mobile a una distanza dalla radice che non e quella di una stazione. */
+        StazioneCentina? StazioneMobile(string nome, double distanza)
+        {
+            Plane[] piani = [.. alaMetri.PianiSezione];
+            double Distanza(int sezione) => Math.Abs(piani[sezione].Origin.X - piani[0].Origin.X);
+            int tratto = 0;
+            while (tratto < numeroTratti - 1 && distanza > Distanza(tratto + 1)) tratto++;
+            double t = (distanza - Distanza(tratto)) / (Distanza(tratto + 1) - Distanza(tratto));
+            if (!(t is > 0.0 and < 1.0)) return null;
+            Plane piano = Interpola(piani[tratto], piani[tratto + 1], t);
+            return Taglio(superficieDestra, piano, tolleranza) is { } contorno
+                ? new StazioneCentina(nome, piano, contorno, corde[tratto] + t * (corde[tratto + 1] - corde[tratto]), false, false) : null;
+        }
+
+        PezziDivisi pezziCentine = Centine(stazioni, StazioneMobile, centine, assi, divisori, tolleranza, diagnostica);
+        PezziDivisi pezziLongheroni = Divisi(Longheroni(assi, diagnostica), divisori, diagnostica);
+        PezziDivisi pezziRivestimenti = Divisi(Rivestimenti(rivestimenti, alaMetri, corde, profiliChiusi, tolleranza, diagnostica), divisori, diagnostica);
         List<GiocoLongherone> giochi = Giochi(stazioni, assi, giocoMinimo, tolleranza);
 
-        return new RisultatoStruttura(
-            ConSimmetria(Spostati(pezziCentine, inPosizione), simmetrica),
-            ConSimmetria(Spostati(pezziLongheroni, inPosizione), simmetrica),
-            ConSimmetria(Spostati(pezziRivestimenti, inPosizione), simmetrica),
-            giochi);
+        /* La semiala sinistra e lo specchio della destra: per l'alettone, che di la va al contrario, si specchia
+           una destra con la deflessione opposta. */
+        List<PezzoStrutturale> InOpera(PezziDivisi pezzi)
+        {
+            List<PezzoStrutturale> Semiala(bool sinistra) => Spostati(
+            [
+                .. pezzi.Fissi,
+                .. pezzi.Mobili.SelectMany(mobile => Spostati([mobile.Pezzo], Rotazione(mobile.Divisore, sinistra)))
+            ], inPosizione);
+
+            return simmetrica ? ConSimmetria(Semiala(false), Semiala(true)) : Semiala(false);
+        }
+
+        return new RisultatoStruttura(InOpera(pezziCentine), InOpera(pezziLongheroni), InOpera(pezziRivestimenti), giochi);
+    }
+
+    /// <summary>Rotazione dei pezzi di una superficie mobile; null se la deflessione e nulla.</summary>
+    private static Transform? Rotazione(CostruttoreSuperficiMobili.Divisore divisore, bool sinistra)
+    {
+        double gradi = sinistra && divisore.Mobile.Antisimmetrica ? -divisore.Mobile.DeflessioneGradi : divisore.Mobile.DeflessioneGradi;
+        return Math.Abs(gradi) < 1e-9 ? null : divisore.Rotazione(gradi);
     }
 
     /// <summary>
@@ -247,19 +286,94 @@ public static class CostruttoreStrutturaLegno
 
     #endregion
 
+    #region Parte fissa e parte mobile
+
+    /// <summary>I pezzi della semiala destra: quelli fermi e quelli delle superfici mobili, non ancora ruotati.</summary>
+    private sealed record PezziDivisi(List<PezzoStrutturale> Fissi, List<(PezzoStrutturale Pezzo, CostruttoreSuperficiMobili.Divisore Divisore)> Mobili);
+
+    /// <summary>
+    /// Divide longheroni o rivestimenti fra la parte fissa e quelle mobili, con massa e baricentro di ciascuna.
+    /// </summary>
+    /// <remarks>Un pezzo che il taglio non tocca resta com'e. Se una divisione non riesce il pezzo resta intero e fermo, e lo si dice.</remarks>
+    private static PezziDivisi Divisi(List<PezzoStrutturale> pezzi, IReadOnlyList<CostruttoreSuperficiMobili.Divisore> divisori, IDiagnostica diagnostica)
+    {
+        PezziDivisi divisi = new([], []);
+
+        foreach (PezzoStrutturale pezzo in pezzi)
+        {
+            /* Un solido pesa per volume, una superficie per area. */
+            bool solido = pezzo.Geometria.All(brep => brep.IsSolid);
+            PezzoStrutturale? Parte(string nome, List<Brep> geometria, string? mobile)
+            {
+                if (geometria.Count == 0) return null;
+                ElementoMassa? dati = solido && pezzo.Materiale is { } materiale
+                    ? MassaPezzo.DaSolidi(nome, pezzo.Dati.Tipo, materiale, geometria, diagnostica)
+                    : MassaPezzo.DaSuperfici(nome, pezzo.Dati.Tipo, pezzo.Dati.Materiale, pezzo.Dati.Massa / pezzo.Geometria.Sum(brep => brep.GetArea()), geometria, diagnostica);
+                return dati is null ? null : pezzo with { Dati = dati, Geometria = geometria, SuperficieMobile = mobile };
+            }
+
+            List<Brep> fisse = [.. pezzo.Geometria];
+            bool toccato = false;
+            foreach (CostruttoreSuperficiMobili.Divisore divisore in divisori)
+            {
+                List<Brep> restano = [], ruotano = [];
+                bool riuscito = true, tagliato = false;
+                foreach (Brep brep in fisse)
+                {
+                    riuscito = solido ? divisore.Dividi(brep, out IReadOnlyList<Brep> ferme, out IReadOnlyList<Brep> mobili) : divisore.DividiSuperficie(brep, out ferme, out mobili);
+                    if (!riuscito) break;
+                    double minimo = solido ? FrazioneBriciola * brep.GetVolume() : 0.0;
+                    restano.AddRange(ferme.Where(parte => !solido || parte.GetVolume() > minimo));
+                    ruotano.AddRange(mobili.Where(parte => !solido || parte.GetVolume() > minimo));
+                    tagliato |= ferme.Count != 1 || !ReferenceEquals(ferme[0], brep) || mobili.Count > 0;
+                }
+
+                /* O tutto o niente: un pezzo diviso solo in un tratto resterebbe spezzato. */
+                if (!riuscito)
+                {
+                    AvvisoIntero(pezzo.Dati.Nome, divisore, diagnostica);
+                    continue;
+                }
+                toccato |= tagliato;
+
+                if (Parte($"{pezzo.Dati.Nome} {divisore.Mobile.Nome}", ruotano, divisore.Mobile.Nome) is { } mobile)
+                    divisi.Mobili.Add((mobile, divisore));
+                fisse = restano;
+            }
+
+            if (!toccato)
+                divisi.Fissi.Add(pezzo);
+            else if (Parte(pezzo.Dati.Nome, fisse, null) is { } fisso)
+                divisi.Fissi.Add(fisso);
+        }
+
+        return divisi;
+    }
+
+    /// <summary>Sotto questa frazione del volume del pezzo intero una parte e una briciola del taglio.</summary>
+    private const double FrazioneBriciola = 0.002;
+
+    private static void AvvisoIntero(string nome, CostruttoreSuperficiMobili.Divisore divisore, IDiagnostica diagnostica)
+        => diagnostica.Avviso("Control Surfaces", $"{nome}: la divisione lungo la cerniera di {divisore.Mobile.Nome} non e riuscita; il pezzo resta intero e non ruota. Sposta di poco la cerniera.");
+
+    #endregion
+
     #region Centine
 
     /// <summary>
-    /// Le centine come solidi, con l'asola dei longheroni, e la loro massa.
+    /// Le centine come solidi, con l'asola dei longheroni, e la loro massa, divise lungo le cerniere delle superfici mobili.
     /// </summary>
     /// <remarks>
     /// Le centine di radice e d'estremita stanno tutte dentro l'ala (dal piano verso
-    /// l'interno); le altre sono centrate sul loro piano.
+    /// l'interno); le altre sono centrate sul loro piano. La parte mobile di una centina a cavallo di un
+    /// fianco (o della fessura dell'equilibratore) si ricostruisce piu in la, intera: una sola per fianco, e nessuna
+    /// se li c'e gia una centina.
     /// </remarks>
-    private static List<PezzoStrutturale> Centine(
-        List<StazioneCentina> stazioni, ParametriCentine centine, List<AsseLongherone> assi, double tolleranza, IDiagnostica diagnostica)
+    private static PezziDivisi Centine(
+        List<StazioneCentina> stazioni, Func<string, double, StazioneCentina?> stazioneMobile, ParametriCentine centine, List<AsseLongherone> assi,
+        IReadOnlyList<CostruttoreSuperficiMobili.Divisore> divisori, double tolleranza, IDiagnostica diagnostica)
     {
-        List<PezzoStrutturale> pezzi = [];
+        PezziDivisi pezzi = new([], []);
         if (stazioni.Count < 2)
             return pezzi;
 
@@ -267,11 +381,9 @@ public static class CostruttoreStrutturaLegno
         Vector3d versoEstremita = new(Math.Sign(stazioni[^1].Piano.Origin.X - stazioni[0].Piano.Origin.X), 0.0, 0.0);
         double spessore = centine.Spessore;
 
-        foreach (StazioneCentina stazione in stazioni)
+        /* La centina intera a una stazione, con le asole; null se non si costruisce. */
+        List<Brep>? Parti(StazioneCentina stazione, double inizio)
         {
-            /* Da dove parte l'estrusione, lungo l'apertura: -s/2 se centrata, 0 alla radice, -s all'estremita. */
-            double inizio = stazione.Radice ? 0.0 : stazione.Estremita ? -spessore : -0.5 * spessore;
-
             Curve contorno = stazione.Contorno.DuplicateCurve();
             contorno.Translate(versoEstremita * inizio);
 
@@ -279,17 +391,79 @@ public static class CostruttoreStrutturaLegno
             if (lastra is null || !lastra.IsSolid)
             {
                 diagnostica.Avviso("Centina non costruita", $"{stazione.Nome}: estrusione non chiusa; centina saltata.");
-                continue;
+                return null;
             }
 
             /* Con le normali verso l'interno la differenza booleana darebbe il complemento. */
             if (lastra.SolidOrientation == BrepSolidOrientation.Inward)
                 lastra.Flip();
 
-            List<Brep> parti = Asole(lastra, stazione, assi, tolleranza, diagnostica);
-            ElementoMassa? dati = MassaPezzo.DaSolidi(stazione.Nome, "Rib", centine.Materiale, parti, diagnostica);
-            if (dati is not null)
-                pezzi.Add(new PezzoStrutturale(dati, parti, centine.Materiale));
+            return Asole(lastra, stazione, assi, tolleranza, diagnostica);
+        }
+
+        PezzoStrutturale? Pezzo(string nome, List<Brep> parti, string? mobile)
+            => parti.Count > 0 && MassaPezzo.DaSolidi(nome, "Rib", centine.Materiale, parti, diagnostica) is { } dati ? new PezzoStrutturale(dati, parti, centine.Materiale, mobile) : null;
+
+        /* Da dove parte l'estrusione, lungo l'apertura: -s/2 se centrata, 0 alla radice, -s all'estremita. */
+        double Inizio(StazioneCentina stazione) => stazione.Radice ? 0.0 : stazione.Estremita ? -spessore : -0.5 * spessore;
+        double Distanza(StazioneCentina stazione) => Math.Abs(stazione.Piano.Origin.X - stazioni[0].Piano.Origin.X) + Inizio(stazione);
+
+        /* Dove cominciano le centine di ogni superficie mobile: prima quelle che restano al loro posto. */
+        Dictionary<CostruttoreSuperficiMobili.Divisore, List<double>> occupati = divisori.ToDictionary(divisore => divisore, divisore => stazioni.Select(Distanza)
+            .Where(distanza => divisore.Incontra(distanza, distanza + spessore) && divisore.InizioCentina(distanza, spessore) is { } posto && Math.Abs(posto - distanza) <= 1e-9).ToList());
+
+        foreach (StazioneCentina stazione in stazioni)
+        {
+            if (Parti(stazione, Inizio(stazione)) is not { } fisse)
+                continue;
+
+            double briciola = FrazioneBriciola * fisse.Sum(parte => parte.GetVolume());
+            double distanza = Distanza(stazione);
+            foreach (CostruttoreSuperficiMobili.Divisore divisore in divisori.Where(divisore => divisore.Incontra(distanza, distanza + spessore)))
+            {
+                /* false = il pezzo resta intero, e allora non se ne fa una copia che ruota. */
+                bool Dividi(List<Brep> parti, List<Brep> ferme, List<Brep> mobili)
+                {
+                    foreach (Brep parte in parti)
+                    {
+                        if (!divisore.Dividi(parte, out IReadOnlyList<Brep> resto, out IReadOnlyList<Brep> preso)) return false;
+                        ferme.AddRange(resto.Where(brep => brep.GetVolume() > briciola));
+                        mobili.AddRange(preso.Where(brep => brep.GetVolume() > briciola));
+                    }
+                    return true;
+                }
+
+                List<Brep> restano = [], ruotano = [];
+                if (!Dividi(fisse, restano, ruotano))
+                {
+                    AvvisoIntero(stazione.Nome, divisore, diagnostica);
+                    continue;
+                }
+                fisse = restano;
+
+                string nome = $"{stazione.Nome} {divisore.Mobile.Nome}";
+                double? inizioMobile = divisore.InizioCentina(distanza, spessore);
+                if (inizioMobile is not { } nuovo)
+                    ruotano = [];
+                else if (Math.Abs(nuovo - distanza) > 1e-9)
+                {
+                    ruotano = [];
+                    if (occupati[divisore].Any(occupato => Math.Abs(occupato - nuovo) < spessore))
+                        continue;
+                    occupati[divisore].Add(nuovo);
+                    if (stazioneMobile(nome, nuovo + 0.5 * spessore) is not { } spostata || Parti(spostata, -0.5 * spessore) is not { } intera || !Dividi(intera, [], ruotano))
+                    {
+                        ruotano = [];
+                        diagnostica.Avviso("Control Surfaces", $"{nome}: la centina al fianco della parte mobile non e costruibile; centina saltata.");
+                    }
+                }
+
+                if (Pezzo(nome, ruotano, divisore.Mobile.Nome) is { } mobile)
+                    pezzi.Mobili.Add((mobile, divisore));
+            }
+
+            if (Pezzo(stazione.Nome, fisse, null) is { } fissa)
+                pezzi.Fissi.Add(fissa);
         }
 
         return pezzi;
@@ -874,20 +1048,18 @@ public static class CostruttoreStrutturaLegno
     /// </summary>
     /// <remarks>
     /// Il piano XZ di OpenVSP e, nella terna Rhino, il piano YZ (X = 0). I nomi prendono
-    /// " R" (destra) e " L" (sinistra).
+    /// " R" (destra) e " L" (sinistra). daSpecchiare = gli stessi pezzi, ancora sulla destra, con le superfici
+    /// mobili deflesse come devono esserlo a sinistra.
     /// </remarks>
-    private static List<PezzoStrutturale> ConSimmetria(List<PezzoStrutturale> destra, bool simmetrica)
+    private static List<PezzoStrutturale> ConSimmetria(List<PezzoStrutturale> destra, List<PezzoStrutturale> daSpecchiare)
     {
-        if (!simmetrica)
-            return destra;
-
         Transform specchio = Transform.Mirror(Plane.WorldYZ);
         List<PezzoStrutturale> tutti = [];
 
         foreach (PezzoStrutturale pezzo in destra)
             tutti.Add(pezzo with { Dati = pezzo.Dati with { Nome = pezzo.Dati.Nome + " R" } });
 
-        foreach (PezzoStrutturale pezzo in destra)
+        foreach (PezzoStrutturale pezzo in daSpecchiare)
         {
             List<Brep> specchiati = [.. pezzo.Geometria.Select(brep =>
             {

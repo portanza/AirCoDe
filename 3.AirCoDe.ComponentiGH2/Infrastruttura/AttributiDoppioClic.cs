@@ -13,7 +13,7 @@ namespace AirCoDe.Infrastruttura;
 /// Sul canvas di GH2 il doppio clic su un componente passa dal "Responder": ci si iscrive
 /// all'evento MouseDoubleClickHook e si risponde Handled, cosi GH2 non fa altro.
 /// </remarks>
-public sealed class AttributiDoppioClic : Grasshopper2.Doc.Attributes.ComponentAttributes
+public class AttributiDoppioClic : Grasshopper2.Doc.Attributes.ComponentAttributes
 {
     public AttributiDoppioClic(Component componente, Action azione) : base(componente)
     {

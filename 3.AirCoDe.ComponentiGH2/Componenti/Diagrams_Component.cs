@@ -14,7 +14,7 @@ using GrasshopperIO;
 namespace AirCoDe.Componenti;
 
 /// <summary>
-/// Diagrammi di analisi del velivolo in una finestra: polare parabolica, odografa,
+/// Diagrammi di analisi del velivolo sul canvas e in una finestra: polare parabolica, odografa,
 /// resistenze, diagramma V-n. Ogni diagramma si accende con il suo ingresso.
 /// </summary>
 /// <remarks>
@@ -30,7 +30,8 @@ namespace AirCoDe.Componenti;
 /// in trim veri e si aggiunge il diagramma delta_e(V). Senza Glide Trim tutto come prima.
 /// Il calcolo sta in 1.Aeronautica (<see cref="PolareParabolica"/>, <see cref="DiagrammiPrestazioni"/>),
 /// il disegno in <see cref="FinestraDiagrammi"/>: qui c'e solo il cablaggio.
-/// La finestra si apre con doppio clic sul componente o con l'ingresso Show.
+/// I diagrammi si vedono sul canvas, dentro il componente (ingresso On Canvas), e in una finestra con zoom
+/// e valori al passaggio del mouse, che si apre con doppio clic sul componente o con l'ingresso Show.
 /// Scelta di Luca (21 dic 2026): un solo componente con un ingresso per diagramma.
 /// </remarks>
 [IoId("0534558c-5863-48ff-a344-2f197b7c21d3")]
@@ -61,13 +62,14 @@ public sealed class Diagrams_Component : ComponenteAirCoDe
     private const int IngressoVn = 17;
     private const int IngressoShow = 18;
     private const int IngressoPlanata = 19;
+    private const int IngressoSulCanvas = 20;
 
     #endregion
 
     public Diagrams_Component()
         : base(
             "Diagrams",
-            "Aircraft analysis diagrams in a zoomable window: parabolic polar, hodograph, drag, V-n. Each input switch turns a diagram on. Double-click to open.\n(Diagrammi di analisi del velivolo in una finestra zoomabile: polare parabolica, odografa, resistenze, V-n. Ogni interruttore accende un diagramma. Doppio clic per aprire.)",
+            "Aircraft analysis diagrams on the canvas: polar, hodograph, drag, V-n, elevator to trim. Each input switch turns a diagram on. Double-click for a window with zoom and values.\n(Diagrammi di analisi del velivolo sul canvas: polare, odografa, resistenze, V-n, equilibratore. Ogni interruttore accende un diagramma. Doppio clic per una finestra con zoom e valori.)",
             "Analysis")
     {
     }
@@ -155,6 +157,9 @@ public sealed class Diagrams_Component : ComponenteAirCoDe
             Access.Item, Requirement.MayBeMissing);
 
         #endregion
+
+        /* 20 */ inputs.AddBoolean("On Canvas", "Cnv",
+            "Draw the diagrams on the canvas, inside this component; off = window only.\n(Disegna i diagrammi sul canvas, dentro questo componente; spento = solo nella finestra.)").Set(true);
     }
 
     /// <inheritdoc />
@@ -176,6 +181,26 @@ public sealed class Diagrams_Component : ComponenteAirCoDe
 
     /* Valore precedente di Show: la finestra si apre quando passa da spento ad acceso. */
     private bool _showPrecedente;
+
+    /* Diagrammi della soluzione in corso: restano vuoti se gli ingressi non valgono, cosi non si vedono quelli vecchi. */
+    private IReadOnlyList<Diagramma> _calcolati = [];
+    private bool _sulCanvas;
+
+    /// <inheritdoc />
+    protected override void ApriGiro(CancellationToken gettone, int iterazioni) => _calcolati = [];
+
+    /// <inheritdoc />
+    /// <remarks>Canvas e finestra vivono sul thread dell'interfaccia: AsyncInvoke ci porta le chiamate.</remarks>
+    protected override void ChiudiGiro(CancellationToken gettone)
+    {
+        IReadOnlyList<Diagramma> diagrammi = _calcolati, sulCanvas = _sulCanvas ? diagrammi : [];
+        _ultimiDiagrammi = diagrammi;
+        Eto.Forms.Application.Instance.AsyncInvoke(() =>
+        {
+            _finestra?.Mostra(diagrammi);
+            (Attributes as AttributiDiagrammi)?.Mostra(sulCanvas);
+        });
+    }
 
     /// <inheritdoc />
     protected override void Esegui(IDataAccess accesso, IDiagnostica diagnostica, CancellationToken annullamento)
@@ -207,11 +232,10 @@ public sealed class Diagrams_Component : ComponenteAirCoDe
         accesso.SetItem(5, vn.PuntoEsercizio?.Y ?? double.NaN);
         accesso.SetTwig(6, [.. SintesiPlanata(dati), .. Sintesi(polare)], null, null);
 
-        _ultimiDiagrammi = diagrammi;
+        _calcolati = diagrammi;
 
-        // La finestra vive sul thread dell'interfaccia: AsyncInvoke ci porta la chiamata.
-        if (_finestra is FinestraDiagrammi finestra)
-            Eto.Forms.Application.Instance.AsyncInvoke(() => finestra.Mostra(diagrammi));
+        /* Un componente salvato prima di questo ingresso puo non averlo: allora i diagrammi si vedono. */
+        _sulCanvas = !accesso.GetItem(IngressoSulCanvas, out bool acceso) || acceso;
 
         bool show = Interruttore(accesso, IngressoShow);
         if (show && !_showPrecedente)
@@ -333,8 +357,8 @@ public sealed class Diagrams_Component : ComponenteAirCoDe
     private volatile FinestraDiagrammi? _finestra;
 
     /// <inheritdoc />
-    /// <remarks>Doppio clic sul componente = apri la finestra (vedi <see cref="AttributiDoppioClic"/>).</remarks>
-    protected override Grasshopper2.Doc.IAttributes CreateAttributes() => new AttributiDoppioClic(this, ApriFinestra);
+    /// <remarks>Diagrammi dentro il componente; doppio clic = apri la finestra (vedi <see cref="AttributiDiagrammi"/>).</remarks>
+    protected override Grasshopper2.Doc.IAttributes CreateAttributes() => new AttributiDiagrammi(this, ApriFinestra);
 
     /// <summary>
     /// Apre la finestra dei diagrammi, oppure la porta davanti se e gia aperta.
