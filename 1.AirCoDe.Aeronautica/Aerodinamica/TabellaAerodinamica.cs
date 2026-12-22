@@ -89,6 +89,11 @@ public sealed class TabellaAerodinamica : IModelloAerodinamico
     /// <summary>Resistenza aggiuntiva sommata a ogni CD (parti che la fonte non vede).</summary>
     public double DeltaCD0 { get; }
 
+    /// <summary>
+    /// Ascissa [m, terna OpenVSP, X verso coda] del polo a cui sono riferiti i Cm: il baricentro. Null se la fonte non la da.
+    /// </summary>
+    public double? AscissaPolo { get; init; }
+
     /// <summary>Nome della fonte dei dati (per esempio "VSPAERO 3.57.1" o "aero() appunti R19").</summary>
     public string Fonte { get; }
 
@@ -114,14 +119,15 @@ public sealed class TabellaAerodinamica : IModelloAerodinamico
     /// Costruisce la tabella dalle righe.
     /// </summary>
     /// <remarks>
-    /// Input: righe di una griglia completa (almeno 2 alfa x 2 delta_e), Sref, cref, DeltaCD0, fonte.
+    /// Input: righe di una griglia completa (almeno 2 alfa x 2 delta_e), Sref, cref, DeltaCD0, fonte,
+    /// ascissa del polo dei momenti (facoltativa).
     /// Due valori di alfa (o di delta_e) che differiscono meno di 1e-9 gradi sono lo stesso nodo.
     /// Output: tabella. Lancia ArgumentException, con i problemi in italiano, se le righe non
     /// formano una griglia completa (<see cref="ValidaRighe"/>). I riferimenti e i valori si
     /// controllano con <see cref="Valida"/>.
     /// </remarks>
     public static TabellaAerodinamica DaRighe(IEnumerable<RigaAerodinamica> righe, double superficieRiferimento,
-        double cordaRiferimento, double deltaCD0 = 0.0, string fonte = "")
+        double cordaRiferimento, double deltaCD0 = 0.0, string fonte = "", double? ascissaPolo = null)
     {
         ArgumentNullException.ThrowIfNull(righe);
         List<RigaAerodinamica> elenco = [.. righe];
@@ -143,7 +149,7 @@ public sealed class TabellaAerodinamica : IModelloAerodinamico
         }
 
         return new TabellaAerodinamica(nodiAlfa, nodiDeflessione, valoriCL, valoriCD, valoriCm,
-            superficieRiferimento, cordaRiferimento, deltaCD0, fonte ?? string.Empty);
+            superficieRiferimento, cordaRiferimento, deltaCD0, fonte ?? string.Empty) { AscissaPolo = ascissaPolo };
     }
 
     /// <summary>
@@ -203,7 +209,7 @@ public sealed class TabellaAerodinamica : IModelloAerodinamico
     /// Copia della tabella con un altro DeltaCD0 (stessi dati, stessi riferimenti).
     /// </summary>
     public TabellaAerodinamica ConDeltaCD0(double deltaCD0)
-        => new(alfa, deflessioni, cl, cd, cm, SuperficieRiferimento, CordaRiferimento, deltaCD0, Fonte);
+        => new(alfa, deflessioni, cl, cd, cm, SuperficieRiferimento, CordaRiferimento, deltaCD0, Fonte) { AscissaPolo = AscissaPolo };
 
     #endregion
 

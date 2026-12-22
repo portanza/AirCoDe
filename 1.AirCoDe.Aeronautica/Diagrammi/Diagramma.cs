@@ -29,6 +29,12 @@ public enum RuoloSerie
     /// disegnate sopra la polare interpolata, per vedere quanto il fit le segue.
     /// </summary>
     PuntiCalcolati,
+
+    /// <summary>
+    /// Tratto fuori dal campo dei dati, estrapolato o non ammissibile (tratteggio grigio): a differenza
+    /// di <see cref="Riferimento"/> il mouse ne mostra i valori e il motivo.
+    /// </summary>
+    FuoriCampo,
 }
 
 /// <summary>

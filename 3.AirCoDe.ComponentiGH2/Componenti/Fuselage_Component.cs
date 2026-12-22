@@ -69,7 +69,7 @@ public sealed class Fuselage_Component : ComponenteAirCoDe
     protected override void AddOutputs(OutputAdder outputs)
     {
         /* 0 */ outputs.AddGeneric("Fuselage", "Fus",
-            "Fuselage definition (OpenVSP axes, metres) for VSPAERO Polar: parasite drag and, optionally, the thick body in VSPAERO.\n(Definizione della fusoliera, terna OpenVSP, metri, per VSPAERO Polar: resistenza parassita e, a scelta, il corpo spesso in VSPAERO.)");
+            "Fuselage definition (OpenVSP axes, metres) for VSPAERO Polar: its parasite drag is added to the Aero Table.\n(Definizione della fusoliera, terna OpenVSP, metri, per VSPAERO Polar: la sua resistenza parassita si aggiunge alla Aero Table.)");
         /* 1 */ outputs.AddCurve("Sections", "Sec",
             "Section polylines as OpenVSP receives them (sampled points), nose to tail; the pointed ends are not drawn.\n(Polilinee delle sezioni come le riceve OpenVSP, punti campionati, dal naso alla coda; le punte non si disegnano.)", Access.Twig);
         /* 2 */ outputs.AddNumber("Length", "L", "Length along the axis in metres.\n(Lunghezza lungo l'asse, in metri.)");

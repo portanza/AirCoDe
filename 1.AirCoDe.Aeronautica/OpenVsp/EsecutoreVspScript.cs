@@ -1,5 +1,3 @@
-using System.Diagnostics;
-
 namespace AirCoDe.Aeronautica.OpenVsp;
 
 /// <summary>
@@ -26,41 +24,20 @@ public static class EsecutoreVspScript
     /// Esegue lo script e aspetta che finisca.
     /// </summary>
     /// <remarks>
-    /// Input: cartella che contiene vspscript.exe, script da eseguire, secondi massimi.
-    /// Output: esito con il testo stampato da OpenVSP. La cartella di lavoro e quella dello
-    /// script, cosi i percorsi relativi scritti nello script partono da li.
+    /// Input: cartella che contiene vspscript.exe, script da eseguire, secondi massimi, gettone di
+    /// annullamento. Output: esito con il testo stampato da OpenVSP. La cartella di lavoro e quella
+    /// dello script, cosi i percorsi relativi scritti nello script partono da li.
+    /// Con l'annullamento chiude vspscript e il vspaero che ha avviato, e lancia
+    /// OperationCanceledException (<see cref="EsecutoreProcesso"/>).
     /// </remarks>
-    public static EsitoVspScript Esegui(string cartellaOpenVsp, string percorsoScript, int secondiMassimi = 120)
+    public static EsitoVspScript Esegui(string cartellaOpenVsp, string percorsoScript, int secondiMassimi = 120,
+        CancellationToken annullamento = default)
     {
         string eseguibile = Path.Combine(cartellaOpenVsp, NomeEseguibile);
         if (!File.Exists(eseguibile))
             return new EsitoVspScript(false, -1, $"{NomeEseguibile} non trovato in {cartellaOpenVsp}.");
 
-        ProcessStartInfo avvio = new(eseguibile)
-        {
-            WorkingDirectory = Path.GetDirectoryName(Path.GetFullPath(percorsoScript)) ?? "",
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-        };
-        avvio.ArgumentList.Add("-script");
-        avvio.ArgumentList.Add(percorsoScript);
-
-        using Process processo = Process.Start(avvio)!;
-
-        /* Le due uscite si leggono in parallelo: leggendone una sola, un'uscita lunga
-           sull'altra riempirebbe il canale e il processo si bloccherebbe. */
-        Task<string> uscita = processo.StandardOutput.ReadToEndAsync();
-        Task<string> errori = processo.StandardError.ReadToEndAsync();
-
-        if (!processo.WaitForExit(secondiMassimi * 1000))
-        {
-            processo.Kill(entireProcessTree: true);
-            return new EsitoVspScript(false, -1, $"vspscript non ha finito entro {secondiMassimi} s ed e stato fermato.");
-        }
-
-        string testo = (uscita.Result + Environment.NewLine + errori.Result).Trim();
-        return new EsitoVspScript(processo.ExitCode == 0, processo.ExitCode, testo);
+        return EsecutoreProcesso.Esegui(eseguibile, ["-script", percorsoScript],
+            Path.GetDirectoryName(Path.GetFullPath(percorsoScript)) ?? "", secondiMassimi, annullamento);
     }
 }

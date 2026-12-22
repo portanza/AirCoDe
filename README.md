@@ -26,18 +26,15 @@ fa piacere sapere come lo usi e cosa ti servirebbe.
 | OpenVSP Wing Export | VSP | `AirCoDe.Aeronautica.OpenVsp.ScrittoreScriptVsp` + `EsecutoreVspScript` |
 | OpenVSP Wing Import | VSP | `AirCoDe.Aeronautica.OpenVsp.LettoreVsp3` |
 | VSPAERO Span Load | VSP | `AirCoDe.Aeronautica.OpenVsp.ScrittoreScriptVspAero.ScriviCaricoApertura` + `LettoreUscitaVspAero` + `Geometria.Aerodinamica.GeometriaCaricoApertura` |
-| VSPAERO Polar | VSP | `AirCoDe.Aeronautica.OpenVsp.ScrittoreScriptVspAero.ScriviPolare` + `PolareVspAero` (tabella per `Aeronautica.Equilibrio.SolutorePlanata`); con la fusoliera, ParasiteDrag di OpenVSP in SI (`ResistenzaParassitaVsp`): il CD0 della fusoliera si aggiunge alla tabella |
+| VSPAERO Polar | VSP | `AirCoDe.Aeronautica.OpenVsp.ScrittoreScriptVspAero.ScriviPolare` + `PolareVspAero` (tabella per `Aeronautica.Equilibrio.SolutorePlanata`); con la fusoliera, ParasiteDrag di OpenVSP in SI (`ResistenzaParassitaVsp`): il CD0 della fusoliera, meno l'attrito delle superfici dentro di lei, si aggiunge alla tabella |
 | Move Group | Layout | `AirCoDe.Geometria.Posizionamento.PosizionamentoVelivolo` |
 | Moment Arms | Layout | `AirCoDe.Aeronautica.Equilibrio.BracciMomento` + `Geometria.Equilibrio.GeometriaQuote` |
 | Leggi Parametro | Data | `AirCoDe.Aeronautica.MasterDati.LettoreMasterDatiExcel` |
 | Scrivi Parametro | Data | `AirCoDe.Aeronautica.MasterDati.ServizioScritturaParametro` |
-| Baricentro da masse | Mass | `AirCoDe.Geometria.Masse.CalcolatoreBaricentro` |
-| Baricentro da densita | Mass | `AirCoDe.Geometria.Masse.CalcolatoreBaricentro` |
 | Material | Structure | `AirCoDe.Aeronautica.Strutture.Materiale` |
 | Spar | Structure | `AirCoDe.Aeronautica.Strutture.Longherone` |
 | Skin | Structure | `AirCoDe.Aeronautica.Strutture.Rivestimento` |
 | Wood Wing Structure | Structure | `AirCoDe.Geometria.Strutture.CostruttoreStrutturaLegno` + `Geometria.Masse.MassaPezzo` |
-| Mass Properties | Mass | `AirCoDe.Aeronautica.Strutture.ElementoMassa` |
 | Earth Frame / Body Frame / Wind Frame | Frames | `AirCoDe.Aeronautica.Riferimenti.TerneVelivolo` + `Geometria.Riferimenti.GeometriaTerne`; quota del Wind Frame con `Aeronautica.Aerodinamica.AtmosferaIsa` |
 
 ### Struttura dell'ala

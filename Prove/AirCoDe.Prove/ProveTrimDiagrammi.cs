@@ -177,6 +177,23 @@ internal static class ProveDiagrammiEquilibrati
                        && DiagrammiPrestazioni.Resistenze(dati).Serie.Any(s => s.Ruolo == RuoloSerie.PuntiCalcolati),
             $"{puntiPolare?.Punti.Count} punti (ammissibili {planata.Curva.Ammissibili.Count}) su polare, odografa e resistenze");
 
+        /* Fuori dalle planate calcolate la parabola e un'estrapolazione: tratteggiata, e detta al mouse. */
+        foreach (Diagramma d in new[] { diagrammaPolare, DiagrammiPrestazioni.Odografa(dati) })
+        {
+            SerieDiagramma piena = d.Serie.First(s => s.Ruolo == RuoloSerie.Principale);
+            SerieDiagramma[] fuori = [.. d.Serie.Where(s => s.Ruolo == RuoloSerie.FuoriCampo)];
+            double cdVeloce = polare.CD(fit.CLMinimo);
+            PuntoPolare veloce = polare.Punto("", fit.CLMinimo);
+            double inizio = d == diagrammaPolare ? cdVeloce : veloce.VelocitaOrizzontale;
+            esito.Verifica($"{d.Titolo}: linea piena solo fra le planate in trim, il resto tratteggiato",
+                Math.Abs(piena.Punti[0].X - inizio) < 1e-9 && fuori.Length >= 1 && fuori.All(s => s.Punti.All(p => p.Descrizione.StartsWith("EXTRAPOLATED")))
+                && !piena.Punti.Any(p => p.Descrizione.Contains("EXTRAPOLATED")) && Math.Abs(fuori[0].Punti[^1].X - piena.Punti[0].X) < 1e-9,
+                $"piena CL {fit.CLMinimo:0.000} - {fit.CLMassimo:0.000}, {fuori.Length} tratto/i fuori campo");
+        }
+        esito.Verifica("gamma nei diagrammi: positivo in discesa come in Glide Trim",
+            diagrammaPolare.PuntiNotevoli.First(p => p.Nome == "Emax").Punto.Descrizione.Contains($"gamma = {emax.GammaDiscesa * 180 / Math.PI:0.00} deg (down)") && emax.GammaDiscesa > 0,
+            $"{emax.GammaDiscesa * 180 / Math.PI:0.00} deg");
+
         /* Scarto del fit sui punti veri: quanto la parabola segue le planate in trim. */
         double scartoFit = planata.Curva.Ammissibili.Max(p => Math.Abs(polare.CD(p.CL) / p.CD - 1));
         esito.Verifica("parabola equilibrata vs punti in trim (CD)", scartoFit < 0.02, $"scarto relativo max su CD {scartoFit:0.0e+0}, rms {fit.ScartoQuadraticoMedio:0.0e+0}");

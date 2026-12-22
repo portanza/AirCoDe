@@ -1,0 +1,133 @@
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Text;
+
+namespace AirCoDe.Aeronautica.OpenVsp;
+
+/// <summary>
+/// Esegue un programma a riga di comando senza finestra, con tempo massimo e annullamento.
+/// </summary>
+/// <remarks>
+/// Input: eseguibile, argomenti, cartella di lavoro, secondi massimi, gettone di annullamento.
+/// Output: <see cref="EsitoVspScript"/> con il testo stampato.
+/// Garanzie, perche chi chiama non resti mai fermo:
+///   annullamento: il programma e i suoi figli vengono chiusi e si lancia OperationCanceledException;
+///   tempo scaduto: vengono chiusi e l'esito e non riuscito, con quello che era gia stato stampato;
+///   programma finito ma un figlio tiene aperta l'uscita: si aspetta <see cref="SecondiUscita"/> e si prosegue;
+///   chiusura di Rhino durante il calcolo: vengono chiusi anche loro.
+/// </remarks>
+public static class EsecutoreProcesso
+{
+    /// <summary>Attesa massima, a programma finito, delle ultime righe stampate [s].</summary>
+    public const double SecondiUscita = 5.0;
+
+    /// <summary>Intervallo fra due controlli dell'annullamento [ms].</summary>
+    private const int PassoControllo = 100;
+
+    /// <summary>Esegue il programma e aspetta che finisca, scada il tempo o arrivi l'annullamento.</summary>
+    public static EsitoVspScript Esegui(string eseguibile, IEnumerable<string> argomenti, string cartellaLavoro,
+        double secondiMassimi, CancellationToken annullamento = default)
+    {
+        annullamento.ThrowIfCancellationRequested();
+
+        ProcessStartInfo avvio = new(eseguibile)
+        {
+            WorkingDirectory = cartellaLavoro,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+        };
+        foreach (string argomento in argomenti)
+            avvio.ArgumentList.Add(argomento);
+
+        /* Le due uscite si raccolgono a righe mentre il programma gira: leggendone una sola, un'uscita
+           lunga sull'altra riempirebbe il canale e il programma si bloccherebbe. */
+        StringBuilder uscita = new(), errori = new();
+        using ManualResetEventSlim fineUscita = new(), fineErrori = new();
+        using Process processo = new() { StartInfo = avvio };
+        processo.OutputDataReceived += (_, riga) => Raccogli(uscita, riga.Data, fineUscita);
+        processo.ErrorDataReceived += (_, riga) => Raccogli(errori, riga.Data, fineErrori);
+
+        try
+        {
+            processo.Start();
+        }
+        catch (Win32Exception eccezione)
+        {
+            return new EsitoVspScript(false, -1, $"{Path.GetFileName(eseguibile)} non si avvia: {eccezione.Message}");
+        }
+
+        void ChiudiConRhino(object? mittente, EventArgs evento) => Chiudi(processo);
+        AppDomain.CurrentDomain.ProcessExit += ChiudiConRhino;
+        try
+        {
+            processo.BeginOutputReadLine();
+            processo.BeginErrorReadLine();
+
+            Stopwatch orologio = Stopwatch.StartNew();
+            while (!processo.WaitForExit(PassoControllo))
+            {
+                if (annullamento.IsCancellationRequested)
+                {
+                    Chiudi(processo);
+                    throw new OperationCanceledException(annullamento);
+                }
+
+                if (orologio.Elapsed.TotalSeconds > secondiMassimi)
+                {
+                    Chiudi(processo);
+                    string parziale = Testo(uscita, errori);
+                    string motivo = $"{Path.GetFileNameWithoutExtension(eseguibile)} non ha finito entro {secondiMassimi:0.#} s ed e stato fermato.";
+                    return new EsitoVspScript(false, -1, parziale.Length > 0 ? parziale + Environment.NewLine + motivo : motivo);
+                }
+            }
+
+            TimeSpan attesa = TimeSpan.FromSeconds(SecondiUscita);
+            if (fineUscita.Wait(attesa))
+                fineErrori.Wait(attesa);
+
+            return new EsitoVspScript(processo.ExitCode == 0, processo.ExitCode, Testo(uscita, errori));
+        }
+        finally
+        {
+            AppDomain.CurrentDomain.ProcessExit -= ChiudiConRhino;
+        }
+    }
+
+    /// <summary>Aggiunge una riga stampata; riga nulla = canale chiuso.</summary>
+    private static void Raccogli(StringBuilder testo, string? riga, ManualResetEventSlim fine)
+    {
+        if (riga is null)
+        {
+            try { fine.Set(); }
+            catch (ObjectDisposedException) { /* il canale si e chiuso dopo che si era smesso di aspettarlo */ }
+            return;
+        }
+
+        lock (testo) testo.AppendLine(riga);
+    }
+
+    /// <summary>Uscita e poi errori, in un solo testo.</summary>
+    private static string Testo(StringBuilder uscita, StringBuilder errori)
+    {
+        string prima, seconda;
+        lock (uscita) prima = uscita.ToString();
+        lock (errori) seconda = errori.ToString();
+        return (prima + Environment.NewLine + seconda).Trim();
+    }
+
+    /// <summary>Chiude il programma e i suoi figli (vspscript avvia vspaero) e aspetta che siano finiti.</summary>
+    private static void Chiudi(Process processo)
+    {
+        try
+        {
+            processo.Kill(entireProcessTree: true);
+            processo.WaitForExit(5000);
+        }
+        catch (Exception eccezione) when (eccezione is InvalidOperationException or Win32Exception or AggregateException or NotSupportedException)
+        {
+            // Gia finito, o in chiusura: non c'e altro da fermare.
+        }
+    }
+}

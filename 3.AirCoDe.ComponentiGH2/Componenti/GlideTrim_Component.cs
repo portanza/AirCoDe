@@ -101,7 +101,7 @@ public sealed class GlideTrim_Component : ComponenteAirCoDe
         /* 6 */ inputs.AddNumber("CL max", "CLmax",
             "Maximum lift coefficient of the aircraft (given: the VLM does not predict stall). Glides above it are not admissible.\n(CL massimo del velivolo, dato assegnato: il VLM non vede lo stallo. Le planate sopra non sono ammissibili.)").Set(1.5);
         /* 7 */ inputs.AddNumber("Centre of Gravity X", "XCG",
-            "Longitudinal CG position in m, OpenVSP frame (X towards the tail): the moment reference of the table. Optional: gives Neutral Point X.\n(Ascissa del baricentro in m, terna OpenVSP, X verso la coda: il polo dei momenti della tabella. Facoltativa: serve a Neutral Point X.)",
+            "Longitudinal CG position in m, OpenVSP frame (X towards the tail): the moment reference of the table. Optional: a table from VSPAERO Polar already has it (the Wind Frame origin). It only locates Neutral Point X: to move the CG, move the Wind Frame.\n(Ascissa del baricentro in m, terna OpenVSP, X verso la coda: il polo dei momenti della tabella. Facoltativa: la tabella di VSPAERO Polar la contiene gia, e l'origine del Wind Frame. Serve solo a collocare Neutral Point X: per spostare il baricentro si sposta il Wind Frame.)",
             Access.Item, Requirement.MayBeMissing);
     }
 
@@ -128,7 +128,7 @@ public sealed class GlideTrim_Component : ComponenteAirCoDe
         /* 14 */ outputs.AddNumber("Min Sink Speed", "VVzmin", "Speed of minimum sink in m/s.\n(Velocita di volo della discesa minima in m/s.)");
         /* 15 */ outputs.AddText("Summary", "Sum", "Data used, one line per speed with the reasons of non admissible glides, notable points.\n(Dati usati, una riga per velocita con i motivi delle planate non ammissibili, punti notevoli.)", Access.Twig);
         /* 16 */ outputs.AddNumber("Neutral Point X", "XNP",
-            "Stick-fixed neutral point x_NP = x_CG + SM cref in m, OpenVSP frame, at the trim elevator of each speed. Needs Centre of Gravity X.\n(Punto neutro a comandi bloccati in m, terna OpenVSP, al delta_e di trim di ogni velocita. Serve Centre of Gravity X.)", Access.Twig);
+            "Stick-fixed neutral point x_NP = x_CG + SM cref in m, OpenVSP frame, at the trim elevator of each speed. Needs the CG, from the table or from Centre of Gravity X.\n(Punto neutro a comandi bloccati in m, terna OpenVSP, al delta_e di trim di ogni velocita. Serve il baricentro, dalla tabella o da Centre of Gravity X.)", Access.Twig);
         /* 17 */ outputs.AddNumber("Static Margin", "SM",
             "Static margin SM = -(dCm/dalpha) / (dCL/dalpha) as a fraction of cref, at the trim elevator of each speed; positive = stable.\n(Margine statico in frazione di cref al delta_e di trim di ogni velocita; positivo = stabile.)", Access.Twig);
     }
@@ -148,7 +148,16 @@ public sealed class GlideTrim_Component : ComponenteAirCoDe
         if (!accesso.GetItemArray(IngressoVelocita, out double[] velocita) || velocita.Length == 0) return;
         accesso.GetItem(IngressoDeltaCD0, out double deltaCD0);
         accesso.GetItem(IngressoCLmax, out double clMax);
-        double? baricentroX = accesso.GetItem(IngressoBaricentro, out double valoreBaricentro) ? valoreBaricentro : null;
+        double? baricentroX = tabellaData.AscissaPolo;
+        if (accesso.GetItem(IngressoBaricentro, out double valoreBaricentro))
+        {
+            /* I Cm della tabella valgono attorno al suo polo: un altro baricentro darebbe un punto neutro sbagliato. */
+            if (baricentroX is double polo && Math.Abs(polo - valoreBaricentro) > 1e-3)
+                diagnostica.Avviso("Centre of Gravity X", string.Format(CultureInfo.InvariantCulture,
+                    "I momenti della tabella sono riferiti a X = {0:0.###} m, non a {1:0.###} m: uso {0:0.###}. Per spostare il baricentro sposta l'origine del Wind Frame e ricalcola la polare.", polo, valoreBaricentro));
+            else
+                baricentroX = valoreBaricentro;
+        }
 
         TabellaAerodinamica tabella = deltaCD0 != 0.0 ? tabellaData.ConDeltaCD0(tabellaData.DeltaCD0 + deltaCD0) : tabellaData;
         IReadOnlyList<string> problemiTabella = tabella.Valida();
@@ -206,8 +215,12 @@ public sealed class GlideTrim_Component : ComponenteAirCoDe
         IReadOnlyList<PuntoPlanata> punti = planata.Curva.Punti;
         if (planata.Curva.Ammissibili.Count == 0)
             diagnostica.Avviso("Glide Trim", "Nessuna planata ammissibile: guarda i motivi in Summary (velocita, CL max, campo della tabella).");
-        foreach (PuntoNeutro problematico in planata.PuntiNeutri.OfType<PuntoNeutro>().Where(p => p.Valida().Count > 0).Take(1))
-            diagnostica.Avviso("Neutral Point", string.Join(" ", problematico.Valida()));
+        /* Solo sulle planate ammissibili: le altre stanno fuori dai dati per definizione, e lo dice gia Summary. */
+        PuntoNeutro[] problematici = [.. planata.PuntiNeutri.Where((p, i) => punti[i].Ammissibile && p is not null && p.Valida().Count > 0).Select(p => p!)];
+        if (problematici.Length > 0)
+            diagnostica.Avviso("Neutral Point", $"{problematici.Length} planate ammissibili: " + string.Join(" ", problematici[0].Valida()));
+        if (planata.PuntiNeutri.Where((p, i) => punti[i].Ammissibile).Any(p => p?.MargineStatico <= 0.0))
+            diagnostica.Avviso("Static Margin", "Margine statico nullo o negativo: il velivolo e staticamente instabile con questo baricentro.");
 
         #endregion
 

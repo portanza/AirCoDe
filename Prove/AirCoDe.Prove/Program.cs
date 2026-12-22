@@ -29,6 +29,7 @@ ProveDiagrammiEquilibrati.Esegui(esito);
 ProveVspAero.Esegui(esito);
 ProveFusoliera.Esegui(esito);
 ProveCaricoApertura.Esegui(esito);
+ProveCalcolo.Esegui(esito);
 
 Console.WriteLine();
 Console.WriteLine($"PROVE: {esito.Passate} passate, {esito.Fallite} fallite.");
@@ -528,6 +529,15 @@ internal static class ProveFusoliera
             && livelloMare.Contains($"\"Temperature\", {{{temperatura.ToString("R", CultureInfo.InvariantCulture)}}}"),
             $"T da a = 340.294 m/s: {temperatura:0.####} K");
 
+        CondizioneVolo rhoData = inQuota with { Corrente = inQuota.Corrente with { Rho = 1.1 } };
+        string conRho = ScrittoreScriptVspAero.ScriviPolare([ala], rhoData, 0, 4, 2, [], null, cartella, nomeFile: "f", fusoliera: ellissoide).Testo;
+        esito.Verifica("script: quota e Rho insieme, ParasiteDrag usa la stessa Rho di VSPAERO",
+            conRho.Contains("\"Density\", {1.1}") && !conRho.Contains("ATMOS_TYPE_US_STANDARD_1976") && conRho.Contains("ingressoRho( 1, 1.1 )"), "1.1 kg/m3");
+        string senzaFusoliera = ScrittoreScriptVspAero.ScriviPolare([ala], inQuota, 0, 4, 2, [], null, cartella, nomeFile: "f").Testo;
+        esito.Verifica("script: superfici da sole (SET_SHOWN) prima di tutto il modello, solo con la fusoliera",
+            sottile.IndexOf("AIRCODE;PARASITE_ALONE;") is int primaRiga && primaRiga > 0 && primaRiga < sottile.IndexOf("AIRCODE;PARASITE;")
+            && sottile.Contains("\"GeomSet\", {SET_SHOWN}") && !senzaFusoliera.Contains("PARASITE_ALONE") && senzaFusoliera.Contains("AIRCODE;PARASITE;"), "2 analisi / 1");
+
         string messaggio = "";
         try { ScrittoreScriptVspAero.ScriviPolare([ala], inQuota, 0, 4, 2, [], null, cartella, fusoliera: ellissoide with { Nome = "ala" }); }
         catch (ArgumentException eccezione) { messaggio = eccezione.Message; }
@@ -556,6 +566,21 @@ internal static class ProveFusoliera
             parassita is not null && parassita.Voci.Count == 2 && parassita.Voci[1].Nome == "Fus;oliera" && !parassita.Voci[1].SuperficiePortante
             && Math.Abs(parassita.CDCorpi - 2.803e-3) < 1e-15 && Math.Abs(parassita.CDSuperficiPortanti - 9.343e-3) < 1e-15 && Math.Abs(differenza - 2.803e-3) < 1e-12,
             parassita is null ? string.Join(" | ", problemi) : $"{parassita}; CD della tabella +{differenza:0.000000}");
+
+        /* Numeri veri di OpenVSP (21 dic 2026): ala da sola Swet 25.006 m2, CD 0.0099707; con la fusoliera 23.433 e 0.0093434. */
+        string sola = " AIRCODE;PARASITE_ALONE;Wing;2.500610594348e+01;9.5e-01;1.0e-01;1.206e+00;1.662e+06;0;4.073e-03;1;9.970655714078e-03;Ala";
+        PolareVspAero? completa = PolareVspAero.Leggi(string.Join("\n", righe.Append(sola)), out _);
+        double frazione = completa?.Parassita?.FrazioneNascosta ?? double.NaN;
+        esito.Verifica("attrito dell'ala dentro la fusoliera: tolto dal CD0 aggiunto",
+            Math.Abs(frazione - (1 - 9.343e-3 / 9.970655714078e-3)) < 1e-12 && Math.Abs(completa!.CD0Aggiunto - (2.803e-3 - frazione * 1.7e-2)) < 1e-12,
+            $"{frazione * 100:0.0}% dell'ala (Swet {(1 - 23.433 / 25.006) * 100:0.0}%), CD0 aggiunto {completa?.CD0Aggiunto:0.000000}");
+        esito.Verifica("senza il calcolo delle sole superfici, o con altre superfici: nessuna correzione",
+            polare!.CDNascosto == 0.0 && Math.Abs(polare.CD0Aggiunto - 2.803e-3) < 1e-15
+            && PolareVspAero.Leggi(string.Join("\n", righe.Append(sola.Replace(";Ala", ";Altra"))), out _)!.CDNascosto == 0.0, "0");
+        PolareVspAero? conNan = PolareVspAero.Leggi(string.Join("\n", righe).Replace("2.803e-03;Fus", "nan;Fus"), out _);
+        esito.Verifica("componente con valori non numerici: contato, non taciuto",
+            conNan?.Parassita is { RigheScartate: 1, Voci.Count: 1 }, $"{conNan?.Parassita?.RigheScartate} riga");
+        esito.Verifica("la tabella porta il baricentro della polare", polare.Tabella(0.001).ConDeltaCD0(0.002).AscissaPolo == 0.4, "x_G 0.4 m");
 
         PolareVspAero? senza = PolareVspAero.Leggi(string.Join("\n", righe.Take(5)), out _);
         esito.Verifica("Leggi: senza righe PARASITE la polare resta, Parassita null", senza is not null && senza.Parassita is null, senza?.ToString() ?? "polare non letta");

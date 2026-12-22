@@ -24,6 +24,12 @@ namespace AirCoDe.Componenti;
 [IoId("9a3e5c71-4d2b-4f8a-b6c0-2e7d1a9f4b33")]
 public sealed class OpenVspExport_Component : ComponenteAirCoDe
 {
+    /// <summary>Calcolo in secondo piano: sopravvive all'annullamento della soluzione, non al cambio degli ingressi.</summary>
+    private readonly CalcoloInCorso<EsitoVspScript> _calcolo = new();
+
+    /// <inheritdoc />
+    protected override void FermaCalcoli() => _calcolo.Ferma();
+
     public OpenVspExport_Component()
         : base(
             "OpenVSP Wing Export",
@@ -84,10 +90,18 @@ public sealed class OpenVspExport_Component : ComponenteAirCoDe
         List<string> diario = [];
 
         string script = ScrittoreScriptVsp.Scrivi(ala, percorsoVsp3);
-        File.WriteAllText(percorsoScript, script);
+        /* Lo stesso script gia in esecuzione (pulsante Run premuto e rilasciato) non si riscrive:
+           vspscript lo sta leggendo. Si aspetta il suo esito anche con Run spento. */
+        string chiave = string.Join("\n", percorsoScript, cartellaOpenVsp, script);
+        bool inCorso = _calcolo.Contiene(chiave);
+        if (!inCorso)
+        {
+            _calcolo.Ferma();
+            File.WriteAllText(percorsoScript, script);
+        }
         diario.Add($"Script scritto: {percorsoScript}");
 
-        if (esegui)
+        if (esegui || inCorso)
         {
             if (string.IsNullOrWhiteSpace(cartellaOpenVsp))
             {
@@ -95,7 +109,8 @@ public sealed class OpenVspExport_Component : ComponenteAirCoDe
             }
             else
             {
-                EsitoVspScript esito = EsecutoreVspScript.Esegui(cartellaOpenVsp, percorsoScript);
+                EsitoVspScript esito = _calcolo.Attendi(chiave,
+                    arresto => EsecutoreVspScript.Esegui(cartellaOpenVsp, percorsoScript, annullamento: arresto), annullamento);
                 diario.Add(esito.Riuscita ? $"Modello salvato: {percorsoVsp3}" : $"vspscript terminato con codice {esito.CodiceUscita}.");
                 diario.AddRange(esito.Uscita.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
 

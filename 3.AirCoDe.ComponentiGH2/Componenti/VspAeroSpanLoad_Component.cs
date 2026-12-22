@@ -50,6 +50,12 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
 
     #endregion
 
+    /// <summary>Calcolo in secondo piano: sopravvive all'annullamento della soluzione, non al cambio degli ingressi.</summary>
+    private readonly CalcoloInCorso<(EsitoVspScript Esito, string? TestoPolare)> _calcolo = new();
+
+    /// <inheritdoc />
+    protected override void FermaCalcoli() => _calcolo.Ferma();
+
     public VspAeroSpanLoad_Component()
         : base(
             "VSPAERO Span Load",
@@ -208,10 +214,18 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
         string percorsoVsp3 = System.IO.Path.Combine(cartellaLavoro, "AirCoDe_VSPAERO.vsp3");
         string script = ScrittoreScriptVspAero.ScriviCaricoApertura(ala, condizione, percorsoVsp3, Math.Max(strisce, 2), calcolaDerivate: stabilita || condizione.InVirata, altreSuperfici: altre);
 
-        if (script != _scriptCalcolato)
+        if (script == _scriptCalcolato)
         {
-            if (!esegui)
+            /* Ingressi tornati quelli dell'ultimo calcolo: uno eventualmente in corso non serve piu. */
+            _calcolo.Ferma();
+        }
+        else
+        {
+            /* Un calcolo gia in corso con questi stessi ingressi si aspetta anche con Run spento:
+               e quello avviato premendo il pulsante, che nel frattempo e stato rilasciato. */
+            if (!esegui && !_calcolo.Contiene(script))
             {
+                _calcolo.Ferma();
                 diagnostica.Avviso("Run", "Ala o condizioni cambiate: attiva Run per calcolare con VSPAERO.");
                 return;
             }
@@ -222,7 +236,7 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
                 return;
             }
 
-            if (!Calcola(script, cartellaOpenVsp, cartellaLavoro, diagnostica))
+            if (!Calcola(script, cartellaOpenVsp, cartellaLavoro, diagnostica, annullamento))
                 return;
         }
 
@@ -232,7 +246,7 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
         /* L'ala e il foglio 1. Ai bordi delle superfici mobili le due strisce a cavallo del bordo si
            fondono, conservando la portanza (artefatto del reticolo: RisultatoCaricoApertura.ConBordiUniti).
            Con altre superfici il CLtot di VSPAERO e del velivolo: quello dell'ala si integra dalle sue strisce. */
-        RisultatoCaricoApertura risultato = risultatoTotale.DelFoglio(1).ConBordiUniti(BordiMobili(ala));
+        RisultatoCaricoApertura risultato = ConBordiUniti(risultatoTotale.DelFoglio(1), ala, diagnostica);
         if (altre.Count > 0 && risultato.Forze(pressioneDinamica) is { } forzeAla)
             risultato = risultato with { CL = forzeAla.Portanza / (pressioneDinamica * CaratteristicheAla.Calcola(ala).Superficie) };
 
@@ -318,7 +332,7 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
         {
             DefinizioneAla altra = altre[k];
             string pedice = Math.Abs(Math.Abs(altra.RotazioneXGradi) - 90.0) < 1.0 ? "V" : "H";
-            RisultatoCaricoApertura caricoAltra = risultatoTotale.DelFoglio(k + 2).ConBordiUniti(BordiMobili(altra));
+            RisultatoCaricoApertura caricoAltra = ConBordiUniti(risultatoTotale.DelFoglio(k + 2), altra, diagnostica);
             if (caricoAltra.Stazioni.Count == 0)
             {
                 diagnostica.Avviso("Other Surfaces", $"{altra.Nome}: VSPAERO non ha restituito strisce per questa superficie.");
@@ -427,6 +441,31 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
     #region Bordi delle superfici mobili
 
     /// <summary>
+    /// Carico di una superficie con le strisce troncate ai bordi delle superfici mobili fuse alle vicine.
+    /// </summary>
+    /// <remarks>
+    /// Input: strisce della sola superficie, sua definizione, diagnostica. Output: il carico da
+    /// disegnare (<see cref="RisultatoCaricoApertura.ConBordiUniti"/>), con un avviso se restano
+    /// strisce troncate. Le superfici verticali restano come sono: di loro si usano solo le forze,
+    /// che sono gia giuste.
+    /// </remarks>
+    private static RisultatoCaricoApertura ConBordiUniti(RisultatoCaricoApertura carico, DefinizioneAla superficie, IDiagnostica diagnostica)
+    {
+        if (Math.Abs(superficie.RotazioneXGradi) > 1.0)
+            return carico;
+
+        IReadOnlyList<SezioneAla> sezioni = CalcolatoreSezioniAla.Calcola(superficie);
+        double Corda(double y) => CaricoApertura.Stazione(sezioni, y).Corda;
+
+        RisultatoCaricoApertura unito = carico.ConBordiUniti(BordiMobili(superficie), Corda);
+        int troncate = unito.StrisceTroncate(Corda);
+        if (troncate > 0)
+            diagnostica.Avviso("Lift Distribution",
+                $"{superficie.Nome}: {troncate} strisce di VSPAERO non coprono tutta la corda e il loro carico non e attendibile (il totale lo e). Cambia Span Strips o i bordi delle superfici mobili.");
+        return unito;
+    }
+
+    /// <summary>
     /// Posizioni Y (terna OpenVSP, metri) dei bordi interni ed esterni delle superfici mobili.
     /// </summary>
     /// <remarks>
@@ -473,16 +512,25 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
     /// Scrive lo script, lo esegue e conserva il risultato come ultimo calcolo.
     /// </summary>
     /// <remarks>
-    /// Input: testo dello script, cartella di OpenVSP, cartella di lavoro, diagnostica.
+    /// Input: testo dello script, cartella di OpenVSP, cartella di lavoro, diagnostica, annullamento.
     /// Output: true se ci sono risultati leggibili; altrimenti false con errore e diario.
+    /// Il calcolo gira in secondo piano (<see cref="CalcoloInCorso{T}"/>): se la soluzione viene
+    /// annullata il componente si libera subito e il calcolo resta disponibile per la prossima.
     /// </remarks>
-    private bool Calcola(string script, string cartellaOpenVsp, string cartellaLavoro, IDiagnostica diagnostica)
+    private bool Calcola(string script, string cartellaOpenVsp, string cartellaLavoro, IDiagnostica diagnostica, CancellationToken annullamento)
     {
-        Directory.CreateDirectory(cartellaLavoro);
         string percorsoScript = System.IO.Path.Combine(cartellaLavoro, "AirCoDe_VSPAERO.vspscript");
-        File.WriteAllText(percorsoScript, script);
+        string percorsoPolare = System.IO.Path.Combine(cartellaLavoro, "AirCoDe_VSPAERO.polar");
 
-        EsitoVspScript esito = EsecutoreVspScript.Esegui(cartellaOpenVsp, percorsoScript, secondiMassimi: 600);
+        (EsitoVspScript esito, string? testoPolare) = _calcolo.Attendi(script, arresto =>
+        {
+            Directory.CreateDirectory(cartellaLavoro);
+            File.WriteAllText(percorsoScript, script);
+            /* Via la polare del calcolo precedente: se questo non la scrive, non si legge quella vecchia. */
+            File.Delete(percorsoPolare);
+            EsitoVspScript eseguito = EsecutoreVspScript.Esegui(cartellaOpenVsp, percorsoScript, secondiMassimi: 600, arresto);
+            return (eseguito, File.Exists(percorsoPolare) ? File.ReadAllText(percorsoPolare) : null);
+        }, annullamento);
 
         List<string> diario = [$"Script: {percorsoScript}"];
         diario.AddRange(esito.Uscita.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
@@ -503,8 +551,7 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
         }
 
         /* Coefficienti globali dal .polar che VSPAERO scrive accanto al modello. */
-        string percorsoPolare = System.IO.Path.Combine(cartellaLavoro, "AirCoDe_VSPAERO.polar");
-        _coefficientiCalcolati = File.Exists(percorsoPolare) ? LettorePolareVspAero.Leggi(File.ReadAllText(percorsoPolare)) : null;
+        _coefficientiCalcolati = testoPolare is null ? null : LettorePolareVspAero.Leggi(testoPolare);
         if (_coefficientiCalcolati is null)
             diario.Add($"Polare non letta: {percorsoPolare}");
 

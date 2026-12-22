@@ -35,6 +35,7 @@ public abstract class ComponenteAirCoDe : Component
     protected ComponenteAirCoDe(string nome, string descrizione, string sezione)
         : base(new Nomen(nome, descrizione, Capitolo, sezione))
     {
+        AscoltaRimozione();
     }
 
     /// <summary>
@@ -48,7 +49,21 @@ public abstract class ComponenteAirCoDe : Component
     protected ComponenteAirCoDe(IReader reader) : base(reader)
     {
         AggiungiParametriMancanti();
+        AscoltaRimozione();
     }
+
+    /// <summary>Chiama <see cref="FermaCalcoli"/> quando il componente lascia il documento.</summary>
+    private void AscoltaRimozione() => DocumentChanged += (_, _) =>
+    {
+        if (Document is null)
+            FermaCalcoli();
+    };
+
+    /// <summary>
+    /// Ferma i calcoli lunghi avviati dal componente; chiamato quando viene tolto dal documento.
+    /// </summary>
+    /// <remarks>Di base non fa nulla: la ridefiniscono i componenti che lanciano VSPAERO.</remarks>
+    protected virtual void FermaCalcoli() { }
 
     /// <summary>
     /// Nome del file PNG incorporato da usare come icona del componente.

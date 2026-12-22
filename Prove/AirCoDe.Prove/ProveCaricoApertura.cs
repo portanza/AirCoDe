@@ -1,53 +1,148 @@
+using AirCoDe.Aeronautica.Aerodinamica;
 using AirCoDe.Aeronautica.OpenVsp;
 
 namespace AirCoDe.Prove;
 
 /// <summary>
 /// Prove del carico in apertura: separazione per superficie, fusione delle strisce ai bordi delle
-/// superfici mobili, forze dalle strisce. Numeri presi dal calcolo VSPAERO del 21 dic 2026 sull'ala
-/// MDM-01 dell'utente (24 strisce, alettone 60-95%, alfa 4.1, q 737.5 Pa).
+/// superfici mobili, forze dalle strisce.
 /// </summary>
+/// <remarks>
+/// Strisce vere: calcolo VSPAERO del 22 dic 2026 sull'ala dell'utente (semiala destra, 24 strisce,
+/// alettone da 60 a 95%, cerniera al 75%, alfa 4.1, S 15.7378 m2, CLtot 0.471766, CDtot 0.0194795),
+/// copiate dal file .lod.
+/// </remarks>
 internal static class ProveCaricoApertura
 {
+    private const double Superficie = 15.7378, CLtot = 0.471766, CDtot = 0.0194795;
+
+    /// <summary>Corda dell'ala del calcolo: 6.75 m da 1.72 a 0.58, poi 0.28 m da 0.58 a 0.18.</summary>
+    private static double Corda(double y)
+    {
+        y = Math.Abs(y);
+        return y <= 6.75 ? 1.72 + (0.58 - 1.72) * y / 6.75 : 0.58 + (0.18 - 0.58) * (y - 6.75) / 0.28;
+    }
+
+    private static readonly StazioneCarico[] SemialaDestra =
+    [
+        new(0.14674, 0.43142, 0.00762, 1, 4.2360, -0.0296, 0.29348, 0.49751, 0.02024),
+        new(0.44022, 0.44073, 0.00741, 1, 4.1886, -0.0288, 0.29348, 0.48296, 0.02014),
+        new(0.73370, 0.44864, 0.00718, 1, 4.1412, -0.0279, 0.29348, 0.46842, 0.02002),
+        new(1.02717, 0.45554, 0.00698, 1, 4.0938, -0.0271, 0.29348, 0.45387, 0.01991),
+        new(1.32065, 0.46190, 0.00663, 1, 4.0464, -0.0263, 0.29348, 0.43932, 0.01967),
+        new(1.61413, 0.46735, 0.00648, 1, 3.9989, -0.0255, 0.29348, 0.42478, 0.01961),
+        new(1.90761, 0.47222, 0.00616, 1, 3.9515, -0.0246, 0.29348, 0.41023, 0.01940),
+        new(2.20109, 0.47647, 0.00594, 1, 3.9041, -0.0238, 0.29348, 0.39569, 0.01927),
+        new(2.49457, 0.48085, 0.00556, 1, 3.8567, -0.0230, 0.29348, 0.38114, 0.01900),
+        new(2.78804, 0.48456, 0.00543, 1, 3.8093, -0.0222, 0.29348, 0.36659, 0.01898),
+        new(3.08152, 0.48792, 0.00523, 1, 3.7619, -0.0213, 0.29348, 0.35205, 0.01887),
+        new(3.37500, 0.49100, 0.00507, 1, 3.7145, -0.0205, 0.29348, 0.33750, 0.01883),
+        new(3.66848, 0.49447, 0.00505, 1, 3.6671, -0.0197, 0.29348, 0.32295, 0.01892),
+        new(3.96196, 0.49774, 0.00506, 1, 3.6196, -0.0188, 0.29348, 0.30841, 0.01905),
+        new(4.16335, 0.11475, 0.00933, 1, 3.5871, -0.0183, 0.10930, 0.02307, 0.06231),
+        new(4.31009, 0.78020, 0.00666, 1, 3.5634, -0.0179, 0.18553, 0.18441, 0.02075),
+        new(4.54891, 0.49871, 0.00466, 1, 3.5248, -0.0172, 0.29348, 0.27931, 0.01887),
+        new(4.84239, 0.49890, 0.00461, 1, 3.4774, -0.0164, 0.29348, 0.26477, 0.01895),
+        new(5.13587, 0.49750, 0.00451, 1, 3.4300, -0.0155, 0.29348, 0.25022, 0.01897),
+        new(5.42935, 0.49405, 0.00471, 1, 3.3826, -0.0147, 0.29348, 0.23568, 0.01928),
+        new(5.72283, 0.48805, 0.00533, 1, 3.3351, -0.0139, 0.29348, 0.22113, 0.02002),
+        new(6.01630, 0.47619, 0.00561, 1, 3.2877, -0.0131, 0.29348, 0.20658, 0.02039),
+        new(6.30978, 0.45551, 0.00641, 1, 3.2403, -0.0122, 0.29348, 0.19204, 0.02125),
+        new(6.56751, 0.55013, 0.01252, 1, 3.1987, -0.0115, 0.21950, 0.13425, 0.02731),
+        new(6.71425, -0.06719, -0.01554, 1, 3.1750, -0.0111, 0.07150, 0.00870, 0.02471),
+        new(6.82000, 0.39694, 0.00416, 1, 3.1476, -0.0106, 0.14000, 0.06720, 0.01947),
+        new(6.96000, 0.51183, -0.00253, 1, 3.1044, -0.0098, 0.14000, 0.03920, 0.01465),
+    ];
+
     public static void Esegui(Esito esito)
     {
         Esito.Titolo("Carico in apertura: bordi delle superfici mobili e forze");
 
-        /* Strisce vere attorno al bordo interno dell'alettone (Y 4.218): due normali e la coppia a cavallo. */
-        StazioneCarico[] stazioni =
+        StazioneCarico[] intera = [.. SemialaDestra.Select(s => s with { Y = -s.Y }).Reverse(), .. SemialaDestra];
+        RisultatoCaricoApertura vero = new(CLtot, intera, 0.8815);
+        double[] bordi = [0.60 * 7.03, -0.60 * 7.03, 0.95 * 7.03, -0.95 * 7.03];
+
+        #region Calcolo vero, alettone non allineato alle strisce
+
+        esito.Verifica("strisce troncate riconosciute: una per bordo", vero.StrisceTroncate(Corda) == 4, $"{vero.StrisceTroncate(Corda)}");
+
+        RisultatoCaricoApertura fusa = vero.ConBordiUniti(bordi, Corda);
+        esito.Verifica("quattro coppie fuse, nessuna striscia troncata rimasta",
+            fusa.Stazioni.Count == intera.Length - 4 && fusa.StrisceTroncate(Corda) == 0, $"{intera.Length} -> {fusa.Stazioni.Count} strisce");
+
+        /* Il disegno usa cl per la corda VERA alla stazione: e quello che deve stare sulla curva. */
+        foreach (double bordo in bordi)
+        {
+            int i = Enumerable.Range(0, fusa.Stazioni.Count).MinBy(k => Math.Abs(fusa.Stazioni[k].Y - bordo));
+            double Carico(int k) => fusa.Stazioni[k].Cl * Corda(fusa.Stazioni[k].Y);
+            double basso = Math.Min(Carico(i - 1), Carico(i + 1)), alto = Math.Max(Carico(i - 1), Carico(i + 1));
+            esito.Verifica($"bordo Y {bordo:0.000}: cl*c fuso fra le strisce vicine", Carico(i) >= basso && Carico(i) <= alto,
+                $"{basso:0.000} <= {Carico(i):0.000} <= {alto:0.000}");
+        }
+
+        double ultimo = double.PositiveInfinity;
+        bool decrescente = true;
+        foreach (StazioneCarico s in fusa.Stazioni.Where(s => s.Y > 0))
+        {
+            decrescente &= s.Cl * Corda(s.Y) < ultimo;
+            ultimo = s.Cl * Corda(s.Y);
+        }
+        esito.Verifica("alettone a zero: il carico scende dalla radice all'estremita senza salti", decrescente, "monotono");
+
+        (double Portanza, double ResistenzaIndotta, double Resistenza) prima = vero.Forze(737.5)!.Value, dopo = fusa.Forze(737.5)!.Value;
+        esito.Verifica("L, Di, D conservate", Math.Abs(prima.Portanza - dopo.Portanza) < 1e-9 && Math.Abs(prima.ResistenzaIndotta - dopo.ResistenzaIndotta) < 1e-9
+            && Math.Abs(prima.Resistenza - dopo.Resistenza) < 1e-9, $"L {dopo.Portanza:0.00} N, D {dopo.Resistenza:0.00} N");
+        esito.Verifica("L e D delle strisce = CLtot e CDtot della polare",
+            Math.Abs(dopo.Portanza / (737.5 * Superficie) - CLtot) < 1e-4 && Math.Abs(dopo.Resistenza / (737.5 * Superficie) - CDtot) < 1e-5,
+            $"CL {dopo.Portanza / (737.5 * Superficie):0.00000}, CD {dopo.Resistenza / (737.5 * Superficie):0.000000}");
+
+        double integrato = CaricoApertura.CoefficienteIntegrato([.. fusa.Stazioni.Select(s => (s.Y, s.Cl * Corda(s.Y)))], 0.0, Superficie);
+        esito.Verifica("integrale della curva disegnata = CLtot", Math.Abs(integrato / CLtot - 1) < 2e-3, $"{integrato:0.00000}");
+
+        #endregion
+
+        #region Casi costruiti: bordo comune, gradino vero, bordo allineato, piu superfici
+
+        /* Corda 1 m, strisce larghe 0.3; carico vero 0.5 fuori e 0.8 sul flap (Y 0.7-1.4), poi alettone (1.4-2). */
+        double Uno(double y) => 1.0;
+        RisultatoCaricoApertura deflesso = new(0.6,
         [
-            new(3.962, 0.499, 0.0, 1, 0, 0, 0.293, 0.3084, 0.0),
-            new(4.163, 0.115, 0.0, 1, 0, 0, 0.109, 0.0231, 0.0),
-            new(4.310, 0.782, 0.0, 1, 0, 0, 0.186, 0.1844, 0.0),
-            new(4.549, 0.500, 0.0, 1, 0, 0, 0.293, 0.2793, 0.0),
-            new(7.800, 0.300, 0.0, 2, 0, 0, 0.200, 0.1000, 0.0),
-        ];
-        RisultatoCaricoApertura risultato = new(0.493, stazioni, 0.8815);
+            new(0.15, 0.50, 0.01, 1, 0, 0, 0.3, 0.3, 0.02),
+            new(0.45, 0.50, 0.01, 1, 0, 0, 0.3, 0.3, 0.02),
+            new(0.65, 0.10, 0.01, 1, 0, 0, 0.1, 0.02, 0.02),
+            new(0.80, 0.92, 0.01, 1, 0, 0, 0.2, 0.2, 0.02),
+            new(1.05, 0.80, 0.01, 1, 0, 0, 0.3, 0.3, 0.02),
+            new(1.30, 0.80, 0.01, 1, 0, 0, 0.2, 0.2, 0.02),
+            new(1.45, 0.60, 0.01, 1, 0, 0, 0.1, 0.1, 0.02),
+            new(1.65, 0.60, 0.01, 1, 0, 0, 0.3, 0.3, 0.02),
+            new(0.70, 0.20, 0.01, 2, 0, 0, 0.3, 0.3, 0.02),
+        ], 1.0);
+        RisultatoCaricoApertura flap = deflesso.DelFoglio(1);
+        esito.Verifica("DelFoglio separa le superfici", flap.Stazioni.Count == 8 && deflesso.DelFoglio(2).Stazioni.Count == 1, $"{flap.Stazioni.Count} + 1");
 
-        RisultatoCaricoApertura ala = risultato.DelFoglio(1);
-        esito.Verifica("DelFoglio tiene solo l'ala", ala.Stazioni.Count == 4 && ala.Stazioni.All(s => s.Foglio == 1), $"{ala.Stazioni.Count} stazioni");
+        RisultatoCaricoApertura flapFuso = flap.ConBordiUniti([0.7, 1.4, 1.4], Uno);
+        StazioneCarico alBordo = flapFuso.Stazioni[2];
+        esito.Verifica("flap deflesso: al bordo carico intermedio, larghezza e area vere",
+            flapFuso.Stazioni.Count == 7 && Math.Abs(alBordo.Cl - (0.10 * 0.02 + 0.92 * 0.2) / 0.3) < 1e-12 && Math.Abs(alBordo.Area - 0.3) < 1e-12 && Math.Abs(alBordo.Y - 0.75) < 1e-12,
+            $"cl {alBordo.Cl:0.000} fra 0.500 e 0.800");
+        esito.Verifica("bordo comune flap-alettone allineato: il gradino vero resta", flapFuso.Stazioni[4].Cl == 0.80 && flapFuso.Stazioni[5].Cl == 0.60, "0.80 | 0.60");
+        esito.Verifica("bordo lontano dalla striscia troncata: niente fusione, resta segnalata",
+            flap.ConBordiUniti([1.0], Uno) is { Stazioni.Count: 8 } lontano && lontano.StrisceTroncate(Uno) == 1, "1 troncata");
 
-        RisultatoCaricoApertura fusa = ala.ConBordiUniti([4.218, -4.218]);
-        StazioneCarico unita = fusa.Stazioni[1];
-        double clc = unita.Cl * unita.Area / unita.Larghezza;
-        esito.Verifica("la coppia a cavallo del bordo diventa una striscia", fusa.Stazioni.Count == 3, $"{fusa.Stazioni.Count} stazioni");
-        esito.Verifica("cl*c della striscia fusa sulla curva (0.498)", Math.Abs(clc - 0.498) < 0.005, $"cl*c = {clc:F4}");
-        esito.Verifica("portanza conservata nella fusione",
-            Math.Abs(fusa.Forze(737.5)!.Value.Portanza - ala.Forze(737.5)!.Value.Portanza) < 1e-9,
-            $"{fusa.Forze(737.5)!.Value.Portanza:F3} N");
-        esito.Verifica("nessuna fusione lontano dai bordi", ala.ConBordiUniti([2.0]).Stazioni.Count == 4, "bordo a 2 m");
+        #endregion
 
-        double l = risultato.Forze(737.5)!.Value.Portanza;
-        double atteso = 737.5 * (0.499 * 0.3084 + 0.115 * 0.0231 + 0.782 * 0.1844 + 0.500 * 0.2793 + 0.300 * 0.1);
-        esito.Verifica("L = q * somma(cl dA)", Math.Abs(l - atteso) < 1e-9, $"{l:F3} N");
+        #region Lettura
 
         RisultatoCaricoApertura vecchio = new(0.479, [new StazioneCarico(1.0, 0.5, 0.01)], null);
         esito.Verifica("uscita vecchia senza fogli: DelFoglio non toglie nulla", vecchio.DelFoglio(1).Stazioni.Count == 1, "1 stazione");
-        esito.Verifica("uscita vecchia senza aree: niente forze", vecchio.Forze(737.5) is null, "null");
+        esito.Verifica("uscita vecchia senza aree: niente forze, niente fusione",
+            vecchio.Forze(737.5) is null && vecchio.ConBordiUniti([1.0], Uno).Stazioni.Count == 1 && vecchio.StrisceTroncate(Uno) == 0, "null");
 
         RisultatoCaricoApertura? letto = LettoreUscitaVspAero.Leggi("AIRCODE;CL;0.493\nAIRCODE;LOAD;4.163;0.115;0.001;1;3.6;-0.01;0.109;0.0231;0.012\nAIRCODE;LOAD;1.0;0.45;0.002\n");
         esito.Verifica("il lettore accetta la riga estesa e la vecchia",
             letto is not null && letto.Stazioni.Count == 2 && letto.Stazioni.Any(s => s.Foglio == 1 && Math.Abs(s.Area - 0.0231) < 1e-12),
             $"{letto?.Stazioni.Count} stazioni");
+
+        #endregion
     }
 }

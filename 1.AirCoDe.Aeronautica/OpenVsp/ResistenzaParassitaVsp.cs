@@ -80,8 +80,34 @@ public sealed record ResistenzaParassitaVsp(
     /* Mach (FC_Mach). */
     double Mach,
     /* Superficie di riferimento [m2] (FC_Sref). */
-    double Sref)
+    double Sref,
+    /* Le superfici portanti calcolate senza la fusoliera; null se lo script non le ha stampate. */
+    IReadOnlyList<VoceResistenzaParassita>? SoleSuperfici = null,
+    /* Righe di componenti illeggibili (numeri non finiti): il loro CD manca. */
+    int RigheScartate = 0)
 {
+    /// <summary>
+    /// Frazione dell'attrito delle superfici portanti che sta dentro la fusoliera, da 0 a 1.
+    /// </summary>
+    /// <remarks>
+    /// VSPAERO calcola l'ala intera, anche il pezzo dentro la fusoliera, che l'aria non tocca;
+    /// ParasiteDrag invece taglia le superfici dove si intersecano. Confrontando le superfici da sole e
+    /// con la fusoliera: f = 1 - somma(CD con fusoliera) / somma(CD da sole). Sul modello tipo MDM-01
+    /// (21 dic 2026): Swet dell'ala 25.01 m2 da sola e 23.43 con la fusoliera, f circa 0.06.
+    /// Output: 0 senza fusoliera, o se le superfici dei due calcoli non sono le stesse (righe mancanti).
+    /// </remarks>
+    public double FrazioneNascosta
+    {
+        get
+        {
+            VoceResistenzaParassita[] daSole = [.. (SoleSuperfici ?? []).Where(voce => voce.SuperficiePortante)];
+            if (!daSole.Select(voce => voce.Nome).Order().SequenceEqual(Voci.Where(voce => voce.SuperficiePortante).Select(voce => voce.Nome).Order()))
+                return 0.0;
+            double sole = daSole.Sum(voce => voce.CD);
+            return sole > 0.0 ? Math.Clamp(1.0 - CDSuperficiPortanti / sole, 0.0, 1.0) : 0.0;
+        }
+    }
+
     /// <summary>CD delle superfici portanti secondo ParasiteDrag (solo confronto con il CDo di VSPAERO).</summary>
     public double CDSuperficiPortanti => Voci.Where(voce => voce.SuperficiePortante).Sum(voce => voce.CD);
 
@@ -94,11 +120,12 @@ public sealed record ResistenzaParassitaVsp(
     /// <remarks>
     /// Input: tutto il testo stampato. Output: la resistenza parassita, oppure null se manca la
     /// riga PARASITE_FC (analisi non eseguita o non arrivata alla stampa). Le righe con numeri non
-    /// finiti si saltano.
+    /// finiti si saltano e si contano in RigheScartate.
     /// </remarks>
     public static ResistenzaParassitaVsp? Leggi(string uscita)
     {
-        List<VoceResistenzaParassita> voci = [];
+        List<VoceResistenzaParassita> voci = [], sole = [];
+        int scartate = 0;
         double[]? condizione = null;
         string prefisso = ScrittoreScriptVspAero.Prefisso + ";";
 
@@ -108,15 +135,21 @@ public sealed record ResistenzaParassitaVsp(
                 continue;
 
             string[] campi = riga.Split(';');
-            if (campi[1] == "PARASITE" && campi.Length >= 13 && Numeri(campi, 3, 9) is double[] v)
-                voci.Add(new VoceResistenzaParassita(string.Join(";", campi[12..]), campi[2], v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8]));
+            if (campi[1] is "PARASITE" or "PARASITE_ALONE")
+            {
+                if (campi.Length >= 13 && Numeri(campi, 3, 9) is double[] v)
+                    (campi[1] == "PARASITE" ? voci : sole).Add(new VoceResistenzaParassita(string.Join(";", campi[12..]), campi[2], v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8]));
+                else
+                    scartate++;
+            }
             else if (campi[1] == "PARASITE_FC" && campi.Length >= 8 && Numeri(campi, 2, 6) is double[] c)
                 condizione = c;
         }
 
         return condizione is null
             ? null
-            : new ResistenzaParassitaVsp(voci, condizione[5], condizione[0], condizione[1], condizione[2], condizione[3], condizione[4]);
+            : new ResistenzaParassitaVsp(voci, condizione[5], condizione[0], condizione[1], condizione[2], condizione[3], condizione[4],
+                sole.Count > 0 ? sole : null, scartate);
     }
 
     /// <summary>Legge <paramref name="quanti"/> numeri dal campo <paramref name="primo"/>; null se uno non e un numero finito.</summary>

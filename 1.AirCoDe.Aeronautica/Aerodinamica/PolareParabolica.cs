@@ -5,9 +5,9 @@ namespace AirCoDe.Aeronautica.Aerodinamica;
 /// </summary>
 /// <remarks>
 /// Velocita in m/s. <see cref="Gamma"/> e l'angolo di rampa in radianti, positivo in SALITA:
-/// nel volo librato vale -atan(CD/CL), cioe e negativo in discesa (cosi lo mostrano i diagrammi).
+/// nel volo librato vale -atan(CD/CL), cioe e negativo in discesa.
 /// La convenzione di AirCoDe e degli appunti R19 (r. 549, <see cref="Equilibrio.PuntoPlanata"/>)
-/// e l'angolo di discesa gamma, positivo in DISCESA: e <see cref="GammaDiscesa"/> = -Gamma.
+/// e l'angolo di discesa gamma, positivo in DISCESA: e <see cref="GammaDiscesa"/> = -Gamma, quello che mostrano i diagrammi.
 /// Le velocita valgono 0 se la polare non ha i dati di volo (carico alare e densita).
 /// </remarks>
 public readonly record struct PuntoPolare(

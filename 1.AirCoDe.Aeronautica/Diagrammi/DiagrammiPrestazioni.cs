@@ -53,6 +53,38 @@ public static class DiagrammiPrestazioni
     #region Polare parabolica
 
     /// <summary>
+    /// La curva della polare come serie; con la planata equilibrata, piena solo dove ci sono planate in trim.
+    /// </summary>
+    /// <remarks>
+    /// Input: dati, nome della serie, CL iniziale, numero di punti, infittimento vicino all'inizio (picchiata),
+    /// coordinate di un punto. Output: una serie, oppure la parte interpolata sulle planate piu i tratti
+    /// estrapolati sotto il CL minimo e sopra il massimo, tratteggiati: verso CL = 0 la parabola non ha
+    /// nessun punto calcolato che la sostenga.
+    /// </remarks>
+    private static IEnumerable<SerieDiagramma> SeriePolare(DatiPrestazioni dati, string nome, double clInizio, int numeroPunti,
+        bool infittisciInizio, Func<PuntoPolare, PuntoDiagramma> comePunto)
+    {
+        PolareParabolica polare = dati.Polare;
+        PuntoDiagramma[] Tratto(double da, double a, bool infittisci) => [.. polare.Curva(da, a, numeroPunti, infittisci).Select(comePunto)];
+
+        if (dati.Planata?.Polare is not PolareEquilibrata fit)
+        {
+            yield return new SerieDiagramma(nome, RuoloSerie.Principale, Tratto(clInizio, polare.CLmax, infittisciInizio));
+            yield break;
+        }
+
+        double minimo = Math.Clamp(fit.CLMinimo, clInizio, polare.CLmax), massimo = Math.Clamp(fit.CLMassimo, minimo, polare.CLmax);
+        PuntoDiagramma[] Estrapolato(double da, double a, bool infittisci) =>
+            [.. Tratto(da, a, infittisci).Select(p => p with { Descrizione = "EXTRAPOLATED: no trimmed glide here\n" + p.Descrizione })];
+
+        yield return new SerieDiagramma(nome, RuoloSerie.Principale, Tratto(minimo, massimo, false));
+        if (minimo - clInizio > 1e-6)
+            yield return new SerieDiagramma("Extrapolated (low CL)", RuoloSerie.FuoriCampo, Estrapolato(clInizio, minimo, infittisciInizio));
+        if (polare.CLmax - massimo > 1e-6)
+            yield return new SerieDiagramma("Extrapolated (high CL)", RuoloSerie.FuoriCampo, Estrapolato(massimo, polare.CLmax, false));
+    }
+
+    /// <summary>
     /// Polare: CL in ordinata, CD in ascissa, con punti notevoli e tangente dall'origine (Emax).
     /// </summary>
     public static Diagramma Polare(DatiPrestazioni dati)
@@ -62,8 +94,7 @@ public static class DiagrammiPrestazioni
 
         PuntoDiagramma ComePunto(PuntoPolare p) => new(p.CD, p.CL, Descrivi(p));
 
-        var curva = new SerieDiagramma("Parabolic polar", RuoloSerie.Principale,
-            [.. polare.Curva(clInizio, polare.CLmax).Select(ComePunto)]);
+        IEnumerable<SerieDiagramma> curva = SeriePolare(dati, "Parabolic polar", clInizio, 300, false, ComePunto);
 
         IReadOnlyList<PuntoPolare> notevoli = polare.PuntiNotevoli();
         PuntoPolare emax = notevoli.First(p => p.Nome == "Emax");
@@ -74,7 +105,7 @@ public static class DiagrammiPrestazioni
 
         return new Diagramma(
             "Parabolic Polar", "CD", "CL", false,
-            [curva, tangente, .. SerieTrim(dati, p => (p.CD, p.CL))],
+            [.. curva, tangente, .. SerieTrim(dati, p => (p.CD, p.CL))],
             [.. notevoli.Select(p => new PuntoNotevoleDiagramma(p.Nome, ComePunto(p)))],
             ComePunto(esercizio),
             AvvisoSuNotevoli(dati, notevoli));
@@ -97,8 +128,7 @@ public static class DiagrammiPrestazioni
 
         PuntoDiagramma ComePunto(PuntoPolare p) => new(p.VelocitaOrizzontale, p.VelocitaDiscesa, Descrivi(p));
 
-        var curva = new SerieDiagramma("Hodograph", RuoloSerie.Principale,
-            [.. polare.Curva(0.0, polare.CLmax, 400, infittisciInizio: true).Select(ComePunto)]);
+        IEnumerable<SerieDiagramma> curva = SeriePolare(dati, "Hodograph", 0.0, 400, true, ComePunto);
 
         PuntoPolare vne = polare.Punto("VNE (CL = 0)", 0.0);
         PuntoPolare emax = polare.Punto("Emax", polare.CLIndiceMassimo(1.0));
@@ -114,7 +144,7 @@ public static class DiagrammiPrestazioni
 
         return new Diagramma(
             "Hodograph", "Vx [m/s]", "Vz sink [m/s]", true,
-            [curva, tangente, .. SerieTrim(dati, p => (p.VelocitaOrizzontale, p.VelocitaDiscesa))],
+            [.. curva, tangente, .. SerieTrim(dati, p => (p.VelocitaOrizzontale, p.VelocitaDiscesa))],
             [.. notevoli.Select(p => new PuntoNotevoleDiagramma(p.Nome, ComePunto(p)))],
             ComePunto(esercizio),
             AvvisoSuNotevoli(dati, notevoli));
@@ -334,9 +364,9 @@ public static class DiagrammiPrestazioni
         PuntoPlanata[] lenti = [.. altri.Where(p => p.VelocitaVera < vPrima)];
         PuntoPlanata[] veloci = [.. altri.Where(p => p.VelocitaVera >= vPrima)];
         if (lenti.Length > 0)
-            serie.Add(new SerieDiagramma("NOT admissible (slow)", RuoloSerie.Riferimento, [.. lenti.Select(p => ComePunto(p, "NOT admissible: " + string.Join(" ", p.Motivi)))]));
+            serie.Add(new SerieDiagramma("NOT admissible (slow)", RuoloSerie.FuoriCampo, [.. lenti.Select(p => ComePunto(p, "NOT admissible: " + string.Join(" ", p.Motivi)))]));
         if (veloci.Length > 0)
-            serie.Add(new SerieDiagramma("NOT admissible (fast)", RuoloSerie.Riferimento, [.. veloci.Select(p => ComePunto(p, "NOT admissible: " + string.Join(" ", p.Motivi)))]));
+            serie.Add(new SerieDiagramma("NOT admissible (fast)", RuoloSerie.FuoriCampo, [.. veloci.Select(p => ComePunto(p, "NOT admissible: " + string.Join(" ", p.Motivi)))]));
 
         List<PuntoNotevoleDiagramma> notevoli = [];
         if (planata.EfficienzaMassima is PuntoPlanata emax) notevoli.Add(new("Emax", ComePunto(emax, "Emax")));
@@ -415,9 +445,9 @@ public static class DiagrammiPrestazioni
     private static string Descrivi(PuntoPolare p)
     {
         string testo = string.Format(Formato,
-            "{0}CL = {1:0.0000}\nCD = {2:0.00000}\nE = CL/CD = {3:0.00}\ngamma = {4:0.00} deg",
+            "{0}CL = {1:0.0000}\nCD = {2:0.00000}\nE = CL/CD = {3:0.00}\ngamma = {4:0.00} deg (down)",
             string.IsNullOrEmpty(p.Nome) ? string.Empty : p.Nome + "\n",
-            p.CL, p.CD, p.Efficienza, p.Gamma * 180.0 / Math.PI);
+            p.CL, p.CD, p.Efficienza, p.GammaDiscesa * 180.0 / Math.PI);
 
         if (p.Velocita > 0)
             testo += string.Format(Formato, "\nV = {0:0.0} m/s ({1:0} km/h)\nVx = {2:0.00} m/s\nVz = {3:0.000} m/s",

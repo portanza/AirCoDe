@@ -190,6 +190,20 @@ public sealed record PolareVspAero(
     }
 
     /// <summary>
+    /// Attrito contato da VSPAERO sulle parti di superficie dentro la fusoliera, dove l'aria non passa.
+    /// </summary>
+    /// <remarks>
+    /// Output: CD su Sref = <see cref="ResistenzaParassitaVsp.FrazioneNascosta"/> per il CDo minimo della
+    /// polare (l'attrito, senza la parte che cresce con l'incidenza); 0 senza fusoliera.
+    /// </remarks>
+    public double CDNascosto => Parassita is null || Righe.Count == 0 ? 0.0 : Parassita.FrazioneNascosta * Righe.Min(riga => riga.CDo);
+
+    /// <summary>
+    /// CD0 da aggiungere alla polare di VSPAERO: i corpi, meno l'attrito contato dentro di loro.
+    /// </summary>
+    public double CD0Aggiunto => (Parassita?.CDCorpi ?? 0.0) - CDNascosto;
+
+    /// <summary>
     /// Tabella aerodinamica del velivolo per il solutore della planata.
     /// </summary>
     /// <remarks>
@@ -201,7 +215,7 @@ public sealed record PolareVspAero(
     /// (servono almeno due deflessioni e due incidenze: <see cref="TabellaAerodinamica.ValidaRighe"/>).
     /// </remarks>
     public TabellaAerodinamica Tabella(double deltaCD0 = 0.0, string fonte = "VSPAERO")
-        => TabellaAerodinamica.DaRighe(RigheAerodinamiche(), Riferimenti.Sref, Riferimenti.Cref, deltaCD0, fonte);
+        => TabellaAerodinamica.DaRighe(RigheAerodinamiche(), Riferimenti.Sref, Riferimenti.Cref, deltaCD0, fonte, Riferimenti.Polo.X);
 
     /// <summary>
     /// Problemi che impedirebbero di costruire la <see cref="Tabella"/>.

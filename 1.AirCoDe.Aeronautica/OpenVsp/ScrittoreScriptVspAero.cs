@@ -301,7 +301,7 @@ public static class ScrittoreScriptVspAero
         #endregion
 
         /* Dopo gli sweep: ParasiteDrag rifa la geometria (CompGeom) e non deve toccare il modello di VSPAERO. */
-        AggiungiResistenzaParassita(script, condizioni, riferimenti);
+        AggiungiResistenzaParassita(script, condizioni, riferimenti, fusoliera is not null);
 
         ScrittoreScriptVsp.AggiungiControlloErrori(script);
         script.AppendLine("}");
@@ -529,6 +529,8 @@ public static class ScrittoreScriptVspAero
     /// Input: script dentro main(), dopo gli sweep di VSPAERO; condizione di volo; riferimenti (Sref).
     /// Output: righe "AIRCODE;PARASITE;tipo;Swet;Lref;FineRat;FF;Re;PercLam;Cf;Q;CD;nome" per Geom e
     /// "AIRCODE;PARASITE_FC;rho;T;Vinf;Mach;Sref;CDtot", lette da <see cref="ResistenzaParassitaVsp.Leggi"/>.
+    /// Con la fusoliera l'analisi si fa due volte; quella delle sole superfici stampa le stesse righe
+    /// con PARASITE_ALONE e PARASITE_ALONE_FC.
     ///
     /// I predefiniti di ParasiteDrag sono imperiali e in quota (prova con PrintAnalysisInputs su
     /// OpenVSP 3.57.1, 21 dic 2026): LengthUnit 4 (piedi), Vinf 500, Altitude 20000, GeomSet 1
@@ -537,27 +539,40 @@ public static class ScrittoreScriptVspAero
     /// PresUnit PRES_UNIT_PA, RefFlag MANUAL_REF con Sref dell'ala di riferimento.
     /// Atmosfera: con la quota nota (corrente dall'ISA, Altitude del Wind Frame) atmosfera standard
     /// US 1976 (uguale all'ISA sotto gli 11 km) con AltLengthUnit PD_UNITS_METRIC, Altitude in metri
-    /// e DeltaTemp 0; senza quota ATMOS_TYPE_MANUAL_R_T con la Rho della corrente e la temperatura
+    /// e DeltaTemp 0; senza quota, o con una Rho data a mano diversa da quella della quota, ATMOS_TYPE_MANUAL_R_T con la Rho della corrente e la temperatura
     /// che da la sua velocita del suono, T = a^2 / (gamma R), gamma 1.4, R 287.05287 J/(kg K).
     /// Il tipo di ogni Geom (GetGeomTypeName di Comp_ID) distingue le superfici portanti ("Wing").
     /// ParasiteDrag rifa la geometria con CompGeom: per questo sta dopo gli sweep (il numero di Geom
     /// del modello non cambia, prova del 21 dic 2026, ma VSPAERO ha gia finito).
     /// </remarks>
-    private static void AggiungiResistenzaParassita(StringBuilder script, CondizioneVolo condizioni, RiferimentiVspAero riferimenti)
+    private static void AggiungiResistenzaParassita(StringBuilder script, CondizioneVolo condizioni, RiferimentiVspAero riferimenti, bool conFusoliera)
+    {
+        /* Prima le sole superfici (SET_SHOWN: la fusoliera e nascosta), poi tutto il modello: la
+           differenza di area bagnata e la parte di superfici dentro la fusoliera. */
+        if (conFusoliera)
+            AggiungiResistenzaParassita(script, condizioni, riferimenti, "SET_SHOWN", "PARASITE_ALONE");
+        AggiungiResistenzaParassita(script, condizioni, riferimenti, "SET_ALL", "PARASITE");
+    }
+
+    /// <summary>Una analisi ParasiteDrag su un insieme di Geom.</summary>
+    /// <remarks>Input: come sopra, piu l'insieme (costante di OpenVSP) e il tipo delle righe stampate.</remarks>
+    private static void AggiungiResistenzaParassita(StringBuilder script, CondizioneVolo condizioni, RiferimentiVspAero riferimenti, string insieme, string tipoRiga)
     {
         CorrenteAsintotica corrente = condizioni.Corrente;
 
         script.AppendLine("    {");
         script.AppendLine("    string parassita = \"ParasiteDrag\";");
         script.AppendLine("    SetAnalysisInputDefaults( parassita );");
-        script.AppendLine("    SetIntAnalysisInput( parassita, \"GeomSet\", {SET_ALL}, 0 );");
+        script.AppendLine("    SetIntAnalysisInput( parassita, \"GeomSet\", {" + insieme + "}, 0 );");
         script.AppendLine("    SetIntAnalysisInput( parassita, \"LengthUnit\", {LEN_M}, 0 );");
         script.AppendLine("    SetIntAnalysisInput( parassita, \"VelocityUnit\", {V_UNIT_M_S}, 0 );");
         script.AppendLine($"    SetDoubleAnalysisInput( parassita, \"Vinf\", {{{ScrittoreScriptVsp.Numero(corrente.Vinf)}}}, 0 );");
         script.AppendLine("    SetIntAnalysisInput( parassita, \"TempUnit\", {TEMP_UNIT_K}, 0 );");
         script.AppendLine("    SetIntAnalysisInput( parassita, \"PresUnit\", {PRES_UNIT_PA}, 0 );");
         script.AppendLine("    SetIntAnalysisInput( parassita, \"AltLengthUnit\", {PD_UNITS_METRIC}, 0 );");
-        if (corrente.Quota is double quota)
+        /* L'atmosfera standard di OpenVSP ha la densita della quota: con una Rho data a mano (che
+           prevale sulla quota) si passano Rho e la temperatura della quota. */
+        if (corrente.Quota is double quota && Math.Abs(corrente.Rho / AtmosferaIsa.Da(quota).Densita - 1.0) < 1e-6)
         {
             script.AppendLine("    SetIntAnalysisInput( parassita, \"FreestreamPropChoice\", {ATMOS_TYPE_US_STANDARD_1976}, 0 );");
             script.AppendLine($"    SetDoubleAnalysisInput( parassita, \"Altitude\", {{{ScrittoreScriptVsp.Numero(quota)}}}, 0 );");
@@ -582,11 +597,11 @@ public static class ScrittoreScriptVspAero
             script.AppendLine($"    array<double> @campo{k} = GetDoubleResults( esitoParassita, \"{campi[k]}\", 0 );");
         script.AppendLine("    for ( uint i = 0; i < etichette.size(); i++ )");
         string valori = string.Join(" + \";\" + ", Enumerable.Range(0, campi.Length).Select(k => Cifre($"campo{k}[i]")));
-        script.AppendLine($"        Print( \"{Prefisso};PARASITE;\" + GetGeomTypeName( geom[i] ) + \";\" + {valori} + \";\" + etichette[i] );");
+        script.AppendLine($"        Print( \"{Prefisso};{tipoRiga};\" + GetGeomTypeName( geom[i] ) + \";\" + {valori} + \";\" + etichette[i] );");
 
         string[] condizione = ["FC_Rho", "FC_Temp", "FC_Vinf", "FC_Mach", "FC_Sref", "Total_CD_Total"];
         string valoriCondizione = string.Join(" + \";\" + ", condizione.Select(nome => Cifre($"GetDoubleResults( esitoParassita, \"{nome}\", 0 )[0]")));
-        script.AppendLine($"    Print( \"{Prefisso};PARASITE_FC;\" + {valoriCondizione} );");
+        script.AppendLine($"    Print( \"{Prefisso};{tipoRiga}_FC;\" + {valoriCondizione} );");
         script.AppendLine("    }");
     }
 
