@@ -194,9 +194,10 @@ public sealed record PolareVspAero(
     /// </summary>
     /// <remarks>
     /// Output: CD su Sref = <see cref="ResistenzaParassitaVsp.FrazioneNascosta"/> per il CDo minimo della
-    /// polare (l'attrito, senza la parte che cresce con l'incidenza); 0 senza fusoliera.
+    /// polare (l'attrito, senza la parte che cresce con l'incidenza); 0 senza fusoliera, o se la sua
+    /// resistenza manca: togliere l'attrito nascosto senza aggiungere il corpo renderebbe il velivolo migliore del vero.
     /// </remarks>
-    public double CDNascosto => Parassita is null || Righe.Count == 0 ? 0.0 : Parassita.FrazioneNascosta * Righe.Min(riga => riga.CDo);
+    public double CDNascosto => Parassita is null || Righe.Count == 0 || Parassita.Voci.All(voce => voce.SuperficiePortante) ? 0.0 : Parassita.FrazioneNascosta * Righe.Min(riga => riga.CDo);
 
     /// <summary>
     /// CD0 da aggiungere alla polare di VSPAERO: i corpi, meno l'attrito contato dentro di loro.

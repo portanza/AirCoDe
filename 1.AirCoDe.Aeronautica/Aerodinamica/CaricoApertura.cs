@@ -66,6 +66,23 @@ public static class CaricoApertura
         return new StazioneAla(fuoco, corda);
     }
 
+    /// <summary>
+    /// Coseno del diedro alla coordinata Y: larghezza in pianta diviso larghezza lungo l'apertura.
+    /// </summary>
+    /// <remarks>Input: sezioni della semiala destra, Y (negativa = semiala sinistra). Output: 1 senza diedro.</remarks>
+    public static double CosenoDiedro(IReadOnlyList<SezioneAla> sezioni, double y)
+    {
+        int tratto = 0;
+        while (tratto < sezioni.Count - 2 && Math.Abs(y) > sezioni[tratto + 1].BordoEntrata.Y)
+            tratto++;
+
+        /* A c/4, come Stazione: il twist sposta poco il punto e non si scambia per diedro. */
+        Punto3D interno = sezioni[tratto].BordoEntrata.Trasla(sezioni[tratto].DirezioneCorda, 0.25 * sezioni[tratto].Corda);
+        Punto3D esterno = sezioni[tratto + 1].BordoEntrata.Trasla(sezioni[tratto + 1].DirezioneCorda, 0.25 * sezioni[tratto + 1].Corda);
+        double dy = esterno.Y - interno.Y, lunghezza = Math.Sqrt(dy * dy + (esterno.Z - interno.Z) * (esterno.Z - interno.Z));
+        return lunghezza > CostantiNumeriche.TolleranzaGeometrica && dy > 0.0 ? dy / lunghezza : 1.0;
+    }
+
     #endregion
 
     #region Carico ellittico di confronto

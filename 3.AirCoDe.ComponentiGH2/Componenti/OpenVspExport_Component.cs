@@ -24,11 +24,20 @@ namespace AirCoDe.Componenti;
 [IoId("9a3e5c71-4d2b-4f8a-b6c0-2e7d1a9f4b33")]
 public sealed class OpenVspExport_Component : ComponenteAirCoDe
 {
-    /// <summary>Calcolo in secondo piano: sopravvive all'annullamento della soluzione, non al cambio degli ingressi.</summary>
-    private readonly CalcoloInCorso<EsitoVspScript> _calcolo = new();
+    /// <summary>Esito di vspscript e ora del file .vsp3 subito dopo.</summary>
+    private sealed record ModelloScritto(EsitoVspScript Esito, DateTime Ora);
+
+    /// <summary>Calcoli in secondo piano e memoria dei casi gia calcolati (<see cref="GestoreCalcoli{T}"/>).</summary>
+    private readonly GestoreCalcoli<ModelloScritto> _calcoli = new(modello => modello.Esito.Riuscita, ripeti: true);
 
     /// <inheritdoc />
-    protected override void FermaCalcoli() => _calcolo.Ferma();
+    protected override void ApriGiro(CancellationToken gettone, int iterazioni) => _calcoli.ApriGiro(gettone, iterazioni);
+
+    /// <inheritdoc />
+    protected override void ChiudiGiro(CancellationToken gettone) => _calcoli.ChiudiGiro(gettone);
+
+    /// <inheritdoc />
+    protected override void FermaCalcoli() => _calcoli.Ferma();
 
     public OpenVspExport_Component()
         : base(
@@ -87,35 +96,32 @@ public sealed class OpenVspExport_Component : ComponenteAirCoDe
         accesso.GetItem(3, out string cartellaOpenVsp);
         accesso.GetItem(4, out bool esegui);
 
-        List<string> diario = [];
-
         string script = ScrittoreScriptVsp.Scrivi(ala, percorsoVsp3);
-        /* Lo stesso script gia in esecuzione (pulsante Run premuto e rilasciato) non si riscrive:
-           vspscript lo sta leggendo. Si aspetta il suo esito anche con Run spento. */
-        string chiave = string.Join("\n", percorsoScript, cartellaOpenVsp, script);
-        bool inCorso = _calcolo.Contiene(chiave);
-        if (!inCorso)
+        string chiave = string.Join("\n", percorsoScript, cartellaOpenVsp, EsecutoreVspScript.ImprontaProfili([ala]), script);
+        (_, ModelloScritto? modello) = _calcoli.Chiedi(chiave, esegui, arresto =>
         {
-            _calcolo.Ferma();
+            EsitoVspScript scritto = EsecutoreVspScript.ScriviEdEsegui(cartellaOpenVsp, percorsoScript, script, percorsoVsp3, null, 120, arresto).Esito;
+            return new ModelloScritto(scritto, File.GetLastWriteTimeUtc(percorsoVsp3));
+        }, annullamento);
+        EsitoVspScript? esito = modello?.Esito;
+
+        /* Lo script si scrive sempre; se e gia quello (l'ha appena eseguito OpenVSP) non si tocca. */
+        if (!File.Exists(percorsoScript) || File.ReadAllText(percorsoScript) != script)
             File.WriteAllText(percorsoScript, script);
-        }
-        diario.Add($"Script scritto: {percorsoScript}");
+        List<string> diario = [$"Script scritto: {percorsoScript}"];
 
-        if (esegui || inCorso)
+        /* Esito dell'ultima esecuzione di questo script: resta visibile anche rilasciato il pulsante. */
+        if (esito is not null)
         {
-            if (string.IsNullOrWhiteSpace(cartellaOpenVsp))
+            diario.Add(esito.Riuscita ? $"Modello salvato: {percorsoVsp3}" : $"vspscript non e riuscito (codice {esito.CodiceUscita}).");
+            diario.AddRange(esito.Uscita.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+            if (!esito.Riuscita)
+                diagnostica.Errore("OpenVSP", $"{diario[^1]} Vedi Log.");
+            else if (File.GetLastWriteTimeUtc(percorsoVsp3) != modello!.Ora)
             {
-                diagnostica.Errore("OpenVSP Folder", "Per eseguire lo script serve la cartella di OpenVSP.");
-            }
-            else
-            {
-                EsitoVspScript esito = _calcolo.Attendi(chiave,
-                    arresto => EsecutoreVspScript.Esegui(cartellaOpenVsp, percorsoScript, annullamento: arresto), annullamento);
-                diario.Add(esito.Riuscita ? $"Modello salvato: {percorsoVsp3}" : $"vspscript terminato con codice {esito.CodiceUscita}.");
-                diario.AddRange(esito.Uscita.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
-
-                if (!esito.Riuscita)
-                    diagnostica.Errore("OpenVSP", "vspscript non e riuscito: vedi Log.");
+                /* Un'altra ala salvata sullo stesso file, o il modello modificato in OpenVSP. */
+                diario[1] = $"Modello cambiato dopo il salvataggio: {percorsoVsp3}";
+                diagnostica.Avviso("VSP3 File", "Il file .vsp3 e stato modificato dopo l'ultimo Run di quest'ala: attiva Run per riscriverlo.");
             }
         }
 

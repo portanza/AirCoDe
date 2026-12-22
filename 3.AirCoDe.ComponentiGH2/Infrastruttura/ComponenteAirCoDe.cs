@@ -94,7 +94,7 @@ public abstract class ComponenteAirCoDe : Component
     /// Esiste solo perche Grasshopper 2 la richiede: il lavoro passa sempre dalla versione
     /// a lotti, che e quella che porta con se il gettone di annullamento.
     /// </remarks>
-    protected sealed override void Process(IDataAccess access) => EseguiProtetto(access, CancellationToken.None);
+    protected sealed override void Process(IDataAccess access) => Process([access], CancellationToken.None);
 
     /// <inheritdoc />
     /// <remarks>
@@ -104,6 +104,7 @@ public abstract class ComponenteAirCoDe : Component
     /// </remarks>
     protected sealed override void Process(IDataAccess[] iterations, CancellationToken token)
     {
+        ApriGiro(token, iterations.Length);
         foreach (IDataAccess accesso in iterations)
         {
             if (token.IsCancellationRequested)
@@ -111,7 +112,18 @@ public abstract class ComponenteAirCoDe : Component
 
             EseguiProtetto(accesso, token);
         }
+
+        ChiudiGiro(token);
     }
+
+    /// <summary>
+    /// Chiamato prima delle iterazioni di una soluzione.
+    /// </summary>
+    /// <remarks>Input: gettone della soluzione, numero di iterazioni (0 se manca un ingresso). Di base nulla.</remarks>
+    protected virtual void ApriGiro(CancellationToken gettone, int iterazioni) { }
+
+    /// <summary>Chiamato quando tutte le iterazioni sono state eseguite, non se la soluzione e annullata.</summary>
+    protected virtual void ChiudiGiro(CancellationToken gettone) { }
 
     /// <summary>
     /// Esegue una iterazione trasformando ogni eccezione in un errore sul componente.

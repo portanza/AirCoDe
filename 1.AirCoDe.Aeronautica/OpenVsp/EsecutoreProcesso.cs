@@ -60,6 +60,15 @@ public static class EsecutoreProcesso
 
         void ChiudiConRhino(object? mittente, EventArgs evento) => Chiudi(processo);
         AppDomain.CurrentDomain.ProcessExit += ChiudiConRhino;
+
+        /* L'uscita si chiude quando l'ultimo dei figli e finito: solo allora i file sono liberi. */
+        void AspettaUscita()
+        {
+            TimeSpan attesa = TimeSpan.FromSeconds(SecondiUscita);
+            if (fineUscita.Wait(attesa))
+                fineErrori.Wait(attesa);
+        }
+
         try
         {
             processo.BeginOutputReadLine();
@@ -71,22 +80,21 @@ public static class EsecutoreProcesso
                 if (annullamento.IsCancellationRequested)
                 {
                     Chiudi(processo);
+                    AspettaUscita();
                     throw new OperationCanceledException(annullamento);
                 }
 
                 if (orologio.Elapsed.TotalSeconds > secondiMassimi)
                 {
                     Chiudi(processo);
+                    AspettaUscita();
                     string parziale = Testo(uscita, errori);
                     string motivo = $"{Path.GetFileNameWithoutExtension(eseguibile)} non ha finito entro {secondiMassimi:0.#} s ed e stato fermato.";
                     return new EsitoVspScript(false, -1, parziale.Length > 0 ? parziale + Environment.NewLine + motivo : motivo);
                 }
             }
 
-            TimeSpan attesa = TimeSpan.FromSeconds(SecondiUscita);
-            if (fineUscita.Wait(attesa))
-                fineErrori.Wait(attesa);
-
+            AspettaUscita();
             return new EsitoVspScript(processo.ExitCode == 0, processo.ExitCode, Testo(uscita, errori));
         }
         finally

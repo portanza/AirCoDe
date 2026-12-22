@@ -33,28 +33,31 @@ namespace AirCoDe.Componenti;
 /// vspscript.exe (<see cref="EsecutoreVspScript"/>) senza aprire finestre, legge le righe di
 /// risultato stampate (<see cref="LettoreUscitaVspAero"/>) e disegna
 /// (<see cref="GeometriaCaricoApertura"/>). Qui c'e solo il cablaggio.
-/// L'ultimo calcolo resta in memoria: se l'ala e le condizioni non cambiano (per esempio
+/// I casi calcolati restano in memoria: se l'ala e le condizioni non cambiano (per esempio
 /// cambia solo Scale) VSPAERO non riparte.
 /// </remarks>
 [IoId("5e8b2a47-93c1-4f0d-a6e2-7b14c9d03f58")]
 public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
 {
-    #region Ultimo calcolo
+    #region Calcoli e memoria
 
-    /* Script dell'ultimo calcolo riuscito e suoi risultati: chiave e valore della memoria. */
-    private string? _scriptCalcolato;
-    private RisultatoCaricoApertura? _risultatoCalcolato;
-    private CoefficientiVspAero? _coefficientiCalcolati;
-    private DerivateStabilitaVspAero? _derivateCalcolate;
-    private string[] _diarioCalcolo = [];
+    /// <summary>Un caso calcolato: carico, coefficienti del .polar, derivate, diario; Errore se non e riuscito.</summary>
+    private sealed record CasoCalcolato(RisultatoCaricoApertura? Risultato, CoefficientiVspAero? Coefficienti,
+        DerivateStabilitaVspAero? Derivate, string[] Diario, string? Errore);
 
-    #endregion
-
-    /// <summary>Calcolo in secondo piano: sopravvive all'annullamento della soluzione, non al cambio degli ingressi.</summary>
-    private readonly CalcoloInCorso<(EsitoVspScript Esito, string? TestoPolare)> _calcolo = new();
+    /// <summary>Calcoli in secondo piano e memoria dei casi gia calcolati (<see cref="GestoreCalcoli{T}"/>).</summary>
+    private readonly GestoreCalcoli<CasoCalcolato> _calcoli = new(caso => caso.Risultato is not null);
 
     /// <inheritdoc />
-    protected override void FermaCalcoli() => _calcolo.Ferma();
+    protected override void ApriGiro(CancellationToken gettone, int iterazioni) => _calcoli.ApriGiro(gettone, iterazioni);
+
+    /// <inheritdoc />
+    protected override void ChiudiGiro(CancellationToken gettone) => _calcoli.ChiudiGiro(gettone);
+
+    /// <inheritdoc />
+    protected override void FermaCalcoli() => _calcoli.Ferma();
+
+    #endregion
 
     public VspAeroSpanLoad_Component()
         : base(
@@ -194,11 +197,11 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
 
         /* Altre superfici: piano orizzontale, deriva... nello stesso calcolo, nell'ordine dato. */
         List<DefinizioneAla> altre = [];
-        if (accesso.GetTree(8, out Tree<object> alberoAltre) && alberoAltre is not null)
+        if (accesso.GetIPears(8, out IPear[] datiAltre) && datiAltre is not null)
         {
-            foreach (object datoAltra in alberoAltre.AllItems.Where(elemento => elemento is not null))
+            foreach (IPear datoAltra in datiAltre.Where(elemento => elemento is not null))
             {
-                if (!AlaConProfili.Prova(datoAltra, out AlaConProfili altra))
+                if (!AlaConProfili.Prova(datoAltra.Item, out AlaConProfili altra))
                 {
                     diagnostica.Errore("Other Surfaces", "Serve l'uscita Wing Definition di Horizontal Tail, Vertical Tail o Wing Definition.");
                     return;
@@ -214,39 +217,43 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
         string percorsoVsp3 = System.IO.Path.Combine(cartellaLavoro, "AirCoDe_VSPAERO.vsp3");
         string script = ScrittoreScriptVspAero.ScriviCaricoApertura(ala, condizione, percorsoVsp3, Math.Max(strisce, 2), calcolaDerivate: stabilita || condizione.InVirata, altreSuperfici: altre);
 
-        if (script == _scriptCalcolato)
-        {
-            /* Ingressi tornati quelli dell'ultimo calcolo: uno eventualmente in corso non serve piu. */
-            _calcolo.Ferma();
-        }
-        else
-        {
-            /* Un calcolo gia in corso con questi stessi ingressi si aspetta anche con Run spento:
-               e quello avviato premendo il pulsante, che nel frattempo e stato rilasciato. */
-            if (!esegui && !_calcolo.Contiene(script))
-            {
-                _calcolo.Ferma();
-                diagnostica.Avviso("Run", "Ala o condizioni cambiate: attiva Run per calcolare con VSPAERO.");
-                return;
-            }
+        List<DefinizioneAla> superfici = [ala, .. altre];
 
-            if (string.IsNullOrWhiteSpace(cartellaOpenVsp))
-            {
-                diagnostica.Errore("OpenVSP Folder", "Serve la cartella di installazione di OpenVSP.");
-                return;
-            }
+        /* La chiave comprende la cartella di OpenVSP (un errore dipende da quella) e i file dei profili. */
+        string chiave = string.Join("\n", cartellaOpenVsp, EsecutoreVspScript.ImprontaProfili(superfici), script);
+        (StatoCalcolo stato, CasoCalcolato? caso) = _calcoli.Chiedi(chiave, esegui,
+            arresto => Calcola(script, cartellaOpenVsp, cartellaLavoro, percorsoVsp3, arresto), annullamento);
 
-            if (!Calcola(script, cartellaOpenVsp, cartellaLavoro, diagnostica, annullamento))
-                return;
+        if (caso is null)
+        {
+            diagnostica.Avviso("Run", stato == StatoCalcolo.Fermato
+                ? "Calcolo VSPAERO fermato: Run e stato spento."
+                : "Ala o condizioni cambiate: attiva Run per calcolare con VSPAERO.");
+            return;
         }
 
-        RisultatoCaricoApertura risultatoTotale = _risultatoCalcolato!;
+        if (caso.Risultato is not RisultatoCaricoApertura risultatoTotale)
+        {
+            /* Il diario resta visibile anche quando il calcolo non riesce. */
+            accesso.SetTwig(14, caso.Diario, null, null);
+            diagnostica.Errore("VSPAERO", caso.Errore ?? "Calcolo non riuscito: vedi Log.");
+            return;
+        }
+
         double pressioneDinamica = condizione.Corrente.PressioneDinamica;
 
-        /* L'ala e il foglio 1. Ai bordi delle superfici mobili le due strisce a cavallo del bordo si
-           fondono, conservando la portanza (artefatto del reticolo: RisultatoCaricoApertura.ConBordiUniti).
+        if (risultatoTotale.PerSuperficie(superfici) is not { } parti)
+        {
+            accesso.SetTwig(14, caso.Diario, null, null);
+            diagnostica.Errore("Other Surfaces",
+                $"VSPAERO ha restituito le strisce di {risultatoTotale.Fogli.Count} superfici invece di {superfici.Sum(RisultatoCaricoApertura.FogliDi)}: non si possono attribuire con certezza. Vedi Log.");
+            return;
+        }
+
+        /* Alle estremita e ai bordi delle superfici mobili le strisce di VSPAERO si correggono conservando
+           la portanza (RisultatoCaricoApertura.ConLarghezzeVere e ConBordiUniti).
            Con altre superfici il CLtot di VSPAERO e del velivolo: quello dell'ala si integra dalle sue strisce. */
-        RisultatoCaricoApertura risultato = ConBordiUniti(risultatoTotale.DelFoglio(1), ala, diagnostica);
+        RisultatoCaricoApertura risultato = ConBordiUniti(parti[0], ala, diagnostica);
         if (altre.Count > 0 && risultato.Forze(pressioneDinamica) is { } forzeAla)
             risultato = risultato with { CL = forzeAla.Portanza / (pressioneDinamica * CaratteristicheAla.Calcola(ala).Superficie) };
 
@@ -332,7 +339,7 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
         {
             DefinizioneAla altra = altre[k];
             string pedice = Math.Abs(Math.Abs(altra.RotazioneXGradi) - 90.0) < 1.0 ? "V" : "H";
-            RisultatoCaricoApertura caricoAltra = ConBordiUniti(risultatoTotale.DelFoglio(k + 2), altra, diagnostica);
+            RisultatoCaricoApertura caricoAltra = ConBordiUniti(parti[k + 1], altra, diagnostica);
             if (caricoAltra.Stazioni.Count == 0)
             {
                 diagnostica.Avviso("Other Surfaces", $"{altra.Nome}: VSPAERO non ha restituito strisce per questa superficie.");
@@ -385,8 +392,8 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
 
         Aeronautica.Geometria.Punto3D fuocoVsp = CordaMediaAerodinamica.Calcola(sezioni, ala.AsseApertura).CentroAerodinamico(ala.Simmetrica);
 
-        double? xCentroPressione = _coefficientiCalcolati is not null && risultato.CordaRiferimento is double cref
-            ? CaricoApertura.AscissaCentroPressione(XRiferimento, _coefficientiCalcolati.Cm, _coefficientiCalcolati.CL, cref)
+        double? xCentroPressione = caso.Coefficienti is not null && risultato.CordaRiferimento is double cref
+            ? CaricoApertura.AscissaCentroPressione(XRiferimento, caso.Coefficienti.Cm, caso.Coefficienti.CL, cref)
             : null;
         double? yCentroPressione = CaricoApertura.AperturaCentroPressione(carichiStrisce, sezioni[0].BordoEntrata.Y);
 
@@ -420,9 +427,9 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
 
         #endregion
 
-        DatiSintesi dati = new(risultato, _coefficientiCalcolati, caratteristiche, condizione, fuocoVsp.X, xCentroPressione, yCentroPressione);
-        string sintesiVirata = ScriviVirata(accesso, diagnostica, condizione, risultato, sezioni, caratteristiche, scala, daMetri);
-        string sintesiStabilita = stabilita ? SintesiStabilita(diagnostica, condizione, risultato, caratteristiche) : string.Empty;
+        DatiSintesi dati = new(risultato, caso.Coefficienti, caratteristiche, condizione, fuocoVsp.X, xCentroPressione, yCentroPressione);
+        string sintesiVirata = ScriviVirata(accesso, diagnostica, caso.Derivate, condizione, risultato, sezioni, caratteristiche, scala, daMetri);
+        string sintesiStabilita = stabilita ? SintesiStabilita(diagnostica, caso.Derivate, condizione, risultato, caratteristiche) : string.Empty;
         accesso.SetItem(10, Sintesi(dati) + sintesiStabilita + sintesiVirata + "\r\n" + string.Join("\r\n", righeForze));
         accesso.SetTwig(11, [.. centriPressione], null, null);
         accesso.SetItem(12, fuoco);
@@ -430,7 +437,7 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
         accesso.SetTwig(19, [.. distribuzioniAltre], null, null);
         accesso.SetTwig(20, [.. vettoriForze], null, null);
         accesso.SetTwig(21, [.. righeForze], null, null);
-        accesso.SetTwig(14, _diarioCalcolo, null, null);
+        accesso.SetTwig(14, caso.Diario, null, null);
 
         if (Math.Abs(clIntegrato - risultato.CL) > 0.02 * Math.Abs(risultato.CL))
             diagnostica.Avviso("CL Integrated", $"CL integrato {clIntegrato:F4} e CL di VSPAERO {risultato.CL:F4} differiscono piu del 2%: controllare.");
@@ -457,7 +464,12 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
         IReadOnlyList<SezioneAla> sezioni = CalcolatoreSezioniAla.Calcola(superficie);
         double Corda(double y) => CaricoApertura.Stazione(sezioni, y).Corda;
 
-        RisultatoCaricoApertura unito = carico.ConBordiUniti(BordiMobili(superficie), Corda);
+        /* Sezioni fra due tratti, sulle semiali presenti. */
+        double[] cambi = [.. sezioni.Skip(1).SkipLast(1).Select(sezione => sezione.BordoEntrata.Y)
+            .SelectMany(y => superficie.Simmetrica ? new[] { y, -y } : [y])];
+        RisultatoCaricoApertura unito = carico
+            .ConLarghezzeVere(superficie.PosizioneRadice.Y, superficie.Simmetrica, y => CaricoApertura.CosenoDiedro(sezioni, y))
+            .ConBordiUniti(BordiMobili(superficie), Corda, cambi);
         int troncate = unito.StrisceTroncate(Corda);
         if (troncate > 0)
             diagnostica.Avviso("Lift Distribution",
@@ -509,59 +521,36 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
     #region Esecuzione di VSPAERO
 
     /// <summary>
-    /// Scrive lo script, lo esegue e conserva il risultato come ultimo calcolo.
+    /// Scrive lo script, lo esegue e legge i risultati.
     /// </summary>
     /// <remarks>
-    /// Input: testo dello script, cartella di OpenVSP, cartella di lavoro, diagnostica, annullamento.
-    /// Output: true se ci sono risultati leggibili; altrimenti false con errore e diario.
-    /// Il calcolo gira in secondo piano (<see cref="CalcoloInCorso{T}"/>): se la soluzione viene
-    /// annullata il componente si libera subito e il calcolo resta disponibile per la prossima.
+    /// Input: testo dello script, cartella di OpenVSP, cartella di lavoro, percorso del modello, gettone che
+    /// ferma il calcolo. Output: il caso calcolato, con Errore e diario se non e riuscito.
+    /// Gira in secondo piano (<see cref="GestoreCalcoli{T}"/>): non tocca il componente.
     /// </remarks>
-    private bool Calcola(string script, string cartellaOpenVsp, string cartellaLavoro, IDiagnostica diagnostica, CancellationToken annullamento)
+    private static CasoCalcolato Calcola(string script, string cartellaOpenVsp, string cartellaLavoro, string percorsoVsp3, CancellationToken arresto)
     {
         string percorsoScript = System.IO.Path.Combine(cartellaLavoro, "AirCoDe_VSPAERO.vspscript");
         string percorsoPolare = System.IO.Path.Combine(cartellaLavoro, "AirCoDe_VSPAERO.polar");
 
-        (EsitoVspScript esito, string? testoPolare) = _calcolo.Attendi(script, arresto =>
-        {
-            Directory.CreateDirectory(cartellaLavoro);
-            File.WriteAllText(percorsoScript, script);
-            /* Via la polare del calcolo precedente: se questo non la scrive, non si legge quella vecchia. */
-            File.Delete(percorsoPolare);
-            EsitoVspScript eseguito = EsecutoreVspScript.Esegui(cartellaOpenVsp, percorsoScript, secondiMassimi: 600, arresto);
-            return (eseguito, File.Exists(percorsoPolare) ? File.ReadAllText(percorsoPolare) : null);
-        }, annullamento);
+        (EsitoVspScript esito, string? testoPolare) = EsecutoreVspScript.ScriviEdEsegui(cartellaOpenVsp, percorsoScript, script, percorsoVsp3, percorsoPolare, 600, arresto);
 
         List<string> diario = [$"Script: {percorsoScript}"];
         diario.AddRange(esito.Uscita.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
 
         RisultatoCaricoApertura? risultato = esito.Riuscita ? LettoreUscitaVspAero.Leggi(esito.Uscita) : null;
         if (risultato is null)
-        {
-            /* Il diario resta visibile anche quando il calcolo non riesce. */
-            _scriptCalcolato = null;
-            _risultatoCalcolato = null;
-            _coefficientiCalcolati = null;
-            _derivateCalcolate = null;
-            _diarioCalcolo = [.. diario];
-            diagnostica.Errore("VSPAERO", esito.Riuscita
-                ? "VSPAERO non ha restituito CL e carico: vedi il diario nel file dello script e nella cartella di lavoro."
-                : $"vspscript terminato con codice {esito.CodiceUscita}: {diario.LastOrDefault()}");
-            return false;
-        }
+            return new CasoCalcolato(null, null, null, [.. diario], esito.Riuscita
+                ? "VSPAERO non ha restituito CL e carico: vedi Log."
+                : $"vspscript non e riuscito (codice {esito.CodiceUscita}): {diario.LastOrDefault()}");
 
         /* Coefficienti globali dal .polar che VSPAERO scrive accanto al modello. */
-        _coefficientiCalcolati = testoPolare is null ? null : LettorePolareVspAero.Leggi(testoPolare);
-        if (_coefficientiCalcolati is null)
+        CoefficientiVspAero? coefficienti = testoPolare is null ? null : LettorePolareVspAero.Leggi(testoPolare);
+        if (coefficienti is null)
             diario.Add($"Polare non letta: {percorsoPolare}");
 
         /* Derivate di stabilita: ci sono solo se lo script le ha chieste (Stability, o condizione in virata). */
-        _derivateCalcolate = DerivateStabilitaVspAero.Leggi(esito.Uscita);
-
-        _scriptCalcolato = script;
-        _risultatoCalcolato = risultato;
-        _diarioCalcolo = [.. diario];
-        return true;
+        return new CasoCalcolato(risultato, coefficienti, DerivateStabilitaVspAero.Leggi(esito.Uscita), [.. diario], null);
     }
 
     #endregion
@@ -577,7 +566,7 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
     /// Le velocita locali si calcolano sempre (in volo rettilineo sono tutte uguali a V); i coefficienti in
     /// virata solo con la virata e le derivate di VSPAERO.
     /// </remarks>
-    private string ScriviVirata(IDataAccess accesso, IDiagnostica diagnostica, CondizioneVolo condizione,
+    private string ScriviVirata(IDataAccess accesso, IDiagnostica diagnostica, DerivateStabilitaVspAero? derivate, CondizioneVolo condizione,
         RisultatoCaricoApertura risultato, IReadOnlyList<SezioneAla> sezioni, CaratteristicheAla caratteristiche,
         double scala, Transform daMetri)
     {
@@ -618,7 +607,7 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
         testo.AppendLine();
         testo.AppendLine("TURN / VIRATA (VSPAERO stability derivatives, linear / derivate di stabilita, lineare)");
 
-        if (_derivateCalcolate is null || !_derivateCalcolate.Completa)
+        if (derivate is null || !derivate.Completa)
         {
             diagnostica.Avviso("Turn", "VSPAERO non ha restituito le derivate rispetto a p, q, r: vedi il diario (righe AIRCODE;STAB).");
             testo.Append("  Stability derivatives not read / derivate non lette: see Log");
@@ -629,17 +618,17 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
            RiferimentiVspAero.Da) e riletta dal diario ("Setting Cref to: ..."). */
         double cref = risultato.CordaRiferimento ?? caratteristiche.Superficie / caratteristiche.Apertura;
         Aeronautica.Geometria.Vettore3D adimensionali = virata.VelocitaAngolariAdimensionali(velocita, caratteristiche.Apertura, cref);
-        double[] coefficienti = [.. DerivateStabilitaVspAero.CoefficientiVirata.Select(nome => _derivateCalcolate.InVirata(nome, adimensionali)!.Value)];
+        double[] coefficienti = [.. DerivateStabilitaVspAero.CoefficientiVirata.Select(nome => derivate.InVirata(nome, adimensionali)!.Value)];
         accesso.SetTwig(15, coefficienti, null, null);
 
         double qS = condizione.Corrente.PressioneDinamica * caratteristiche.Superficie;
-        double baseCL = _derivateCalcolate.Valore("CL", "Total")!.Value;
-        double baseCD = _derivateCalcolate.Valore("CD", "Total")!.Value;
+        double baseCL = derivate.Valore("CL", "Total")!.Value;
+        double baseCD = derivate.Valore("CD", "Total")!.Value;
         testo.AppendLine($"  p^ = pb/2V {adimensionali.X:F5}   q^ = qc/2V {adimensionali.Y:F5}   r^ = rb/2V {adimensionali.Z:F5}");
         testo.AppendLine($"  CL  {baseCL:F4} -> {coefficienti[0]:F4}    L {qS * coefficienti[0]:F0} N");
         testo.AppendLine($"  CD  {baseCD:F5} -> {coefficienti[1]:F5}    D {qS * coefficienti[1]:F1} N");
         testo.AppendLine($"  CS  {coefficienti[2]:F5}   Cl {coefficienti[3]:F5}   Cm {coefficienti[4]:F5}   Cn {coefficienti[5]:F5}");
-        testo.AppendLine($"  Cl_p {_derivateCalcolate.Valore("CMl", "p"):F4}  Cn_r {_derivateCalcolate.Valore("CMn", "r"):F4}  Cm_q {_derivateCalcolate.Valore("CMm", "q"):F4}  (damping / smorzamento)");
+        testo.AppendLine($"  Cl_p {derivate.Valore("CMl", "p"):F4}  Cn_r {derivate.Valore("CMn", "r"):F4}  Cm_q {derivate.Valore("CMm", "q"):F4}  (damping / smorzamento)");
 
         double fattoreCarico = virata.FattoreCaricoCoordinato(velocita);
         testo.Append($"  Coordinated n {fattoreCarico:F3}");
@@ -663,13 +652,13 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
     /// Output: testo con CL_alpha, Cm_alpha, Cm_q, punto neutro X_np [m, terna OpenVSP] e margine
     /// statico SM [frazione di cref] come li scrive VSPAERO nel .stab; avviso se mancano.
     /// </remarks>
-    private string SintesiStabilita(IDiagnostica diagnostica, CondizioneVolo condizione, RisultatoCaricoApertura risultato, CaratteristicheAla caratteristiche)
+    private string SintesiStabilita(IDiagnostica diagnostica, DerivateStabilitaVspAero? derivate, CondizioneVolo condizione, RisultatoCaricoApertura risultato, CaratteristicheAla caratteristiche)
     {
         System.Text.StringBuilder testo = new();
         testo.AppendLine();
         testo.AppendLine();
         testo.AppendLine("STABILITY / STABILITA (VSPAERO -stab, about the moment ref. / attorno al polo)");
-        if (_derivateCalcolate is null)
+        if (derivate is null)
         {
             diagnostica.Avviso("Stability", "VSPAERO non ha restituito le derivate di stabilita: vedi il diario (righe AIRCODE;STAB).");
             testo.Append("  Stability derivatives not read / derivate non lette: see Log");
@@ -677,9 +666,9 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
         }
 
         double cref = risultato.CordaRiferimento ?? caratteristiche.Superficie / caratteristiche.Apertura;
-        testo.AppendLine($"  CL_alpha {_derivateCalcolate.Valore("CL", "Alpha"):F4} /rad   Cm_alpha {_derivateCalcolate.Valore("CMm", "Alpha"):F4} /rad   Cm_q {_derivateCalcolate.Valore("CMm", "q"):F4}");
-        _derivateCalcolate.Valori.TryGetValue(DerivateStabilitaVspAero.NomePuntoNeutro, out double xNeutro);
-        _derivateCalcolate.Valori.TryGetValue(DerivateStabilitaVspAero.NomeMargineStatico, out double margine);
+        testo.AppendLine($"  CL_alpha {derivate.Valore("CL", "Alpha"):F4} /rad   Cm_alpha {derivate.Valore("CMm", "Alpha"):F4} /rad   Cm_q {derivate.Valore("CMm", "q"):F4}");
+        derivate.Valori.TryGetValue(DerivateStabilitaVspAero.NomePuntoNeutro, out double xNeutro);
+        derivate.Valori.TryGetValue(DerivateStabilitaVspAero.NomeMargineStatico, out double margine);
         testo.Append($"  X_np {xNeutro:F4} m (VSP axes)   SM {margine:F4} cref ({margine:0.0%})   x_CG {condizione.PoloMomenti.X:F4} m   cref {cref:F4} m");
         return testo.ToString();
     }

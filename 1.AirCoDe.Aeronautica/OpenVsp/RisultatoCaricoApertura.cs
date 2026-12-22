@@ -1,3 +1,6 @@
+using AirCoDe.Aeronautica.Ali;
+using AirCoDe.Aeronautica.Geometria;
+
 namespace AirCoDe.Aeronautica.OpenVsp;
 
 /// <summary>
@@ -63,6 +66,50 @@ public sealed record RisultatoCaricoApertura(double CL, IReadOnlyList<StazioneCa
         return this with { Stazioni = [.. Stazioni.Where(stazione => stazione.Foglio == foglio).OrderBy(stazione => stazione.Y)] };
     }
 
+    /// <summary>
+    /// Quanti fogli VSPAERO da a una superficie: 2 se e simmetrica e le due meta non si toccano, altrimenti 1.
+    /// </summary>
+    /// <remarks>
+    /// Visto nei file .lod veri: un'ala che comincia a Y 0.32 (il fianco della fusoliera) ha il foglio 1 per
+    /// la semiala destra e il 2 per la sinistra, e la coda diventa il foglio 3; lo stesso vale per una doppia
+    /// deriva. Con la radice sul piano di simmetria le due meta sono un foglio solo.
+    /// </remarks>
+    public static int FogliDi(DefinizioneAla superficie)
+        => superficie.Simmetrica && Math.Abs(superficie.PosizioneRadice.Y) > CostantiNumeriche.TolleranzaGeometrica ? 2 : 1;
+
+    /// <summary>
+    /// Separa le strisce superficie per superficie, nell'ordine in cui sono nel modello.
+    /// </summary>
+    /// <remarks>
+    /// Input: superfici dello script, nello stesso ordine. Output: un risultato per superficie (il CL resta
+    /// quello del velivolo); null se i fogli stampati non sono quelli attesi: attribuirli lo stesso
+    /// darebbe a una superficie il carico di un'altra. Con una superficie sola sono tutte sue.
+    /// </remarks>
+    public IReadOnlyList<RisultatoCaricoApertura>? PerSuperficie(IReadOnlyList<DefinizioneAla> superfici)
+    {
+        if (superfici.Count == 1)
+            return [this];
+        if (!Fogli.SequenceEqual(Enumerable.Range(1, superfici.Sum(FogliDi))))
+            return null;
+
+        List<RisultatoCaricoApertura> parti = [];
+        int primo = 1;
+        foreach (DefinizioneAla superficie in superfici)
+        {
+            int dopo = primo + FogliDi(superficie), da = primo;
+            parti.Add(this with { Stazioni = [.. Stazioni.Where(s => s.Foglio >= da && s.Foglio < dopo).OrderBy(s => s.Y)] });
+            primo = dopo;
+        }
+
+        return parti;
+    }
+
+    /// <summary>Larghezza [m] sotto cui i centri, stampati con 5 decimali, non bastano a misurare una striscia.</summary>
+    private const double LarghezzaMinima = 1e-4;
+
+    /// <summary>Un pezzo piu stretto di questa frazione della striscia intera e una scheggia: si fonde sempre.</summary>
+    private const double FrazioneScheggia = 0.1;
+
     /// <summary>Sotto questa frazione dell'area vera (corda per larghezza) una striscia e troncata.</summary>
     private const double FrazioneAreaTroncata = 0.9;
 
@@ -79,69 +126,175 @@ public sealed record RisultatoCaricoApertura(double CL, IReadOnlyList<StazioneCa
     public int StrisceTroncate(Func<double, double> corda) => Stazioni.Count(striscia => Troncata(striscia, corda));
 
     /// <summary>
-    /// Fonde la striscia troncata al bordo di una superficie mobile con la sua vicina, conservando le forze.
+    /// Riporta alla larghezza vera le strisce che VSPAERO stampa piu larghe, conservando le forze.
+    /// </summary>
+    /// <remarks>
+    /// Input: Y [m] della radice; true se ci sono anche le strisce specchiate; coseno del diedro in
+    /// funzione di Y (dSpan e misurato lungo l'apertura, Y in pianta). Output: risultato corretto.
+    /// Perche: alle estremita di una superficie mobile deflessa il bordo d'uscita della striscia e inclinato, e
+    /// VSPAERO usa la sua lunghezza, circa radice(dy^2 + (cf sin d)^2), come dSpan, e corda per dSpan come
+    /// dArea. Il cl stampato e quindi troppo basso, in proporzione. Equilibratore vero a -5 gradi (21 dic 2026):
+    /// striscia di radice dSpan 0.0741 invece di 0.0694, cl c -0.250 invece di -0.267 (la vicina -0.273); a
+    /// deflessioni maggiori l'errore cresce.
+    /// La larghezza vera si ricava dai centri, che sono giusti: le strisce sono contigue, quindi se una
+    /// comincia in b e ha il centro in Y finisce in 2Y - b. Si corregge solo dove dSpan e piu grande di
+    /// oltre lo 0.3%; altrove dSpan e buono e da lui si riparte, cosi gli arrotondamenti non si sommano.
+    /// </remarks>
+    public RisultatoCaricoApertura ConLarghezzeVere(double radiceY, bool simmetrica, Func<double, double> cosenoDiedro)
+    {
+        if (Stazioni.Count == 0 || Stazioni.Any(stazione => stazione.Larghezza <= 0.0 || stazione.Area <= 0.0))
+            return this;
+
+        List<StazioneCarico> corrette = [];
+        foreach (IGrouping<int, StazioneCarico> meta in Stazioni.GroupBy(stazione => simmetrica && stazione.Y < 0.0 ? -1 : 1))
+        {
+            double bordo = radiceY;
+            foreach (StazioneCarico striscia in meta.OrderBy(stazione => meta.Key * stazione.Y))
+            {
+                double centro = meta.Key * striscia.Y, coseno = cosenoDiedro(striscia.Y);
+                double larghezza = 2.0 * (centro - bordo) / coseno, rapporto = larghezza / striscia.Larghezza;
+                if (Math.Abs(larghezza) < LarghezzaMinima)
+                {
+                    /* Scheggia sottile come l'arrotondamento: la larghezza non si misura, basta che sia minima. */
+                    larghezza = LarghezzaMinima;
+                    rapporto = larghezza / striscia.Larghezza;
+                }
+
+                if (larghezza > 0.0 && rapporto < 0.997)
+                {
+                    corrette.Add(striscia with
+                    {
+                        Larghezza = larghezza,
+                        Area = striscia.Area * rapporto,
+                        Cl = striscia.Cl / rapporto,
+                        Cdi = striscia.Cdi / rapporto,
+                        Cd = striscia.Cd / rapporto,
+                    });
+                    bordo = 2.0 * centro - bordo;
+                }
+                else
+                {
+                    corrette.Add(striscia);
+                    bordo = centro + 0.5 * striscia.Larghezza * coseno;
+                }
+            }
+        }
+
+        return this with { Stazioni = [.. corrette.OrderBy(stazione => stazione.Y)] };
+    }
+
+    /// <summary>
+    /// Fonde le strisce troncate ai bordi delle superfici mobili con le vicine, conservando le forze.
     /// </summary>
     /// <remarks>
     /// Input: posizioni Y [m] dei bordi delle superfici mobili, su entrambe le semiali; corda vera
-    /// dell'ala [m] in funzione di Y. Output: risultato con le coppie fuse.
-    /// Perche: se il bordo cade dentro una striscia, OpenVSP la spezza in due. VSPAERO assegna alla
+    /// dell'ala [m] in funzione di Y; Y [m] dei cambi di tratto, su entrambe le semiali. Output: risultato
+    /// con le strisce fuse. A un cambio di tratto OpenVSP comincia sempre una striscia nuova, spesso di
+    /// larghezza diversa: non si fonde mai attraverso, e la striscia intera di confronto e dello stesso tratto.
+    /// Perche: se un bordo cade dentro una striscia, OpenVSP la spezza. VSPAERO assegna alla
     /// parte fuori dalla superficie mobile solo un pezzo della corda, e la portanza che manca li va
     /// alla vicina. Calcolo vero del 22 dic 2026 (bordo a Y 4.218, corda vera 1.02 m):
     ///   Y 4.163: corda 0.211, cl 0.115;  Y 4.310: corda 0.994, cl 0.780;  vicine: cl c 0.523 e 0.475.
     /// La somma delle forze e giusta (somma cl dA / S = CLtot), la ripartizione no. La striscia fusa:
-    ///   A  = c(Y1) d1 + c(Y2) d2                (area VERA, non la somma delle aree di VSPAERO)
-    ///   cl = (cl1 dA1 + cl2 dA2) / A            (forza conservata), lo stesso per cdi e cd.
+    ///   A  = somma c(Yi) di                  (area VERA, non la somma delle aree di VSPAERO)
+    ///   cl = somma cl_i dA_i / A             (forza conservata), lo stesso per cdi e cd.
     /// Nell'esempio cl c = 0.497, fra le vicine; dividendo per dA1 + dA2 darebbe 0.707, un picco falso.
-    /// Si fonde solo se una delle due strisce e troncata: con il bordo allineato a una striscia non c'e
-    /// errore, e il gradino di carico di una superficie deflessa e vero e deve restare.
+    /// Si rimettono insieme TUTTI i pezzi della striscia originale: con flap e alettone vicini i pezzi
+    /// sono tre, e fondendone solo due il risultato avrebbe l'area giusta ma il carico sbagliato. Fra i
+    /// gruppi di pezzi contigui, separati da bordi, si sceglie quello largo come una striscia intera li
+    /// vicino. Si fondono anche le schegge larghe pochi millimetri, quando un bordo e quasi allineato: la
+    /// loro forza divisa per una larghezza minima darebbe un picco. Se nessun pezzo e troncato non si fonde nulla: con il bordo allineato a una striscia il
+    /// gradino di carico di una superficie deflessa e vero e deve restare.
     /// Senza Larghezza o Area (uscita vecchia) non fa nulla.
     /// </remarks>
-    public RisultatoCaricoApertura ConBordiUniti(IEnumerable<double> bordiY, Func<double, double> corda)
+    public RisultatoCaricoApertura ConBordiUniti(IEnumerable<double> bordiY, Func<double, double> corda, IEnumerable<double>? cambiTratto = null)
     {
         List<StazioneCarico> stazioni = [.. Stazioni.OrderBy(stazione => (stazione.Foglio, stazione.Y))];
         if (stazioni.Count == 0 || stazioni.Any(stazione => stazione.Larghezza <= 0.0 || stazione.Area <= 0.0))
             return this;
 
-        foreach (double bordo in bordiY)
+        double[] bordi = [.. bordiY], cambi = [.. cambiTratto ?? []];
+
+        /* Y del confine fra la striscia i e la i + 1. */
+        double Confine(int i)
         {
-            /* La coppia il cui confine e piu vicino al bordo, fra quelle con una striscia troncata. */
-            int coppia = -1;
-            double minimo = double.PositiveInfinity;
-            for (int i = 0; i + 1 < stazioni.Count; i++)
-            {
-                StazioneCarico prima = stazioni[i], dopo = stazioni[i + 1];
-                if (prima.Foglio != dopo.Foglio || !(Troncata(prima, corda) || Troncata(dopo, corda)))
-                    continue;
+            StazioneCarico a = stazioni[i], b = stazioni[i + 1];
+            return a.Y + (b.Y - a.Y) * a.Larghezza / (a.Larghezza + b.Larghezza);
+        }
 
-                double confine = 0.5 * (prima.Y + 0.5 * prima.Larghezza + dopo.Y - 0.5 * dopo.Larghezza);
-                double distanza = Math.Abs(confine - bordo);
-                if (distanza < minimo && distanza <= 0.1 * (prima.Larghezza + dopo.Larghezza))
-                    (coppia, minimo) = (i, distanza);
-            }
+        /* Vero se il confine dopo la striscia i e quello di un cambio di tratto: il piu vicino a quella Y. */
+        bool CambioTratto(int i) => cambi.Any(cambio =>
+        {
+            double distanza = Math.Abs(Confine(i) - cambio);
+            return distanza <= 0.1 * (stazioni[i].Larghezza + stazioni[i + 1].Larghezza)
+                && Enumerable.Range(0, stazioni.Count - 1).Where(k => stazioni[k].Foglio == stazioni[i].Foglio && stazioni[k + 1].Foglio == stazioni[i].Foglio)
+                    .All(k => Math.Abs(Confine(k) - cambio) >= distanza);
+        });
 
-            if (coppia < 0)
-                continue;
+        /* Vero se due strisce sono nella stessa semiala e nello stesso tratto. */
+        bool StessoTratto(double y1, double y2) => y1 * y2 > 0.0 && !cambi.Any(cambio => (cambio - y1) * (cambio - y2) < 0.0);
 
-            StazioneCarico a = stazioni[coppia], b = stazioni[coppia + 1];
-            double areaVera = corda(a.Y) * a.Larghezza + corda(b.Y) * b.Larghezza;
-            double inizio = a.Y - 0.5 * a.Larghezza, fine = b.Y + 0.5 * b.Larghezza;
-            double Pesato(double valoreA, double valoreB) => (valoreA * a.Area + valoreB * b.Area) / areaVera;
-            double Medio(double valoreA, double valoreB) => (valoreA * a.Larghezza + valoreB * b.Larghezza) / (a.Larghezza + b.Larghezza);
+        /* Vero se fra la striscia i e la i + 1 c'e il bordo di una superficie mobile. */
+        bool Bordo(int i)
+        {
+            if (i < 0 || i + 1 >= stazioni.Count || stazioni[i].Foglio != stazioni[i + 1].Foglio)
+                return false;
+            double confine = Confine(i), tolleranza = 0.1 * (stazioni[i].Larghezza + stazioni[i + 1].Larghezza);
+            return bordi.Any(bordo => Math.Abs(confine - bordo) <= tolleranza) && !CambioTratto(i);
+        }
 
-            stazioni[coppia] = new StazioneCarico(
-                0.5 * (inizio + fine),
-                Pesato(a.Cl, b.Cl),
-                Pesato(a.Cdi, b.Cdi),
-                a.Foglio,
-                Medio(a.X, b.X),
-                Medio(a.Z, b.Z),
-                fine - inizio,
-                areaVera,
-                Pesato(a.Cd, b.Cd));
-            stazioni.RemoveAt(coppia + 1);
+        /* Larghezza di una striscia intera vicino alla i: la piu vicina, nello stesso tratto, che non tocca
+           bordi; se non ce ne sono, 0. */
+        double Intera(int indice) => Enumerable.Range(0, stazioni.Count)
+            .Where(i => stazioni[i].Foglio == stazioni[indice].Foglio && StessoTratto(stazioni[i].Y, stazioni[indice].Y) && !Bordo(i - 1) && !Bordo(i))
+            .OrderBy(i => Math.Abs(stazioni[i].Y - stazioni[indice].Y))
+            .Select(i => stazioni[i].Larghezza)
+            .FirstOrDefault(0.0);
+
+        /* Ogni fusione toglie almeno una striscia: il ciclo finisce. */
+        while (true)
+        {
+            int troncata = Enumerable.Range(0, stazioni.Count)
+                .FirstOrDefault(i => (Bordo(i - 1) || Bordo(i))
+                    && (Troncata(stazioni[i], corda) || stazioni[i].Larghezza < FrazioneScheggia * Intera(i)), -1);
+            if (troncata < 0)
+                break;
+
+            int primo = troncata, ultimo = troncata;
+            while (Bordo(primo - 1)) primo--;
+            while (Bordo(ultimo)) ultimo++;
+
+            double Somma(int da, int a) => Enumerable.Range(da, a - da + 1).Sum(i => stazioni[i].Larghezza);
+
+            double intera = Intera(troncata) is > 0.0 and double trovata ? trovata : Somma(primo, ultimo);
+
+            (int da, int a) = (from inizio in Enumerable.Range(primo, troncata - primo + 1)
+                               from fine in Enumerable.Range(troncata, ultimo - troncata + 1)
+                               where fine > inizio
+                               orderby Math.Abs(Somma(inizio, fine) - intera)
+                               select (inizio, fine)).First();
+
+            StazioneCarico[] pezzi = [.. stazioni.GetRange(da, a - da + 1)];
+            stazioni[da] = Fusa(pezzi, corda);
+            stazioni.RemoveRange(da + 1, a - da);
         }
 
         return this with { Stazioni = [.. stazioni.OrderBy(stazione => stazione.Y)] };
+    }
+
+    /// <summary>Una striscia sola al posto di piu strisce contigue: larghezza e area vere, forze conservate.</summary>
+    private static StazioneCarico Fusa(StazioneCarico[] pezzi, Func<double, double> corda)
+    {
+        StazioneCarico primo = pezzi[0], ultimo = pezzi[^1];
+        double larghezza = pezzi.Sum(p => p.Larghezza), area = pezzi.Sum(p => corda(p.Y) * p.Larghezza);
+        double Pesato(Func<StazioneCarico, double> valore) => pezzi.Sum(p => valore(p) * p.Area) / area;
+        double Medio(Func<StazioneCarico, double> valore) => pezzi.Sum(p => valore(p) * p.Larghezza) / larghezza;
+
+        /* Centro della striscia intera, sulla retta fra il primo e l'ultimo centro (vale anche con il diedro). */
+        double frazione = 0.5 * (larghezza - primo.Larghezza) / (larghezza - 0.5 * (primo.Larghezza + ultimo.Larghezza));
+
+        return new StazioneCarico(primo.Y + frazione * (ultimo.Y - primo.Y), Pesato(p => p.Cl), Pesato(p => p.Cdi), primo.Foglio,
+            Medio(p => p.X), Medio(p => p.Z), larghezza, area, Pesato(p => p.Cd));
     }
 
     /// <summary>

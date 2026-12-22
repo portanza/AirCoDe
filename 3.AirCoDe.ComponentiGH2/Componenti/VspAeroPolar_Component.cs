@@ -41,7 +41,7 @@ namespace AirCoDe.Componenti;
 /// lo esegue con vspscript.exe (<see cref="EsecutoreVspScript"/>) senza aprire finestre e legge le righe
 /// stampate (<see cref="PolareVspAero.Leggi"/>, che rifiuta l'uscita se lo script ha segnalato un
 /// gruppo di comando non trovato o copie sbagliate). Qui c'e solo il cablaggio.
-/// L'ultimo calcolo resta in memoria: se superfici, condizione e sweep non cambiano VSPAERO non riparte
+/// I casi calcolati restano in memoria: se superfici, condizione e sweep non cambiano VSPAERO non riparte
 /// (il nome dei file e fisso, cosi lo script e uguale a parita di dati).
 /// </remarks>
 [IoId("b9ef6b2e-0f58-4816-9d18-0aefe021378b")]
@@ -50,20 +50,24 @@ public sealed class VspAeroPolar_Component : ComponenteAirCoDe
     /// <summary>Radice fissa dei file nella cartella di lavoro: lo script resta uguale a parita di dati.</summary>
     private const string NomeFile = "AirCoDe_VSPAERO_Polar";
 
-    #region Ultimo calcolo
+    #region Calcoli e memoria
 
-    /* Script dell'ultimo calcolo riuscito e suoi risultati: chiave e valore della memoria. */
-    private string? _scriptCalcolato;
-    private PolareVspAero? _polareCalcolata;
-    private string[] _diarioCalcolo = [];
+    /// <summary>Un caso calcolato: polare e diario; Errore se non e riuscito.</summary>
+    private sealed record CasoCalcolato(PolareVspAero? Polare, string[] Diario, string? Errore);
 
-    #endregion
-
-    /// <summary>Calcolo in secondo piano: sopravvive all'annullamento della soluzione, non al cambio degli ingressi.</summary>
-    private readonly CalcoloInCorso<EsitoVspScript> _calcolo = new();
+    /// <summary>Calcoli in secondo piano e memoria dei casi gia calcolati (<see cref="GestoreCalcoli{T}"/>).</summary>
+    private readonly GestoreCalcoli<CasoCalcolato> _calcoli = new(caso => caso.Polare is not null);
 
     /// <inheritdoc />
-    protected override void FermaCalcoli() => _calcolo.Ferma();
+    protected override void ApriGiro(CancellationToken gettone, int iterazioni) => _calcoli.ApriGiro(gettone, iterazioni);
+
+    /// <inheritdoc />
+    protected override void ChiudiGiro(CancellationToken gettone) => _calcoli.ChiudiGiro(gettone);
+
+    /// <inheritdoc />
+    protected override void FermaCalcoli() => _calcoli.Ferma();
+
+    #endregion
 
     public VspAeroPolar_Component()
         : base(
@@ -206,36 +210,25 @@ public sealed class VspAeroPolar_Component : ComponenteAirCoDe
             return;
         }
 
-        if (script.Testo == _scriptCalcolato)
-        {
-            /* Ingressi tornati quelli dell'ultimo calcolo: uno eventualmente in corso non serve piu. */
-            _calcolo.Ferma();
-        }
-        else
-        {
-            /* Un calcolo gia in corso con questi stessi ingressi si aspetta anche con Run spento:
-               e quello avviato premendo il pulsante, che nel frattempo e stato rilasciato. */
-            if (!esegui && !_calcolo.Contiene(script.Testo))
-            {
-                _calcolo.Ferma();
-                diagnostica.Avviso("Run", "Superfici, condizione o sweep cambiati: attiva Run per calcolare la polare con VSPAERO.");
-                return;
-            }
+        /* La chiave comprende la cartella di OpenVSP (un errore dipende da quella) e i file dei profili. */
+        string chiave = string.Join("\n", cartellaOpenVsp, EsecutoreVspScript.ImprontaProfili(superfici), script.PercorsoScript, script.Testo);
+        (StatoCalcolo stato, CasoCalcolato? caso) = _calcoli.Chiedi(chiave, esegui, arresto => Calcola(script, cartellaOpenVsp, arresto), annullamento);
 
-            if (string.IsNullOrWhiteSpace(cartellaOpenVsp))
-            {
-                diagnostica.Errore("OpenVSP Folder", "Serve la cartella di installazione di OpenVSP.");
-                return;
-            }
-
-            if (!Calcola(script, cartellaOpenVsp, diagnostica, annullamento))
-            {
-                accesso.SetTwig(11, _diarioCalcolo, null, null);
-                return;
-            }
+        if (caso is null)
+        {
+            diagnostica.Avviso("Run", stato == StatoCalcolo.Fermato
+                ? "Calcolo VSPAERO fermato: Run e stato spento."
+                : "Superfici, condizione o sweep cambiati: attiva Run per calcolare la polare con VSPAERO.");
+            return;
         }
 
-        PolareVspAero polare = _polareCalcolata!;
+        if (caso.Polare is not PolareVspAero polare)
+        {
+            /* Il diario resta visibile anche quando il calcolo non riesce. */
+            accesso.SetTwig(11, caso.Diario, null, null);
+            diagnostica.Errore("VSPAERO", caso.Errore ?? "Calcolo non riuscito: vedi Log.");
+            return;
+        }
 
         #endregion
 
@@ -286,7 +279,7 @@ public sealed class VspAeroPolar_Component : ComponenteAirCoDe
                 diagnostica.Avviso("Stability", "VSPAERO non ha restituito X_np e SM in tutti i punti: vedi il diario (righe AIRCODE;DERIV).");
         }
 
-        accesso.SetTwig(11, _diarioCalcolo, null, null);
+        accesso.SetTwig(11, caso.Diario, null, null);
         accesso.SetItem(12, Sintesi(polare, condizione, curve, cd0Corpi));
         accesso.SetItem(13, cd0Corpi);
         string[] componenti = polare.Parassita is null ? [] : [.. polare.Parassita.Voci.Select(voce =>
@@ -299,46 +292,27 @@ public sealed class VspAeroPolar_Component : ComponenteAirCoDe
     #region Esecuzione di VSPAERO
 
     /// <summary>
-    /// Scrive lo script, lo esegue e conserva la polare come ultimo calcolo.
+    /// Scrive lo script, lo esegue e legge la polare.
     /// </summary>
     /// <remarks>
-    /// Input: script della polare, cartella di OpenVSP, diagnostica, annullamento. Il calcolo gira in
-    /// secondo piano (<see cref="CalcoloInCorso{T}"/>): se la soluzione viene annullata il componente
-    /// si libera subito e il calcolo resta disponibile per la prossima.
-    /// Output: true se la polare e leggibile e lo script non ha segnalato errori; altrimenti false con
-    /// errore (i problemi di <see cref="PolareVspAero.Leggi"/>) e diario.
+    /// Input: script della polare, cartella di OpenVSP, gettone che ferma il calcolo. Output: il caso
+    /// calcolato, con Errore (anche i problemi di <see cref="PolareVspAero.Leggi"/>) e diario se non e
+    /// riuscito. Gira in secondo piano (<see cref="GestoreCalcoli{T}"/>): non tocca il componente.
     /// </remarks>
-    private bool Calcola(ScriptPolareVspAero script, string cartellaOpenVsp, IDiagnostica diagnostica, CancellationToken annullamento)
+    private static CasoCalcolato Calcola(ScriptPolareVspAero script, string cartellaOpenVsp, CancellationToken arresto)
     {
-        EsitoVspScript esito = _calcolo.Attendi(script.Testo, arresto =>
-        {
-            Directory.CreateDirectory(System.IO.Path.GetDirectoryName(script.PercorsoScript)!);
-            File.WriteAllText(script.PercorsoScript, script.Testo);
-            /* Una polare con le derivate fa decine di casi VSPAERO: un'ora come limite. */
-            return EsecutoreVspScript.Esegui(cartellaOpenVsp, script.PercorsoScript, secondiMassimi: 3600, arresto);
-        }, annullamento);
+        /* Una polare con le derivate fa decine di casi VSPAERO: un'ora come limite. */
+        (EsitoVspScript esito, _) = EsecutoreVspScript.ScriviEdEsegui(cartellaOpenVsp, script.PercorsoScript, script.Testo, script.PercorsoVsp3, null, 3600, arresto);
 
         List<string> diario = [$"Script: {script.PercorsoScript}", $"Model: {script.PercorsoVsp3}"];
         diario.AddRange(esito.Uscita.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
 
         IReadOnlyList<string> problemi = [];
         PolareVspAero? polare = esito.Riuscita ? PolareVspAero.Leggi(esito.Uscita, out problemi) : null;
-        if (polare is null)
-        {
-            /* Il diario resta visibile anche quando il calcolo non riesce. */
-            _scriptCalcolato = null;
-            _polareCalcolata = null;
-            _diarioCalcolo = [.. diario];
-            diagnostica.Errore("VSPAERO", esito.Riuscita
-                ? string.Join(" ", problemi)
-                : $"vspscript terminato con codice {esito.CodiceUscita}: {diario.LastOrDefault()}");
-            return false;
-        }
-
-        _scriptCalcolato = script.Testo;
-        _polareCalcolata = polare;
-        _diarioCalcolo = [.. diario];
-        return true;
+        string? errore = polare is not null ? null
+            : esito.Riuscita ? string.Join(" ", problemi)
+            : $"vspscript non e riuscito (codice {esito.CodiceUscita}): {diario.LastOrDefault()}";
+        return new CasoCalcolato(polare, [.. diario], errore);
     }
 
     #endregion

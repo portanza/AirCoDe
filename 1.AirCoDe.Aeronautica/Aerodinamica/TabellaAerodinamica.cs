@@ -197,7 +197,8 @@ public sealed class TabellaAerodinamica : IModelloAerodinamico
         List<string> problemi = [];
         if (!(SuperficieRiferimento > 0.0)) problemi.Add("La superficie di riferimento Sref deve essere maggiore di zero.");
         if (!(CordaRiferimento > 0.0)) problemi.Add("La corda di riferimento cref deve essere maggiore di zero.");
-        if (!double.IsFinite(DeltaCD0) || DeltaCD0 < 0.0) problemi.Add("DeltaCD0 deve essere un numero non negativo.");
+        /* Negativo e ammesso: una fusoliera corta puo coprire piu attrito d'ala di quanto ne aggiunga. */
+        if (!double.IsFinite(DeltaCD0)) problemi.Add("DeltaCD0 deve essere un numero.");
         if (cl.Any(v => !double.IsFinite(v)) || cd.Any(v => !double.IsFinite(v)) || cm.Any(v => !double.IsFinite(v)))
             problemi.Add("La tabella contiene coefficienti non numerici.");
         if (cd.Any(v => v + DeltaCD0 <= 0.0))

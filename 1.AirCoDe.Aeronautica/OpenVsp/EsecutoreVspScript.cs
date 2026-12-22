@@ -1,3 +1,5 @@
+using AirCoDe.Aeronautica.Ali;
+
 namespace AirCoDe.Aeronautica.OpenVsp;
 
 /// <summary>
@@ -33,6 +35,9 @@ public static class EsecutoreVspScript
     public static EsitoVspScript Esegui(string cartellaOpenVsp, string percorsoScript, int secondiMassimi = 120,
         CancellationToken annullamento = default)
     {
+        if (string.IsNullOrWhiteSpace(cartellaOpenVsp))
+            return new EsitoVspScript(false, -1, "Serve la cartella di installazione di OpenVSP (ingresso OpenVSP Folder).");
+
         string eseguibile = Path.Combine(cartellaOpenVsp, NomeEseguibile);
         if (!File.Exists(eseguibile))
             return new EsitoVspScript(false, -1, $"{NomeEseguibile} non trovato in {cartellaOpenVsp}.");
@@ -40,4 +45,62 @@ public static class EsecutoreVspScript
         return EsecutoreProcesso.Esegui(eseguibile, ["-script", percorsoScript],
             Path.GetDirectoryName(Path.GetFullPath(percorsoScript)) ?? "", secondiMassimi, annullamento);
     }
+
+    /// <summary>
+    /// Scrive lo script e lo esegue, da solo sui file del modello.
+    /// </summary>
+    /// <remarks>
+    /// Input: cartella di OpenVSP, percorso e testo dello script, percorso del modello (.vsp3) che lo script
+    /// scrive, file di un calcolo precedente da cancellare e file da leggere alla fine (o null), secondi
+    /// massimi, gettone. Output: esito e testo del file da leggere (null se non c'e o se il calcolo non e riuscito). Tutto avviene con la
+    /// riserva di <see cref="CartellaEsclusiva"/>: un altro componente non puo sovrascrivere i file prima
+    /// che siano letti. I problemi di disco diventano un esito non riuscito, con il messaggio.
+    /// </remarks>
+    public static (EsitoVspScript Esito, string? Letto) ScriviEdEsegui(string cartellaOpenVsp, string percorsoScript, string testo,
+        string percorsoModello, string? daLeggere, int secondiMassimi, CancellationToken annullamento)
+    {
+        try
+        {
+            using IDisposable riserva = CartellaEsclusiva.Riserva(percorsoModello, annullamento);
+            foreach (string percorso in new[] { percorsoScript, percorsoModello })
+                if (Path.GetDirectoryName(Path.GetFullPath(percorso)) is string cartella)
+                    Directory.CreateDirectory(cartella);
+            File.WriteAllText(percorsoScript, testo);
+            /* Via il file del calcolo precedente: se questo non lo scrive, non si legge quello vecchio. */
+            if (daLeggere is not null)
+                CartellaEsclusiva.Elimina(daLeggere);
+            EsitoVspScript esito = Esegui(cartellaOpenVsp, percorsoScript, secondiMassimi, annullamento);
+            if (!esito.Riuscita || daLeggere is null || !File.Exists(daLeggere))
+                return (esito, null);
+
+            /* Un file che non si legge non deve nascondere l'esito e il diario del calcolo. */
+            try { return (esito, File.ReadAllText(daLeggere)); }
+            catch (Exception eccezione) when (eccezione is IOException or UnauthorizedAccessException)
+            {
+                return (esito with { Uscita = $"{esito.Uscita}{Environment.NewLine}{Path.GetFileName(daLeggere)} non letto: {eccezione.Message}" }, null);
+            }
+        }
+        catch (Exception eccezione) when (eccezione is IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            return (new EsitoVspScript(false, -1, $"File del calcolo: {eccezione.Message}"), null);
+        }
+    }
+
+    /// <summary>
+    /// Impronta dei file dei profili: cambia quando un file viene modificato, anche con lo stesso nome.
+    /// </summary>
+    /// <remarks>
+    /// Input: superfici. Output: percorso, ora di scrittura e lunghezza di ogni file, una riga ciascuno. Lo
+    /// script contiene solo il percorso: senza l'impronta un profilo corretto darebbe il risultato vecchio.
+    /// </remarks>
+    public static string ImprontaProfili(IEnumerable<DefinizioneAla> superfici)
+        => string.Join("\n", superfici
+            .SelectMany(superficie => Enumerable.Range(0, superficie.NumeroSezioni).Select(superficie.Profilo))
+            .Where(profilo => !string.IsNullOrWhiteSpace(profilo))
+            .Distinct()
+            .Select(profilo =>
+            {
+                FileInfo file = new(profilo!);
+                return file.Exists ? $"{profilo}|{file.LastWriteTimeUtc.Ticks}|{file.Length}" : $"{profilo}|manca";
+            }));
 }

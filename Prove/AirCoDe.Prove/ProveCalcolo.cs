@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using AirCoDe.Aeronautica.Ali;
+using AirCoDe.Aeronautica.Geometria;
 using AirCoDe.Aeronautica.OpenVsp;
 
 namespace AirCoDe.Prove;
@@ -17,6 +19,149 @@ internal static class ProveCalcolo
         Esito.Titolo("Calcoli lunghi: annullamento, tempo massimo, pulsante Run");
         ProvaProcesso(esito);
         ProvaCalcolo(esito);
+        ProvaGestore(esito);
+        ProvaFile(esito);
+    }
+
+    /// <summary>Pulsante, interruttore, piu condizioni di volo, errori: le regole di GestoreCalcoli.</summary>
+    private static void ProvaGestore(Esito esito)
+    {
+        int avviati = 0;
+        string Lavoro(string valore, int millisecondi, CancellationToken arresto)
+        {
+            Interlocked.Increment(ref avviati);
+            arresto.WaitHandle.WaitOne(millisecondi);
+            arresto.ThrowIfCancellationRequested();
+            return valore;
+        }
+
+        /* Un giro come lo fa un componente: un caso dopo l'altro, si ferma se annullato. */
+        static List<(StatoCalcolo Stato, string? Valore)>? Giro(GestoreCalcoli<string> gestore, bool esegui, CancellationToken gettone, Func<string, CancellationToken, string> lavoro, params string[] chiavi)
+        {
+            List<(StatoCalcolo, string?)> esiti = [];
+            gestore.ApriGiro(gettone, chiavi.Length);
+            try { foreach (string chiave in chiavi) esiti.Add(gestore.Chiedi(chiave, esegui, arresto => lavoro(chiave, arresto), gettone)); }
+            catch (OperationCanceledException) { return null; }
+            gestore.ChiudiGiro(gettone);
+            return esiti;
+        }
+
+        GestoreCalcoli<string> gestore = new(valore => !valore.StartsWith("errore"));
+        string Lungo(string chiave, CancellationToken arresto) => Lavoro(chiave, 300, arresto);
+        using CancellationTokenSource maiAnnullato = new();
+        CancellationToken giro = maiAnnullato.Token;
+
+        esito.Verifica("Run spento, niente in memoria: non parte nulla", Giro(gestore, false, giro, Lungo, "A", "B")!.All(e => e.Stato == StatoCalcolo.DaAvviare) && avviati == 0, "0 avvii");
+
+        using CancellationTokenSource premuto = new(100), rilasciato = new();
+        bool annullato = Giro(gestore, true, premuto.Token, Lungo, "A", "B") is null;
+        var esiti = Giro(gestore, false, rilasciato.Token, Lungo, "A", "B");
+        esito.Verifica("pulsante con due condizioni di volo: si calcolano tutte e due, una volta sola",
+            annullato && esiti is { Count: 2 } && esiti[0].Valore == "A" && esiti[1].Valore == "B" && avviati == 2, $"{avviati} avvii");
+        esiti = Giro(gestore, false, giro, Lungo, "B", "A");
+        esito.Verifica("le due condizioni restano in memoria", esiti!.All(e => e.Stato == StatoCalcolo.Pronto) && avviati == 2, "nessun nuovo avvio");
+        Giro(gestore, true, giro, Lungo, "A", "B");
+        esito.Verifica("Run lasciato acceso: casi gia calcolati non si rifanno", avviati == 2, $"{avviati} avvii");
+
+        using CancellationTokenSource cursore = new(100);
+        Giro(gestore, true, cursore.Token, Lungo, "C");
+        using CancellationTokenSource spento = new();
+        esiti = Giro(gestore, false, spento.Token, Lungo, "D");
+        esito.Verifica("ingressi cambiati e Run spento: il calcolo vecchio non continua", esiti![0].Stato == StatoCalcolo.DaAvviare
+            && Giro(gestore, false, giro, Lungo, "C")![0].Stato == StatoCalcolo.DaAvviare, "fermato");
+
+        GestoreCalcoli<string> interruttore = new(_ => true, secondiPulsante: 0.05);
+        using CancellationTokenSource acceso = new(200), dopo = new();
+        Giro(interruttore, true, acceso.Token, (c, a) => Lavoro(c, 5000, a), "E");
+        Stopwatch orologio = Stopwatch.StartNew();
+        esiti = Giro(interruttore, false, dopo.Token, Lungo, "E");
+        esito.Verifica("interruttore spento durante il calcolo: il calcolo si ferma", esiti![0].Stato == StatoCalcolo.Fermato && orologio.ElapsedMilliseconds < 1000, $"{orologio.ElapsedMilliseconds} ms");
+
+        /* Run acceso da tempo; cambia un ingresso, parte un calcolo nuovo e Run viene spento subito. */
+        GestoreCalcoli<string> daTempo = new(_ => true, secondiPulsante: 0.3);
+        using CancellationTokenSource primoGiro = new(), terzoGiro = new();
+        Giro(daTempo, true, primoGiro.Token, (c, a) => Lavoro(c, 10, a), "G");
+        Thread.Sleep(350);
+        using CancellationTokenSource secondoGiro = new(100);
+        Giro(daTempo, true, secondoGiro.Token, (c, a) => Lavoro(c, 5000, a), "H", "I");
+        esiti = Giro(daTempo, false, terzoGiro.Token, Lungo, "H", "I");
+        esito.Verifica("interruttore acceso da tempo, spento subito dopo un cambio: fermati tutti i casi", esiti!.All(e => e.Stato == StatoCalcolo.Fermato), "2 fermati");
+
+        /* Soluzione annullata che arriva in ritardo, dopo che la nuova ha cominciato. */
+        GestoreCalcoli<string> ritardo = new(_ => true);
+        using CancellationTokenSource vecchia = new(50), nuova = new();
+        Giro(ritardo, true, vecchia.Token, Lungo, "L", "M");
+        ritardo.ApriGiro(nuova.Token, 2);
+        ritardo.ApriGiro(vecchia.Token, 2);
+        string? primoCaso = ritardo.Chiedi("L", false, a => Lungo("L", a), nuova.Token).Valore, secondoCaso = ritardo.Chiedi("M", false, a => Lungo("M", a), nuova.Token).Valore;
+        esito.Verifica("soluzione annullata in ritardo: non disturba quella nuova", primoCaso == "L" && secondoCaso == "M", "2 casi calcolati");
+
+        /* Componente tolto mentre calcola il primo di due casi. */
+        GestoreCalcoli<string> tolto = new(_ => true);
+        int iniziati = 0;
+        string Conta(string chiave, CancellationToken arresto) { Interlocked.Increment(ref iniziati); return Lavoro(chiave, 5000, arresto); }
+        tolto.ApriGiro(giro, 2);
+        Task<bool> primoFermo = Task.Run(() => { try { tolto.Chiedi("N", true, a => Conta("N", a), giro); return false; } catch (OperationCanceledException) { return true; } });
+        SpinWait.SpinUntil(() => Volatile.Read(ref iniziati) == 1, 2000);
+        tolto.Ferma();
+        bool secondoFermo = false;
+        bool fermato = primoFermo.Result;
+        try { tolto.Chiedi("O", true, a => Conta("O", a), giro); } catch (OperationCanceledException) { secondoFermo = true; }
+        esito.Verifica("componente tolto: si ferma il caso in corso e gli altri non partono", fermato && secondoFermo && iniziati == 1, $"{iniziati} iniziato");
+
+        /* Piu casi della capienza normale. */
+        GestoreCalcoli<string> tanti = new(_ => true);
+        string[] cento = [.. Enumerable.Range(0, 100).Select(i => "P" + i)];
+        Giro(tanti, true, giro, (c, _) => c, cento);
+        esito.Verifica("cento casi: restano tutti in memoria", Giro(tanti, false, giro, Lungo, cento)!.All(e => e.Stato == StatoCalcolo.Pronto), "100");
+
+        int prima = avviati;
+        string Fallito(string chiave, CancellationToken arresto) => Lavoro("errore di " + chiave, 10, arresto);
+        Giro(gestore, true, giro, Fallito, "F");
+        esiti = Giro(gestore, false, giro, Fallito, "F");
+        esito.Verifica("calcolo non riuscito: rilasciando Run l'errore resta visibile", esiti![0] == (StatoCalcolo.Pronto, "errore di F") && avviati == prima + 1, esiti[0].Valore ?? "");
+        esiti = Giro(gestore, true, giro, Lungo, "F");
+        esito.Verifica("calcolo non riuscito: Run lo riprova", esiti![0].Valore == "F" && avviati == prima + 2, "riuscito");
+    }
+
+    /// <summary>File del calcolo usati da due componenti, profilo modificato con lo stesso nome.</summary>
+    private static void ProvaFile(Esito esito)
+    {
+        string cartella = Directory.CreateTempSubdirectory("AirCoDeProve").FullName;
+        try
+        {
+            string modello = Path.Combine(cartella, "prova.vsp3");
+            using (CartellaEsclusiva.Riserva(modello, CancellationToken.None))
+            {
+                using CancellationTokenSource stop = new(300);
+                bool aspettato = false;
+                try { CartellaEsclusiva.Riserva(modello.ToUpperInvariant(), stop.Token).Dispose(); }
+                catch (OperationCanceledException) { aspettato = true; }
+                esito.Verifica("stessi file: il secondo calcolo aspetta, e si puo annullare", aspettato, "300 ms");
+                CartellaEsclusiva.Riserva(Path.Combine(cartella, "altro.vsp3"), CancellationToken.None).Dispose();
+                esito.Verifica("file diversi: nessuna attesa", true, "subito");
+            }
+            CartellaEsclusiva.Riserva(modello, CancellationToken.None).Dispose();
+            esito.Verifica("finito il primo, il secondo parte", true, "libero");
+
+            string polare = Path.Combine(cartella, "prova.polar");
+            FileStream aperto = new(polare, FileMode.Create, FileAccess.Write, FileShare.None);
+            Task chiusura = Task.Run(() => { Thread.Sleep(400); aperto.Dispose(); });
+            CartellaEsclusiva.Elimina(polare);
+            chiusura.Wait();
+            esito.Verifica("file vecchio ancora aperto per un attimo: si aspetta e si cancella", !File.Exists(polare), "400 ms");
+
+            (EsitoVspScript senza, string? letto) = EsecutoreVspScript.ScriviEdEsegui("", Path.Combine(cartella, "a", "s.vspscript"), "testo", modello, polare, 5, CancellationToken.None);
+            esito.Verifica("cartella di OpenVSP vuota: errore chiaro, nessun programma avviato", !senza.Riuscita && letto is null && senza.Uscita.Contains("OpenVSP Folder"), senza.Uscita);
+
+            string profilo = Path.Combine(cartella, "profilo.dat");
+            File.WriteAllText(profilo, "1 0\n0 0\n1 0\n");
+            DefinizioneAla ala = new("ala", 1.0, 0.0, profilo, 0.25, [new TrattoAla(2.0, 0.6, 0.0, 0.25, 0.0, 0.0, null)], new Punto3D(0, 0, 0), 0.0, true);
+            string originale = EsecutoreVspScript.ImprontaProfili([ala]), uguale = EsecutoreVspScript.ImprontaProfili([ala]);
+            File.WriteAllText(profilo, "1 0\n0.5 0.1\n0 0\n1 0\n");
+            esito.Verifica("profilo modificato con lo stesso nome: il risultato vecchio non vale piu", originale == uguale && EsecutoreVspScript.ImprontaProfili([ala]) != originale, "impronta diversa");
+        }
+        finally { Directory.Delete(cartella, true); }
     }
 
     private static void ProvaProcesso(Esito esito)

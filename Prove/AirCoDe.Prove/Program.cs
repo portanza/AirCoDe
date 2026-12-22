@@ -148,6 +148,9 @@ internal static class ProveTabella
         esito.Verifica("DeltaCD0 sommato a CD, Cm invariato", Math.Abs(differenza - 0.0025) < 1e-15 && conDelta.Coefficienti(3.3, -2.2).Cm == tabella.Coefficienti(3.3, -2.2).Cm,
             $"Delta CD = {differenza:0.0000000}");
 
+        esito.Verifica("DeltaCD0 negativo ammesso finche CD resta positivo", tabella.ConDeltaCD0(-0.0005).Valida().Count == 0
+            && tabella.ConDeltaCD0(-1.0).Valida().Count == 1 && tabella.ConDeltaCD0(double.NaN).Valida().Count > 0, "-0.0005 si, -1 no");
+
         var incompleta = righe.Skip(1).ToList();
         IReadOnlyList<string> problemi = TabellaAerodinamica.ValidaRighe(incompleta);
         bool lancia = false;
@@ -577,6 +580,9 @@ internal static class ProveFusoliera
         esito.Verifica("senza il calcolo delle sole superfici, o con altre superfici: nessuna correzione",
             polare!.CDNascosto == 0.0 && Math.Abs(polare.CD0Aggiunto - 2.803e-3) < 1e-15
             && PolareVspAero.Leggi(string.Join("\n", righe.Append(sola.Replace(";Ala", ";Altra"))), out _)!.CDNascosto == 0.0, "0");
+        PolareVspAero? senzaCorpo = PolareVspAero.Leggi(string.Join("\n", righe.Where(r => !r.Contains(";Fuselage;")).Append(sola)), out _);
+        esito.Verifica("resistenza della fusoliera mancante: niente CD0 negativo",
+            senzaCorpo is not null && senzaCorpo.CDNascosto == 0.0 && senzaCorpo.CD0Aggiunto == 0.0, $"{senzaCorpo?.CD0Aggiunto}");
         PolareVspAero? conNan = PolareVspAero.Leggi(string.Join("\n", righe).Replace("2.803e-03;Fus", "nan;Fus"), out _);
         esito.Verifica("componente con valori non numerici: contato, non taciuto",
             conNan?.Parassita is { RigheScartate: 1, Voci.Count: 1 }, $"{conNan?.Parassita?.RigheScartate} riga");
