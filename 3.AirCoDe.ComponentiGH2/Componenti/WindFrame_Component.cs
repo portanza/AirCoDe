@@ -100,7 +100,7 @@ public sealed class WindFrame_Component : ComponenteTerna
     /// La freccia si disegna sempre (da la direzione del vento); velocita, q e Mach solo con Vinf.
     /// </remarks>
     protected override void CompletaUscite(IDataAccess accesso, IDiagnostica diagnostica, TernaRiferimento terna,
-        Point3d origine, double lunghezza, double lunghezzaPunta)
+        Point3d origine, double lunghezza, double lunghezzaPunta, int altezzaEtichette)
     {
         CorrenteAsintotica? corrente = LeggiCorrente(accesso, diagnostica);
 
@@ -110,9 +110,11 @@ public sealed class WindFrame_Component : ComponenteTerna
         MetaData meta = MetaData.Empty.Add(StandardNames.Display.Colour, ColoreVento);
         accesso.SetItem(4, new LineCurve(fusto), meta);
         accesso.SetItem(5, punta, meta);
-        accesso.SetItem(6, GeometriaTerne.Etichetta(testo, puntoEtichetta), meta);
+        TextDot etichetta = GeometriaTerne.Etichetta(testo, puntoEtichetta);
+        etichetta.FontHeight = altezzaEtichette;
+        accesso.SetItem(6, etichetta, meta.ConAltezza(altezzaEtichette));
 
-        ScriviDiagramma(accesso, terna, origine, lunghezza);
+        ScriviDiagramma(accesso, terna, origine, lunghezza, altezzaEtichette);
 
         if (corrente is null) return;
 
@@ -138,7 +140,7 @@ public sealed class WindFrame_Component : ComponenteTerna
     /// V e lungo come gli assi vento. Segmenti e archi in nero, triangoli azzurri semitrasparenti.
     /// La terna corpo e quella orizzontale (datum parallelo a Y di Rhino), come per AoA e Beta.
     /// </remarks>
-    private static void ScriviDiagramma(IDataAccess accesso, TernaRiferimento vento, Point3d origine, double lunghezza)
+    private static void ScriviDiagramma(IDataAccess accesso, TernaRiferimento vento, Point3d origine, double lunghezza, int altezzaEtichette)
     {
         DiagrammaVento diagramma = GeometriaTerne.DiagrammaAngoliVento(TerneVelivolo.Corpo(), vento, origine, lunghezza);
 
@@ -149,7 +151,7 @@ public sealed class WindFrame_Component : ComponenteTerna
 
         accesso.SetTwig(10, curve, DatiAggiuntivi.Ripeti(curve.Length, metaLinee), null);
         accesso.SetTwig(11, diagramma.Triangoli, DatiAggiuntivi.Ripeti(diagramma.Triangoli.Length, metaPiani), null);
-        accesso.SetTwig(12, diagramma.Etichette, DatiAggiuntivi.Ripeti(diagramma.Etichette.Length, metaEtichette), null);
+        Etichette.Scrivi(accesso, 12, diagramma.Etichette, DatiAggiuntivi.Ripeti(diagramma.Etichette.Length, metaEtichette), altezzaEtichette);
     }
 
     /// <summary>

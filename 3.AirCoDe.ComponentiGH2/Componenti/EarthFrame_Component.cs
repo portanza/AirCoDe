@@ -1,6 +1,7 @@
 using AirCoDe.Aeronautica.Diagnostica;
 using AirCoDe.Aeronautica.Riferimenti;
 using AirCoDe.Geometria.Riferimenti;
+using AirCoDe.Infrastruttura;
 using Grasshopper2.Components;
 using Grasshopper2.Data.Meta;
 using Grasshopper2.Parameters;
@@ -90,7 +91,7 @@ public sealed class EarthFrame_Component : ComponenteTerna
     /// Il corpo e quello orizzontale (datum parallelo a Y di Rhino), come per gli angoli.
     /// </remarks>
     protected override void CompletaUscite(IDataAccess accesso, IDiagnostica diagnostica, TernaRiferimento terna,
-        Point3d origine, double lunghezza, double lunghezzaPunta)
+        Point3d origine, double lunghezza, double lunghezzaPunta, int altezzaEtichette)
     {
         (double phi, double theta, double psi) = LeggiAngoli(accesso);
         DiagrammaEulero diagramma = GeometriaTerne.DiagrammaAngoliEulero(terna, phi, theta, psi, origine, lunghezza);
@@ -99,8 +100,8 @@ public sealed class EarthFrame_Component : ComponenteTerna
             [.. diagramma.Linee.Select(parte => Meta(ColoriAngoli[parte.Angolo]))], null);
         accesso.SetTwig(5, [.. diagramma.Settori.Select(parte => parte.Settore)],
             [.. diagramma.Settori.Select(parte => Meta(Trasparente(ColoriAngoli[parte.Angolo])))], null);
-        accesso.SetTwig(6, [.. diagramma.Etichette.Select(parte => parte.Etichetta)],
-            [.. diagramma.Etichette.Select(parte => Meta(ColoriAngoli[parte.Angolo]))], null);
+        Etichette.Scrivi(accesso, 6, [.. diagramma.Etichette.Select(parte => parte.Etichetta)],
+            [.. diagramma.Etichette.Select(parte => Meta(ColoriAngoli[parte.Angolo]))], altezzaEtichette);
     }
 
     /// <summary>Rollio, beccheggio e imbardata in radianti.</summary>

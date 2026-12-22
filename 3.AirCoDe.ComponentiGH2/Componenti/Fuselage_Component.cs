@@ -129,7 +129,7 @@ public sealed class Fuselage_Component : ComponenteAirCoDe
         string origine;
         if (conCorpo)
         {
-            Brep? corpo = ComeBrep(datoCorpo);
+            Brep? corpo = SuperficiInIngresso.ComeBrep(datoCorpo);
             if (corpo is null)
             {
                 diagnostica.Errore("Body", "Body non e una superficie Brep: converti prima la SubD o la mesh con i componenti di Grasshopper.");
@@ -184,21 +184,6 @@ public sealed class Fuselage_Component : ComponenteAirCoDe
     }
 
     #region Conversioni dei dati in ingresso
-
-    /// <summary>
-    /// Copia della superficie in ingresso come Brep; null se non e una superficie.
-    /// </summary>
-    /// <remarks>
-    /// Input: dato del parametro Surface di GH2. Output: Brep (copia: la si porta in metri senza
-    /// toccare l'originale), anche da una Surface o da una Extrusion, che sono gia superfici; null
-    /// per tutto il resto (SubD e mesh si convertono con i componenti di GH2, per scelta dell'utente).
-    /// </remarks>
-    private static Brep? ComeBrep(object? dato) => dato switch
-    {
-        Brep brep => brep.DuplicateBrep(),
-        Surface superficie => superficie.ToBrep(),
-        _ => null,
-    };
 
     /// <summary>Copia del dato in ingresso come curva (anche da polilinea, cerchio, ellisse); null se non e una curva.</summary>
     private static Curve? ComeCurva(object? dato) => dato switch

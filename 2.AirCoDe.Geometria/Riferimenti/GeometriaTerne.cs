@@ -33,12 +33,6 @@ public static class GeometriaTerne
     /// <summary>Facce attorno al cono: 24 bastano perche sembri tondo anche da vicino.</summary>
     private const int FacceAttornoPunta = 24;
 
-    /// <summary>
-    /// Altezza dei caratteri delle etichette, in pixel dello schermo (Rhino usa 14 come predefinita:
-    /// troppo piccola per leggere u, v, w e gli angoli).
-    /// </summary>
-    public const int AltezzaCaratteriEtichette = 24;
-
     /// <summary>Nomi degli assi, nell'ordine X, Y, Z.</summary>
     private static readonly string[] NomiAssi = ["X", "Y", "Z"];
 
@@ -339,9 +333,8 @@ public static class GeometriaTerne
 
     #endregion
 
-    /// <summary>Etichetta (TextDot) con i caratteri grandi delle terne.</summary>
-    public static TextDot Etichetta(string testo, Point3d posizione)
-        => new(testo, posizione) { FontHeight = AltezzaCaratteriEtichette };
+    /// <summary>Etichetta (TextDot); l'altezza dei caratteri la decide chi la disegna.</summary>
+    public static TextDot Etichetta(string testo, Point3d posizione) => new(testo, posizione);
 
     /// <summary>Versori X, Y, Z della terna come vettori Rhino.</summary>
     private static Vector3d[] Direzioni(TernaRiferimento terna) =>

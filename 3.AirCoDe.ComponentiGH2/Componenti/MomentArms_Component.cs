@@ -80,6 +80,7 @@ public sealed class MomentArms_Component : ComponenteAirCoDe
         /* 5 */ inputs.AddNumber("Arrow Size", "Tip",
             "Optional: length of the arrow heads (cones) in metres, as Arrow Size of the frames; the cone radius is one third of it. If empty, one tenth of the wing root chord. A short dimension shortens its arrows so they do not overlap.\n(Facoltativo: lunghezza delle punte delle frecce, i coni, in metri, come Arrow Size delle terne; il raggio e un terzo. Se vuoto, un decimo della corda di radice dell'ala. Su una quota corta le frecce si accorciano per non sovrapporsi.)",
             Access.Item, Requirement.MayBeMissing);
+        /* 6 */ Etichette.AggiungiIngresso(inputs);
     }
 
     /// <inheritdoc />
@@ -228,7 +229,7 @@ public sealed class MomentArms_Component : ComponenteAirCoDe
         accesso.SetTwig(2, lineeQuota, metaQuota, null);
         accesso.SetTwig(3, [.. richiami], [.. metaRichiami], null);
         accesso.SetTwig(4, [.. frecce], [.. metaFrecce], null);
-        accesso.SetTwig(5, etichette, metaEtichette, null);
+        Etichette.Scrivi(accesso, 5, etichette, metaEtichette, Etichette.LeggiAltezza(accesso, 6, diagnostica));
 
         #endregion
 

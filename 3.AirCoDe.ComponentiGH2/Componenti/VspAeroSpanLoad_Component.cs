@@ -108,6 +108,7 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
         /* 11 */ inputs.AddNumber("Mass", "m",
             "Optional: aircraft mass in kg, for the comparison with the weight. Needs Earth Frame.\n(Facoltativa: massa del velivolo in kg, per il confronto con il peso. Serve Earth Frame.)",
             Access.Item, Requirement.MayBeMissing);
+        /* 12 */ Etichette.AggiungiIngresso(inputs);
     }
 
     /// <inheritdoc />
@@ -553,7 +554,7 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
         accesso.SetItem(10, Sintesi(dati) + sintesiMomenti + sintesiPeso + sintesiStabilita + sintesiVirata + "\r\n" + string.Join("\r\n", righeForze));
         accesso.SetTwig(11, [.. centriPressione], null, null);
         accesso.SetItem(12, fuoco);
-        accesso.SetTwig(13, [.. etichette, .. etichetteForze], null, null);
+        Etichette.Scrivi(accesso, 13, [.. etichette, .. etichetteForze], null, Etichette.LeggiAltezza(accesso, 12, diagnostica));
         accesso.SetTwig(19, [.. distribuzioniAltre], null, null);
         accesso.SetTwig(20, [.. vettoriForze], null, null);
         accesso.SetTwig(21, [.. righeForze], null, null);

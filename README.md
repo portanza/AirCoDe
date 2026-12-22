@@ -23,6 +23,7 @@ fa piacere sapere come lo usi e cosa ti servirebbe.
 | Horizontal Tail / Vertical Tail | Draw | come Wing Definition (`Componenti.ComponenteDefinizioneSuperficie`); la deriva e un Wing ruotato di 90 gradi attorno a X, come in OpenVSP |
 | Wing | Draw | `AirCoDe.Geometria.Ali.CostruttoreAla` + `Aeronautica.Ali.CordaMediaAerodinamica` |
 | Fuselage | Draw | `AirCoDe.Geometria.Fusoliera.CostruttoreFusoliera` (tagli normali all'asse Y di Rhino, o curve di sezione) + `Aeronautica.Fusoliera.DefinizioneFusoliera`, `CaratteristicheFusoliera` |
+| Karman Fairing | Draw | `AirCoDe.Geometria.Raccordi.CostruttoreKarman` + `SuperficieInterpolata` |
 | OpenVSP Wing Export | VSP | `AirCoDe.Aeronautica.OpenVsp.ScrittoreScriptVsp` + `EsecutoreVspScript` |
 | OpenVSP Wing Import | VSP | `AirCoDe.Aeronautica.OpenVsp.LettoreVsp3` |
 | VSPAERO Span Load | VSP | `AirCoDe.Aeronautica.OpenVsp.ScrittoreScriptVspAero.ScriviCaricoApertura` + `LettoreUscitaVspAero` + `Geometria.Aerodinamica.GeometriaCaricoApertura` |
