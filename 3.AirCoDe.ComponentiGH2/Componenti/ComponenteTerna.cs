@@ -1,6 +1,8 @@
 using System.Threading;
+using AirCoDe.Aeronautica.Aerodinamica;
 using AirCoDe.Aeronautica.Diagnostica;
 using AirCoDe.Aeronautica.Riferimenti;
+using AirCoDe.Geometria.Ali;
 using AirCoDe.Geometria.Riferimenti;
 using AirCoDe.Geometria.Unita;
 using AirCoDe.Infrastruttura;
@@ -19,6 +21,8 @@ namespace AirCoDe.Componenti;
 /// <remarks>
 /// Input comuni: origine della terna, scala e lunghezza delle punte; dopo questi ogni terna aggiunge
 /// i propri angoli canonici (<see cref="AggiungiAngoli"/>) e li legge in <see cref="CreaTerna"/>.
+/// Terra e corpo hanno in coda Flight Condition (<see cref="IngressoCondizione"/>): il baricentro si
+/// inserisce una volta sola, nel Wind Frame, e le tre terne restano nella stessa origine.
 /// Output comuni: il piano della terna, i fusti degli assi (X, Y, Z), le punte delle frecce
 /// (coni) e le etichette, tutti con il colore di anteprima della terna.
 /// Si disegna nella terna di Rhino (X a sinistra del pilota, Y verso coda, Z in alto).
@@ -39,6 +43,12 @@ public abstract class ComponenteTerna : ComponenteAirCoDe
 
     /// <summary>Lunghezza degli assi in frazione della scala (terra 1, corpo 0.8, vento 0.65).</summary>
     protected abstract double FrazioneScala { get; }
+
+    /// <summary>
+    /// Indice dell'ingresso facoltativo Flight Condition, subito dopo gli angoli; null se la terna non
+    /// lo ha (la terna vento, che la condizione di volo la produce).
+    /// </summary>
+    protected virtual int? IngressoCondizione => null;
 
     /// <summary>Colore di anteprima di assi, punte ed etichette.</summary>
     protected abstract Eto.Drawing.Color Colore { get; }
@@ -63,6 +73,11 @@ public abstract class ComponenteTerna : ComponenteAirCoDe
             "Length of the arrow heads (cones) in metres, e.g. half the root chord; the cone radius is one third of it. If empty, 15% of the axis length.\n(Lunghezza delle punte delle frecce, i coni, in metri, per esempio meta della corda di radice; il raggio del cono e un terzo. Se vuoto, il 15% della lunghezza dell'asse.)",
             Access.Item, Requirement.MayBeMissing);
         /* 3.. */ AggiungiAngoli(inputs);
+        /* ultimo */
+        if (IngressoCondizione is not null)
+            inputs.AddGeneric("Flight Condition", "FC",
+                "Optional: Flight Condition from Wind Frame. The frame takes its origin (the CG) from it, so the CG is entered only once; Origin is then ignored.\n(Facoltativa: Flight Condition del Wind Frame. La terna ne prende l'origine, il baricentro, che cosi si inserisce una volta sola; Origin allora non si usa.)",
+                Access.Item, Requirement.MayBeMissing);
     }
 
     /// <inheritdoc />
@@ -92,7 +107,7 @@ public abstract class ComponenteTerna : ComponenteAirCoDe
     /// <inheritdoc />
     protected sealed override void Esegui(IDataAccess accesso, IDiagnostica diagnostica, CancellationToken annullamento)
     {
-        if (!accesso.GetItem(0, out Point3d origine)) return;
+        if (LeggiOrigine(accesso, diagnostica) is not Point3d origine) return;
         // La scala si da in metri (vuota = 1 m) e si disegna nelle unita del documento.
         if (!accesso.GetItem(1, out double scalaMetri)) scalaMetri = 1.0;
         if (scalaMetri <= 0.0)
@@ -121,6 +136,35 @@ public abstract class ComponenteTerna : ComponenteAirCoDe
         accesso.SetTwig(3, etichette, DatiAggiuntivi.Ripeti(etichette.Length, meta), null);
 
         CompletaUscite(accesso, diagnostica, terna, origine, lunghezza, lunghezzaPunta);
+    }
+
+    /// <summary>
+    /// Origine della terna nelle unita del documento: il baricentro della condizione di volo, se
+    /// collegata, altrimenti l'ingresso Origin.
+    /// </summary>
+    /// <remarks>
+    /// Output: null se Origin manca o se a Flight Condition arriva un dato di altro tipo (con errore).
+    /// Un filo collegato ma vuoto (Wind Frame senza Vinf) si segnala: la terna starebbe altrimenti
+    /// nell'origine di Rhino senza che si capisca perche.
+    /// </remarks>
+    private Point3d? LeggiOrigine(IDataAccess accesso, IDiagnostica diagnostica)
+    {
+        if (IngressoCondizione is int indice)
+        {
+            if (accesso.GetItem(indice, out object dato) && dato is not null)
+            {
+                if (dato is CondizioneVolo condizione)
+                    return CostruttoreAla.PuntoRhino(condizione.PoloMomenti) * UnitaDocumento.UnMetro();
+
+                diagnostica.Errore("Flight Condition", "Collega l'uscita Flight Condition del Wind Frame.");
+                return null;
+            }
+
+            if (Parameters.Input(indice).Inputs.Count > 0)
+                diagnostica.Avviso("Flight Condition", "La condizione di volo e vuota (il Wind Frame la da solo con Vinf): uso Origin.");
+        }
+
+        return accesso.GetItem(0, out Point3d origine) ? origine : null;
     }
 
     /// <summary>

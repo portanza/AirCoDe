@@ -35,7 +35,7 @@ fa piacere sapere come lo usi e cosa ti servirebbe.
 | Spar | Structure | `AirCoDe.Aeronautica.Strutture.Longherone` |
 | Skin | Structure | `AirCoDe.Aeronautica.Strutture.Rivestimento` |
 | Wood Wing Structure | Structure | `AirCoDe.Geometria.Strutture.CostruttoreStrutturaLegno` + `Geometria.Masse.MassaPezzo` |
-| Earth Frame / Body Frame / Wind Frame | Frames | `AirCoDe.Aeronautica.Riferimenti.TerneVelivolo` + `Geometria.Riferimenti.GeometriaTerne`; quota del Wind Frame con `Aeronautica.Aerodinamica.AtmosferaIsa` |
+| Earth Frame / Body Frame / Wind Frame | Frames | `AirCoDe.Aeronautica.Riferimenti.TerneVelivolo` + `Geometria.Riferimenti.GeometriaTerne`; quota del Wind Frame con `Aeronautica.Aerodinamica.AtmosferaIsa`; Earth e Body prendono il baricentro dalla Flight Condition del Wind Frame |
 
 ### Struttura dell'ala
 

@@ -27,6 +27,9 @@ public sealed class BodyFrame_Component : ComponenteTerna
     protected override string NomeIcona => "terna-corpo.png";
 
     /// <inheritdoc />
+    protected override int? IngressoCondizione => PrimoIngressoAngoli + 1;
+
+    /// <inheritdoc />
     protected override double FrazioneScala => 0.8;
 
     /// <inheritdoc />

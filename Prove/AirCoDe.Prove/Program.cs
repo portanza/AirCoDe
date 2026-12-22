@@ -580,6 +580,11 @@ internal static class ProveFusoliera
         PolareVspAero? conNan = PolareVspAero.Leggi(string.Join("\n", righe).Replace("2.803e-03;Fus", "nan;Fus"), out _);
         esito.Verifica("componente con valori non numerici: contato, non taciuto",
             conNan?.Parassita is { RigheScartate: 1, Voci.Count: 1 }, $"{conNan?.Parassita?.RigheScartate} riga");
+        /* Wind Frame scrive il baricentro in assi OpenVSP, Body ed Earth Frame lo riportano in assi Rhino. */
+        var baricentroRhino = new Punto3D(0.12, 2.345, -0.08);
+        Punto3D poloVsp = AirCoDe.Aeronautica.Riferimenti.TerneVelivolo.DaRhinoAVsp(baricentroRhino);
+        esito.Verifica("terne: il baricentro del Wind Frame torna nello stesso punto per Body ed Earth Frame",
+            AirCoDe.Aeronautica.Riferimenti.TerneVelivolo.DaVspARhino(poloVsp) == baricentroRhino && poloVsp == new Punto3D(2.345, -0.12, -0.08), "Rhino -> OpenVSP -> Rhino");
         esito.Verifica("la tabella porta il baricentro della polare", polare.Tabella(0.001).ConDeltaCD0(0.002).AscissaPolo == 0.4, "x_G 0.4 m");
 
         PolareVspAero? senza = PolareVspAero.Leggi(string.Join("\n", righe.Take(5)), out _);

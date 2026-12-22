@@ -31,6 +31,9 @@ public sealed class EarthFrame_Component : ComponenteTerna
     protected override string NomeIcona => "terna-terra.png";
 
     /// <inheritdoc />
+    protected override int? IngressoCondizione => PrimoIngressoAngoli + 3;
+
+    /// <inheritdoc />
     protected override double FrazioneScala => 1.0;
 
     /// <inheritdoc />
