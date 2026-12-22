@@ -154,7 +154,7 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
         /* 12 */ outputs.AddPoint("Aerodynamic Centre", "AC",
             "Estimated wing aerodynamic centre, 25% of the MAC (Raymer 4.3), for comparison with the centre of pressure.\n(Fuoco dell'ala stimato al 25% della MAC, per confronto con il centro di pressione.)");
         /* 13 */ outputs.AddGeneric("Labels", "Tag",
-            "Text dots in the viewport: CP, AC, CL and the two lift distributions.\n(Etichette nel viewport: CP, AC, CL e le due distribuzioni di portanza.)", Access.Twig);
+            "Text dots in the viewport: CP, AC, CL, the two lift distributions, the forces; in a turn also the airspeed at the two wing tips.\n(Etichette nel viewport: CP, AC, CL, le due distribuzioni di portanza, le forze; in virata anche la velocita alle due estremita dell'ala.)", Access.Twig);
         /* 14 */ outputs.AddText("Log", "Log",
             "Files written and what OpenVSP / VSPAERO printed.\n(File scritti e cosa hanno stampato OpenVSP e VSPAERO.)", Access.Twig);
 
@@ -188,6 +188,8 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
             "Arrow heads of Weight Balance.\n(Punte delle frecce di Weight Balance.)", Access.Twig);
         /* 27 */ outputs.AddNumber("Residual Force", "dF",
             "R + W along the wind axes, in N: X along the velocity, Y right, Z down; in a turn minus the centripetal force. Zero = steady flight, straight or turning.\n(R + W lungo gli assi vento, in N: X lungo la velocita, Y a destra, Z in basso; in virata meno la forza centripeta. Zero = volo uniforme, rettilineo o in virata.)", Access.Twig);
+        /* 28 */ outputs.AddMesh("Local Velocity Tips", "VlocT",
+            "Arrow heads of Local Velocity. Only in a turn.\n(Punte delle frecce di Local Velocity. Solo in virata.)", Access.Twig);
 
         #endregion
     }
@@ -568,7 +570,7 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
         (Aeronautica.Geometria.Vettore3D Forza, Aeronautica.Geometria.Vettore3D Momento)? incrementi =
             condizione.InVirata ? caso.Derivate?.IncrementiVirata(adimensionali) : null;
 
-        string sintesiVirata = ScriviVirata(accesso, diagnostica, caso.Derivate, condizione, adimensionali, risultato, sezioni, caratteristiche, scala, daMetri);
+        string sintesiVirata = ScriviVirata(accesso, diagnostica, caso.Derivate, condizione, adimensionali, risultato, sezioni, caratteristiche, scala, daMetri, out TextDot[] etichetteVelocita);
         string sintesiStabilita = stabilita ? SintesiStabilita(diagnostica, caso.Derivate, condizione, risultato, caratteristiche) : string.Empty;
 
         string sintesiMomenti = string.Empty;
@@ -633,7 +635,7 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
         accesso.SetItem(10, Sintesi(dati) + notaRollio + sintesiMomenti + sintesiPeso + sintesiStabilita + sintesiVirata + "\r\n" + string.Join("\r\n", righeForze));
         accesso.SetTwig(11, [.. centriPressione], null, null);
         accesso.SetItem(12, fuoco);
-        Etichette.Scrivi(accesso, 13, [.. etichette, .. etichetteForze], null, Etichette.LeggiAltezza(accesso, 12, diagnostica));
+        Etichette.Scrivi(accesso, 13, [.. etichette, .. etichetteForze, .. etichetteVelocita], null, Etichette.LeggiAltezza(accesso, 12, diagnostica), etichetteVelocita.Length);
         accesso.SetTwig(19, [.. distribuzioniAltre], null, null);
         accesso.SetTwig(20, [.. vettoriForze], null, null);
         accesso.SetTwig(21, [.. righeForze], null, null);
@@ -708,16 +710,18 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
     /// </summary>
     /// <remarks>
     /// Input: condizione di volo (con o senza virata), velocita angolari adimensionali, risultato, sezioni, caratteristiche dell'ala, scala
-    /// in metri, trasformazione metri -> documento. Output: uscite 15-18 e righe di sintesi.
+    /// in metri, trasformazione metri -> documento. Output: uscite 15-18 e 28, righe di sintesi, e in virata le etichette
+    /// con la velocita in m/s della prima e dell'ultima striscia dell'ala.
     /// Le velocita locali si calcolano sempre (in volo rettilineo sono tutte uguali a V); i coefficienti in
     /// virata solo con la virata e le derivate di VSPAERO.
     /// </remarks>
     private string ScriviVirata(IDataAccess accesso, IDiagnostica diagnostica, DerivateStabilitaVspAero? derivate, CondizioneVolo condizione, Aeronautica.Geometria.Vettore3D adimensionali,
         RisultatoCaricoApertura risultato, IReadOnlyList<SezioneAla> sezioni, CaratteristicheAla caratteristiche,
-        double scala, Transform daMetri)
+        double scala, Transform daMetri, out TextDot[] etichetteVelocita)
     {
         #region Velocita locali (cinematica del corpo rigido)
 
+        etichetteVelocita = [];
         double velocita = condizione.Corrente.Vinf;
         List<Line> vettori = [];
         List<double> moduli = [];
@@ -738,8 +742,12 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
         }
 
         /* In volo rettilineo la velocita e la stessa ovunque: tante linee uguali davanti all'ala, solo ingombro. */
-        if (condizione.InVirata)
+        if (condizione.InVirata && vettori.Count > 0)
+        {
             accesso.SetTwig(16, [.. vettori], null, null);
+            accesso.SetTwig(28, [.. vettori.Select(freccia => GeometriaTerne.Punta(freccia.To, freccia.Direction, Math.Min(0.08 * freccia.Length, 0.08 * UnitaDocumento.UnMetro())))], null, null);
+            etichetteVelocita = [new TextDot($"V = {moduli[0]:F1} m/s", vettori[0].To), new TextDot($"V = {moduli[^1]:F1} m/s", vettori[^1].To)];
+        }
         accesso.SetTwig(17, [.. moduli], null, null);
         accesso.SetTwig(18, [.. incidenze], null, null);
 

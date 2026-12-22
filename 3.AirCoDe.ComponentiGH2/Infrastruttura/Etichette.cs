@@ -42,14 +42,15 @@ internal static class Etichette
     internal static MetaData ConAltezza(this MetaData dati, int altezza) => dati.Add(StandardNames.Display.FontSize, altezza);
 
     /// <summary>
-    /// Scrive le etichette su un'uscita, tutte con la stessa altezza.
+    /// Scrive le etichette su un'uscita, tutte con la stessa altezza tranne le ultime <paramref name="piccole"/>, a tre quarti.
     /// </summary>
     /// <remarks>Input: metadati per etichetta (per esempio il colore), oppure null.</remarks>
-    internal static void Scrivi(IDataAccess accesso, int uscita, TextDot[] etichette, MetaData[]? dati, int altezza)
+    internal static void Scrivi(IDataAccess accesso, int uscita, TextDot[] etichette, MetaData[]? dati, int altezza, int piccole = 0)
     {
-        foreach (TextDot etichetta in etichette)
-            etichetta.FontHeight = altezza;
+        int Altezza(int i) => i < etichette.Length - piccole ? altezza : Math.Max(Minima, (int)Math.Round(0.75 * altezza));
+        for (int i = 0; i < etichette.Length; i++)
+            etichette[i].FontHeight = Altezza(i);
         accesso.SetTwig(uscita, etichette,
-            [.. etichette.Select((_, i) => (dati is null ? MetaData.Empty : dati[i]).ConAltezza(altezza))], null);
+            [.. etichette.Select((_, i) => (dati is null ? MetaData.Empty : dati[i]).ConAltezza(Altezza(i)))], null);
     }
 }
