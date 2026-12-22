@@ -1242,15 +1242,22 @@ public static partial class RicostruttoreProfilo
             return profiloAperto;
         }
 
-        Curve[] unite = Curve.JoinCurves([profiloAperto, chiusura], tolleranza);
-        if (unite.Length != 1)
+        /* I due tratti si uniscono in ordine fisso, profilo e poi chiusura, con dominio della chiusura lungo 1:
+           Curve.JoinCurves poteva partire dalla chiusura e darle un dominio dipendente dallo spessore, e due
+           profili diversi non avrebbero avuto gli stessi parametri (servono uguali alla superficie dell'ala). */
+        chiusura.Domain = new Interval(profiloAperto.Domain.T1, profiloAperto.Domain.T1 + 1.0);
+        PolyCurve unita = new();
+        if (chiusura.PointAtStart.DistanceTo(profiloAperto.PointAtEnd) > tolleranza
+            || chiusura.PointAtEnd.DistanceTo(profiloAperto.PointAtStart) > tolleranza
+            || !unita.Append(profiloAperto) || !unita.Append(chiusura)
+            || unita.ToNurbsCurve() is not { IsValid: true } chiuso)
         {
             RegistraLog(diario, "Bordo d'uscita: unione non riuscita, profilo lasciato aperto");
             return profiloAperto;
         }
 
         RegistraLog(diario, $"Bordo d'uscita: chiuso ({modalita}), spessore {FormattaNumero(spessoreBordoUscita)}");
-        return unite[0].ToNurbsCurve();
+        return chiuso;
     }
 
     #endregion

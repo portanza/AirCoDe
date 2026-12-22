@@ -54,7 +54,7 @@ public sealed class ControlSurface_Component : ComponenteAirCoDe
             "Optional: hinge line at the outboard edge, in % of the local chord from the leading edge. If empty, the same as Hinge Start.\n(Facoltativo: cerniera al bordo esterno, in % della corda locale dal bordo d'entrata. Se vuoto, uguale a Hinge Start.)",
             Access.Item, Requirement.MayBeMissing);
         /* 6 */ inputs.AddNumber("Hinge Radius", "R%",
-            "Radius of the hinge cylinder in % of the local chord at the inboard edge: convex nose on the moving part, concave cove on the fixed part. 0 = plain cut. Geometry only: OpenVSP does not change the shape.\n(Raggio del cilindro di cerniera in % della corda locale al bordo interno: naso convesso sulla parte mobile, incavo sulla fissa. 0 = taglio netto. Solo geometria: OpenVSP non cambia la forma.)").Set(1.5);
+            "Radius of the nose around the hinge line in % of the local chord, tapering with it: convex nose on the moving part, concave cove on the fixed part. 0 = plain cut. Geometry only: OpenVSP does not change the shape.\n(Raggio del naso attorno alla cerniera in % della corda locale, rastremato con essa: naso convesso sulla parte mobile, incavo sulla fissa. 0 = taglio netto. Solo geometria: OpenVSP non cambia la forma.)").Set(1.5);
         /* 7 */ inputs.AddAngle("Deflection", "Defl",
             "Deflection, positive trailing edge down. For an aileron it is the right one; the left moves opposite. For a rudder on Vertical Tail, positive yaws the nose to the right.\n(Deflessione, positiva con il bordo d'uscita in basso. Per l'alettone vale il destro; il sinistro si muove al contrario. Per il timone su Vertical Tail, positiva porta il muso a destra.)").Set(Angle.Zero);
     }

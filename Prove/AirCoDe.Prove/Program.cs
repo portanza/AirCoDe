@@ -38,6 +38,7 @@ ProveVspAero.Esegui(esito);
 ProveFusoliera.Esegui(esito);
 ProveCaricoApertura.Esegui(esito);
 ProveMomenti.Esegui(esito);
+ProveBilancio.Esegui(esito);
 ProveCalcolo.Esegui(esito);
 
 Console.WriteLine();

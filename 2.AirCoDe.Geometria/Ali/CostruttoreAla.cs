@@ -114,7 +114,7 @@ public static class CostruttoreAla
         List<Curve> profiliSinistra = simmetrica ? [.. profiliDestra.Select(Specchia)] : [];
 
         List<Brep> superfici = costruisciSuperficie
-            ? CostruisciSuperfici(profiliDestra, profiliSinistra, diagnostica)
+            ? CostruisciSuperfici(profiliDestra, profiliSinistra, corde, diagnostica)
             : [];
 
         return new RisultatoAla(profiliDestra, profiliSinistra, piani, corde, bordoEntrata, bordoUscita, lineaQuartiCorda, superfici);
@@ -242,9 +242,13 @@ public static class CostruttoreAla
     /// modo lineare come un tratto trapezio di OpenVSP. Serve da controllo: per la
     /// superficie di dettaglio si usano i profili in uscita con i propri loft.
     /// </remarks>
-    private static List<Brep> CostruisciSuperfici(List<Curve> profiliDestra, List<Curve> profiliSinistra, IDiagnostica diagnostica)
+    private static List<Brep> CostruisciSuperfici(List<Curve> profiliDestra, List<Curve> profiliSinistra, IReadOnlyList<Line> corde, IDiagnostica diagnostica)
     {
         List<Brep> superfici = [];
+
+        /* La rigata unisce i punti allo stesso parametro: oltre il 2% di corda di scarto si avvisa. */
+        if (ScartoCorda(profiliDestra, corde) is double scarto and > 0.02)
+            diagnostica.Avviso("Superficie", $"A pari parametro i profili delle sezioni differiscono fino al {scarto * 100.0:0.#}% della corda: fra le sezioni la forma e approssimata. Dai a tutti gli Airfoil From File gli stessi punti tolti al bordo d'entrata (LE Points Removed).");
 
         foreach (List<Curve> semiala in new[] { profiliDestra, profiliSinistra })
         {
@@ -257,6 +261,9 @@ public static class CostruttoreAla
                 continue;
             }
 
+            /* Domini diversi: un profilo chiuso al bordo d'uscita e uno aguzzo o aperto, o una curva di altra origine. */
+            diagnostica.Avviso("Superficie", "I profili delle sezioni non sono confrontabili punto per punto (per esempio bordo d'uscita chiuso su uno e aguzzo o aperto sull'altro): uso il loft di Rhino, che puo spostare il bordo d'entrata. Usa la stessa chiusura del bordo d'uscita per tutti i profili.");
+
             Brep[] loft = Brep.CreateFromLoft(semiala, Point3d.Unset, Point3d.Unset, LoftType.Straight, false);
 
             if (loft is null || loft.Length == 0)
@@ -266,6 +273,32 @@ public static class CostruttoreAla
         }
 
         return superfici;
+    }
+
+    /// <summary>
+    /// Massima differenza di frazione di corda fra sezioni consecutive allo stesso parametro.
+    /// </summary>
+    /// <remarks>
+    /// Input: sezioni e corde (da bordo d'entrata a bordo d'uscita) nello stesso ordine.
+    /// Output: 0-1; zero se i domini sono diversi (la rigata non si usa e c'e gia il suo avviso).
+    /// Sui profili dell'MDM-01 vale al massimo 0.7% (22 dic 2026); arriva al 15% se il ricostruttore toglie
+    /// un numero di punti molto diverso al bordo d'entrata dei due profili.
+    /// </remarks>
+    private static double ScartoCorda(List<Curve> sezioni, IReadOnlyList<Line> corde)
+    {
+        double massimo = 0.0;
+        for (int i = 0; i + 1 < Math.Min(sezioni.Count, corde.Count); i++)
+        {
+            if (!sezioni[i].Domain.EpsilonEquals(sezioni[i + 1].Domain, 1e-9))
+                continue;
+            for (int k = 0; k <= 60; k++)
+            {
+                double t = sezioni[i].Domain.ParameterAt(k / 60.0);
+                massimo = Math.Max(massimo, Math.Abs(
+                    corde[i].ClosestParameter(sezioni[i].PointAt(t)) - corde[i + 1].ClosestParameter(sezioni[i + 1].PointAt(t))));
+            }
+        }
+        return massimo;
     }
 
     /// <summary>

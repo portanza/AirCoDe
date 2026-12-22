@@ -27,9 +27,9 @@ public sealed record AlaConSuperficiMobili(IReadOnlyList<Brep> Fissa, IReadOnlyL
 /// Metodo dell'utente (definizione GH di AirCoDe 1, poi Aileron_Component):
 /// 1. l'ala di ogni semiala diventa un solido (loft chiuso alle estremita con CapPlanarHoles);
 /// 2. solido di taglio = blocco dietro la cerniera, fra le due stazioni in apertura, UNITO a un
-///    cilindro attorno all'asse di cerniera (raggio in frazione di corda);
-/// 3. parte mobile = ala INTERSECATO taglio: il cilindro le da il naso convesso;
-///    parte fissa = ala MENO taglio: il cilindro le lascia l'incavo concavo;
+///    tronco di cono attorno all'asse di cerniera (raggio in frazione della corda locale);
+/// 3. parte mobile = ala INTERSECATO taglio: il cono le da il naso convesso;
+///    parte fissa = ala MENO taglio: il cono le lascia l'incavo concavo;
 /// 4. la parte mobile ruota della deflessione attorno all'asse di cerniera.
 /// OpenVSP non vede nulla di tutto questo: il sub-surface non cambia la forma, VSPAERO ruota la
 /// zona attorno alla sola linea di cerniera. La geometria qui serve a Rhino.
@@ -72,12 +72,19 @@ public static class CostruttoreSuperficiMobili
             ((centro - origine) * normaleSimmetria * latoDestra >= 0.0 ? destra : sinistra).Add(solido);
         }
 
+        /* Il taglio si fa a 0.1 mm: con la tolleranza del documento (anche 1 cm) i pezzi sottili verrebbero
+           approssimati. Se cosi non riesce si riprova con quella del documento. */
+        double tolleranzaFine = Math.Min(tolleranza, 1e-4);
+        bool Taglia(List<Brep> solidi, Taglio con, double deflessione, out Brep? parte, out double angolo)
+            => Ritaglia(solidi, con, tolleranzaFine, deflessione, out parte, out angolo)
+               || (tolleranzaFine < tolleranza && Ritaglia(solidi, con, tolleranza, deflessione, out parte, out angolo));
+
         List<SuperficieMobileCostruita> mobili = [];
         foreach (SuperficieMobile mobile in ala.Mobili)
         {
             Taglio taglio = TaglioDi(ala, risultato, mobile);
 
-            if (!Ritaglia(destra, taglio, tolleranza, mobile.DeflessioneGradi, out Brep? parteDestra, out double angoloDestra))
+            if (!Taglia(destra, taglio, mobile.DeflessioneGradi, out Brep? parteDestra, out double angoloDestra))
             {
                 diagnostica.Errore("Control Surfaces", $"{mobile.Nome}: il taglio solido della semiala destra non e riuscito (operazione booleana).");
                 return null;
@@ -89,7 +96,7 @@ public static class CostruttoreSuperficiMobili
 
             double deflessioneSinistra = mobile.Antisimmetrica ? -mobile.DeflessioneGradi : mobile.DeflessioneGradi;
             Taglio taglioSinistra = taglio.Trasforma(specchio);
-            if (!Ritaglia(sinistra, taglioSinistra, tolleranza, deflessioneSinistra, out Brep? parteSinistra, out double angoloSinistra))
+            if (!Taglia(sinistra, taglioSinistra, deflessioneSinistra, out Brep? parteSinistra, out double angoloSinistra))
             {
                 diagnostica.Errore("Control Surfaces", $"{mobile.Nome}: il taglio solido della semiala sinistra non e riuscito (operazione booleana).");
                 return null;
@@ -189,7 +196,7 @@ public static class CostruttoreSuperficiMobili
     }
 
     /// <summary>
-    /// Solido di taglio: blocco dietro la cerniera fra le due stazioni, unito al cilindro di cerniera.
+    /// Solido di taglio: blocco dietro la cerniera fra le due stazioni, unito al naso attorno alla cerniera.
     /// </summary>
     /// <remarks>
     /// Il blocco ha le facce laterali nei piani di sezione delle due stazioni, la faccia anteriore
@@ -231,20 +238,46 @@ public static class CostruttoreSuperficiMobili
             blocco.Flip();
 
         Brep solido = blocco;
-        double raggio = mobile.RaggioCerniera * inizio.Corda;
-        if (raggio > 1e-9)
-        {
-            Point3d da = cernieraInizio + versoInterno;
-            Point3d a2 = cernieraFine + versoEsterno;
-            Vector3d direzione = a2 - da;
-            Cylinder cilindro = new(new Circle(new Plane(da, direzione), raggio), direzione.Length);
-            Brep tubo = cilindro.ToBrep(true, true);
-            Brep[]? unione = Brep.CreateBooleanUnion([blocco, tubo], 1e-6);
-            if (unione is { Length: 1 })
-                solido = unione[0];
-        }
+        if (mobile.RaggioCerniera > 1e-9
+            && Naso(cerniera, mobile.RaggioCerniera * inizio.Corda, mobile.RaggioCerniera * fine.Corda,
+                versoInterno.Length, versoEsterno.Length, inizio.VersoCorda) is Brep naso
+            && Brep.CreateBooleanUnion([blocco, naso], 1e-6) is { Length: 1 } unione)
+            solido = unione[0];
 
         return new Taglio(solido, cerniera, (inizio.Alto + fine.Alto) / 2.0, (inizio.BordoUscita + fine.BordoUscita) * 0.5);
+    }
+
+    /// <summary>
+    /// Naso della parte mobile: tronco di cono attorno all'asse di cerniera, chiuso alle estremita.
+    /// </summary>
+    /// <remarks>
+    /// Input: cerniera, raggi alle sue due estremita, sporgenze oltre l'ala, verso della corda; metri.
+    /// Il raggio segue la corda locale: con un raggio costante, su un piano rastremato il cilindro
+    /// usciva dal rivestimento verso l'estremita e la linea di cerniera appariva spezzata.
+    /// Resta una superficie di rotazione attorno alla cerniera, quindi la parte mobile ruota nel suo incavo.
+    /// La giunzione della superficie sta dietro la cerniera, dentro il blocco: sparisce nell'unione.
+    /// Output: solido, o null se non costruibile.
+    /// </remarks>
+    private static Brep? Naso(Line cerniera, double raggioInizio, double raggioFine, double sporgenzaInizio, double sporgenzaFine, Vector3d versoCorda)
+    {
+        Vector3d asse = cerniera.Direction;
+        double lunghezza = asse.Length;
+        if (lunghezza < 1e-9) return null;
+        asse.Unitize();
+        Vector3d radiale = versoCorda - versoCorda * asse * asse;
+        if (!radiale.Unitize()) return null;
+
+        double pendenza = (raggioFine - raggioInizio) / lunghezza;
+        Point3d da = cerniera.From - asse * sporgenzaInizio, a = cerniera.To + asse * sporgenzaFine;
+        double raggioDa = raggioInizio - pendenza * sporgenzaInizio, raggioA = raggioFine + pendenza * sporgenzaFine;
+        if (raggioDa < 1e-9 || raggioA < 1e-9) return null;
+
+        RevSurface? superficie = RevSurface.Create(new Line(da + radiale * raggioDa, a + radiale * raggioA), new Line(da, a));
+        Brep? naso = superficie is null ? null : Brep.CreateFromRevSurface(superficie, true, true);
+        if (naso is null || !naso.IsSolid) return null;
+        if (naso.SolidOrientation == BrepSolidOrientation.Inward)
+            naso.Flip();
+        return naso;
     }
 
     #endregion

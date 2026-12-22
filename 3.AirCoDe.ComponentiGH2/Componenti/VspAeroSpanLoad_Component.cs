@@ -2,6 +2,7 @@ using System.Threading;
 using AirCoDe.Aeronautica.Aerodinamica;
 using AirCoDe.Aeronautica.Ali;
 using AirCoDe.Aeronautica.Diagnostica;
+using AirCoDe.Aeronautica.Equilibrio;
 using AirCoDe.Aeronautica.OpenVsp;
 using AirCoDe.Aeronautica.Riferimenti;
 using AirCoDe.Geometria;
@@ -29,6 +30,7 @@ namespace AirCoDe.Componenti;
 /// stabilita (-stab) anche in volo rettilineo. Le derivate si calcolano se Stability e vero oppure se la
 /// condizione di volo contiene una virata (CondizioneVolo.Virata): la virata e solo una condizione di
 /// volo, non ha un componente suo. Body Frame, facoltativo: gli assi lungo cui si danno i momenti.
+/// Earth Frame e Mass, facoltativi: direzione e modulo del peso, da confrontare con la risultante (<see cref="BilancioForze"/>).
 /// Output: vettori del carico, curva della distribuzione, nastro colorato, ellisse di confronto, CL (di
 /// VSPAERO e integrato), dati per striscia, sintesi, centro di pressione, fuoco, etichette, diario.
 /// Funzionamento: scrive lo script (<see cref="ScrittoreScriptVspAero"/>), lo esegue con
@@ -100,6 +102,12 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
         /* 9 */ inputs.AddPlane("Body Frame", "BF",
             "Optional: the Frame output of Body Frame. The moments about the CG are given along its axes; empty = body axes with a horizontal datum.\n(Facoltativo: l'uscita Frame del Body Frame. I momenti attorno al baricentro sono dati lungo i suoi assi; vuoto = assi corpo con il datum orizzontale.)",
             Access.Item, Requirement.MayBeMissing);
+        /* 10 */ inputs.AddPlane("Earth Frame", "EF",
+            "Optional: the Frame output of Earth Frame. Its Z axis (down) is the direction of the weight; with Mass, the aerodynamic resultant is compared with the weight.\n(Facoltativo: l'uscita Frame di Earth Frame. Il suo asse Z, verso il basso, e la direzione del peso; con Mass si confronta la risultante aerodinamica con il peso.)",
+            Access.Item, Requirement.MayBeMissing);
+        /* 11 */ inputs.AddNumber("Mass", "m",
+            "Optional: aircraft mass in kg, for the comparison with the weight. Needs Earth Frame.\n(Facoltativa: massa del velivolo in kg, per il confronto con il peso. Serve Earth Frame.)",
+            Access.Item, Requirement.MayBeMissing);
     }
 
     /// <inheritdoc />
@@ -167,6 +175,12 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
             "Resultant aerodynamic force of each surface (wing, then Other Surfaces), side force included, as VSPAERO gives it (sum of cx, cy, cz over the strips), drawn from the aerodynamic centre of the surface. Same scale as Force Vectors; tail and fin 10 times longer.\n(Risultante aerodinamica di ogni superficie, forza laterale compresa, come la da VSPAERO, somma di cx, cy, cz sulle strisce, disegnata dal fuoco della superficie. Stessa scala di Force Vectors; coda e deriva 10 volte piu lunghe.)", Access.Twig);
         /* 24 */ outputs.AddMesh("Resultant Tips", "RT",
             "Arrow heads of Resultant Forces.\n(Punte delle frecce di Resultant Forces.)", Access.Twig);
+        /* 25 */ outputs.AddLine("Weight Balance", "WB",
+            "Total aerodynamic resultant R and weight W, both drawn from the CG at the scale of Force Vectors: in unpowered equilibrium they are equal and opposite. Needs Earth Frame and Mass.\n(Risultante aerodinamica totale R e peso W, disegnati dal baricentro alla scala di Force Vectors: in equilibrio senza motore sono uguali e opposti. Servono Earth Frame e Mass.)", Access.Twig);
+        /* 26 */ outputs.AddMesh("Weight Balance Tips", "WBT",
+            "Arrow heads of Weight Balance.\n(Punte delle frecce di Weight Balance.)", Access.Twig);
+        /* 27 */ outputs.AddNumber("Residual Force", "dF",
+            "R + W along the wind axes, in N: X along the velocity, Y right, Z down. Zero = steady straight flight.\n(R + W lungo gli assi vento, in N: X lungo la velocita, Y a destra, Z in basso. Zero = volo rettilineo uniforme.)", Access.Twig);
 
         #endregion
     }
@@ -233,6 +247,20 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
             if (polo.DistanceTo(pianoCorpo.Origin) > 0.001 * UnitaDocumento.UnMetro())
                 diagnostica.Avviso("Body Frame", "L'origine del Body Frame non e quella del Wind Frame: i momenti restano attorno all'origine del Wind Frame. Collega Flight Condition anche al Body Frame.");
         }
+
+        /* Peso: direzione dalla terna terra, modulo dalla massa. Servono tutte e due. */
+        Aeronautica.Geometria.Vettore3D? verticale = accesso.GetItem(10, out Plane pianoTerra) && pianoTerra.IsValid
+            ? new Aeronautica.Geometria.Vettore3D(pianoTerra.ZAxis.X, pianoTerra.ZAxis.Y, pianoTerra.ZAxis.Z) : null;
+        double? massa = accesso.GetItem(11, out double massaLetta) ? massaLetta : null;
+        if (massa is <= 0.0)
+        {
+            diagnostica.Avviso("Mass", "La massa deve essere positiva: niente confronto con il peso.");
+            massa = null;
+        }
+        else if (verticale is not null && massa is null)
+            diagnostica.Avviso("Mass", "Earth Frame da la direzione del peso: collega anche Mass per confrontarlo con la risultante.");
+        else if (verticale is null && massa is not null)
+            diagnostica.Avviso("Earth Frame", "Con la massa serve anche Earth Frame, che da la direzione del peso.");
 
         #endregion
 
@@ -485,7 +513,44 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
             sintesiMomenti = SintesiMomenti(momenti, pressioneDinamica * caratteristiche.Superficie, caratteristiche.Apertura, cordaMomenti, condizione);
         }
 
-        accesso.SetItem(10, Sintesi(dati) + sintesiMomenti + sintesiStabilita + sintesiVirata + "\r\n" + string.Join("\r\n", righeForze));
+        #region Risultante e peso
+
+        string sintesiPeso = string.Empty;
+        if (verticale is { } giu && massa is double m)
+        {
+            /* Tutte le strisce di VSPAERO, prima delle correzioni del disegno: la somma e la sua CFxtot, CFytot, CFztot. */
+            if (risultatoTotale.Risultante(pressioneDinamica) is { } totale
+                && BilancioForze.Calcola(TerneVelivolo.DaVspARhino(totale), giu, m, condizione) is { } bilancio)
+            {
+                Point3d baricentro = CostruttoreAla.PuntoRhino(condizione.PoloMomenti);
+                baricentro.Transform(daMetri);
+                List<Line> linee = [];
+                List<Mesh> punte = [];
+                foreach ((string nome, Vector3d forza) in new[]
+                {
+                    ("R", TerneVelivolo.DaVspARhino(totale).AlVettore3d()),
+                    ("W", giu.AlVettore3d() * (bilancio.Peso / giu.Modulo)),
+                })
+                {
+                    Vector3d freccia = forza * lunghezzaUnitaria;
+                    Point3d vertice = baricentro + freccia;
+                    linee.Add(new Line(baricentro, vertice));
+                    punte.Add(GeometriaTerne.Punta(vertice, freccia, Math.Min(0.2 * freccia.Length, 0.15 * UnitaDocumento.UnMetro())));
+                    etichetteForze.Add(new TextDot($"{nome} = {forza.Length:F0} N", vertice));
+                }
+
+                accesso.SetTwig(25, [.. linee], null, null);
+                accesso.SetTwig(26, [.. punte], null, null);
+                accesso.SetTwig(27, new[] { bilancio.Residuo.X, bilancio.Residuo.Y, bilancio.Residuo.Z }, null, null);
+                sintesiPeso = SintesiPeso(bilancio, m, condizione);
+            }
+            else
+                diagnostica.Avviso("Earth Frame", "Risultante di VSPAERO non disponibile: niente confronto con il peso. Vedi Log.");
+        }
+
+        #endregion
+
+        accesso.SetItem(10, Sintesi(dati) + sintesiMomenti + sintesiPeso + sintesiStabilita + sintesiVirata + "\r\n" + string.Join("\r\n", righeForze));
         accesso.SetTwig(11, [.. centriPressione], null, null);
         accesso.SetItem(12, fuoco);
         accesso.SetTwig(13, [.. etichette, .. etichetteForze], null, null);
@@ -686,6 +751,33 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
         double? XCentroPressione,
         double? YCentroPressione,
         IReadOnlyList<string> Superfici);
+
+    /// <summary>
+    /// Righe di sintesi del confronto fra risultante aerodinamica e peso.
+    /// </summary>
+    /// <remarks>
+    /// Input: bilancio, massa [kg], condizione di volo. Output: testo. In virata la risultante e quella senza p, q, r
+    /// e il residuo contiene la forza centripeta: assetto e velocita di planata non si danno.
+    /// </remarks>
+    private static string SintesiPeso(BilancioForze bilancio, double massa, CondizioneVolo condizione)
+    {
+        System.Text.StringBuilder testo = new();
+        testo.AppendLine();
+        testo.AppendLine();
+        testo.AppendLine("WEIGHT BALANCE / RISULTANTE E PESO (no engine, no fuselage / senza motore ne fusoliera)");
+        testo.AppendLine($"  R {bilancio.Risultante:F1} N   W {bilancio.Peso:F1} N ({massa:F1} kg)   R/W {bilancio.Risultante / bilancio.Peso:F3}");
+        testo.AppendLine($"  Flight path / rampa  {bilancio.RampaGradi:F2} deg  (+ climb / salita)");
+        testo.Append($"  R + W, wind axes / assi vento:  X {bilancio.Residuo.X:F1}   Y {bilancio.Residuo.Y:F1}   Z {bilancio.Residuo.Z:F1} N  (0 = equilibrium / equilibrio)");
+        if (condizione.InVirata)
+            return testo.ToString();
+
+        testo.AppendLine();
+        testo.AppendLine("  Steady glide at this AoA and Beta / planata uniforme a questa incidenza e derapata:");
+        testo.AppendLine($"    Earth Frame Pitch {bilancio.BeccheggioEquilibrioGradi:F2} deg   Roll {bilancio.RollioEquilibrioGradi:F2} deg   flight path / rampa {bilancio.RampaEquilibrioGradi:F2} deg");
+        testo.AppendLine($"    Vinf {bilancio.VelocitaEquilibrio:F2} m/s ({bilancio.VelocitaEquilibrio * 3.6:F1} km/h)");
+        testo.Append("    Forces only: full equilibrium also needs zero moments. / Solo forze: per l'equilibrio completo servono anche momenti nulli.");
+        return testo.ToString();
+    }
 
     /// <summary>
     /// Righe di sintesi dei momenti attorno al baricentro, in assi corpo.

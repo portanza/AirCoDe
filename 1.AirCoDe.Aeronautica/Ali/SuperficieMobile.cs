@@ -54,7 +54,7 @@ public sealed record SuperficieMobile(
     double CernieraInizio,
     /* Cerniera alla fine (lato estremita), in frazione della corda locale dal bordo d'entrata. */
     double CernieraFine,
-    /* Raggio del cilindro di cerniera, in frazione della corda locale all'inizio. Solo geometria. */
+    /* Raggio del naso attorno alla cerniera, in frazione della corda locale. Solo geometria. */
     double RaggioCerniera,
     /* Deflessione, positiva con il bordo d'uscita in basso. */
     double DeflessioneGradi)

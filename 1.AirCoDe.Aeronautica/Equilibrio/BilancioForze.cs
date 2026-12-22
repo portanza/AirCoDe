@@ -1,0 +1,72 @@
+using AirCoDe.Aeronautica.Aerodinamica;
+using AirCoDe.Aeronautica.Geometria;
+using AirCoDe.Aeronautica.Riferimenti;
+
+namespace AirCoDe.Aeronautica.Equilibrio;
+
+/// <summary>
+/// Confronto fra la risultante aerodinamica e il peso, con l'assetto dato dalla terna terra.
+/// </summary>
+/// <remarks>
+/// Input di <see cref="Calcola"/>: risultante aerodinamica [N] e verticale verso il basso (asse Z della terna
+/// terra), tutte e due con le componenti nella terna di Rhino; massa [kg]; condizione di volo.
+/// Output: valore immutabile.
+///   Peso [N] = m g0;
+///   Residuo [N] = R + W in assi vento (X lungo la velocita, Y destra, Z in basso): sono le equazioni di
+///     equilibrio, X: -D - W sin(gamma), Z: -L + W cos(gamma) ad ali livellate. Zero = volo rettilineo uniforme;
+///   RampaGradi = gamma, inclinazione della traiettoria sull'orizzonte, positiva in salita:
+///     sin(gamma) = -V . Z terra.
+/// Senza motore l'equilibrio vuole R opposta al peso. Allora, con r = R / |R| in assi corpo e
+/// Z terra in assi corpo = (-sin(theta), sin(phi) cos(theta), cos(phi) cos(theta)) = -r (Eulero 3-2-1):
+///   BeccheggioEquilibrioGradi: sin(theta) = r_x;   RollioEquilibrioGradi: phi = atan2(-r_y, -r_z);
+///   RampaEquilibrioGradi: sin(gamma) = V . r = -D / |R|;
+///   VelocitaEquilibrio [m/s] = V radice(W / |R|): a pari incidenza i coefficienti non cambiano e |R| va
+///     con V^2 (trascura l'effetto di Reynolds e Mach, piccolo per piccole variazioni di V).
+/// Gli angoli si riferiscono alla terna corpo con il datum orizzontale, come quelli di Earth Frame.
+/// Vale per le forze: l'equilibrio completo chiede anche momenti nulli attorno al baricentro.
+/// </remarks>
+public sealed record BilancioForze(
+    double Peso,
+    double Risultante,
+    Vettore3D Residuo,
+    double RampaGradi,
+    double BeccheggioEquilibrioGradi,
+    double RollioEquilibrioGradi,
+    double RampaEquilibrioGradi,
+    double VelocitaEquilibrio)
+{
+    /// <summary>
+    /// Calcola il bilancio.
+    /// </summary>
+    /// <remarks>
+    /// Input: vedi la classe; la verticale si normalizza. Output: null se la massa non e positiva o se risultante
+    /// o verticale sono nulle o non finite.
+    /// </remarks>
+    public static BilancioForze? Calcola(Vettore3D risultante, Vettore3D giu, double massa, CondizioneVolo condizione)
+    {
+        double r = risultante.Modulo, g = giu.Modulo;
+        if (!(massa > 0.0 && r > 1e-9 && g > 1e-9 && double.IsFinite(massa) && double.IsFinite(r) && double.IsFinite(g)))
+            return null;
+
+        double peso = massa * AtmosferaIsa.GravitaStandard;
+        Vettore3D verticale = giu * (1.0 / g), verso = risultante * (1.0 / r);
+        Vettore3D totale = risultante + verticale * peso;
+
+        TernaRiferimento vento = TerneVelivolo.Vento(condizione.IncidenzaGradi * Math.PI / 180.0, condizione.DerapataGradi * Math.PI / 180.0);
+        Vettore3D corpo = TerneVelivolo.DaRhinoACorpo(verso);
+
+        return new BilancioForze(peso, r,
+            new Vettore3D(Scalare(totale, vento.AsseX), Scalare(totale, vento.AsseY), Scalare(totale, vento.AsseZ)),
+            -ArcoSeno(Scalare(vento.AsseX, verticale)),
+            ArcoSeno(corpo.X),
+            Math.Atan2(-corpo.Y, -corpo.Z) * 180.0 / Math.PI,
+            ArcoSeno(Scalare(vento.AsseX, verso)),
+            condizione.Corrente.Vinf * Math.Sqrt(peso / r));
+    }
+
+    /// <summary>Prodotto scalare.</summary>
+    private static double Scalare(Vettore3D a, Vettore3D b) => a.X * b.X + a.Y * b.Y + a.Z * b.Z;
+
+    /// <summary>Arcoseno in gradi, protetto dagli arrotondamenti oltre 1.</summary>
+    private static double ArcoSeno(double seno) => Math.Asin(Math.Clamp(seno, -1.0, 1.0)) * 180.0 / Math.PI;
+}
