@@ -399,6 +399,9 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
 
         static string Volte(double fattore) => fattore == 1.0 ? "" : $" (x{fattore:0.##})";
 
+        /* Nelle etichette il nome della superficie per intero: W da sola e anche il peso. */
+        static string NomeDi(string pedice) => pedice switch { "W" => "ala", "H" => "stab", _ => "deriva" };
+
         void Forze(string pedice, DefinizioneAla superficie, RisultatoCaricoApertura carico)
         {
             if (carico.Forze(pressioneDinamica) is not { } forze)
@@ -409,7 +412,7 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
             sommaClArea += forze.Portanza / pressioneDinamica;
             CaratteristicheAla car = CaratteristicheAla.Calcola(superficie);
             double cl = forze.Portanza / (pressioneDinamica * car.Superficie);
-            righeForze.Add($"  {pedice}: L {forze.Portanza,8:F1} N   D {forze.Resistenza,7:F2} N (Di {forze.ResistenzaIndotta:F2})   CL_s {cl:F4} on S {car.Superficie:F3} m2");
+            righeForze.Add($"  {NomeDi(pedice),-6}: L {forze.Portanza,8:F1} N   D {forze.Resistenza,7:F2} N (Di {forze.ResistenzaIndotta:F2})   CL_s {cl:F4} on S {car.Superficie:F3} m2");
 
             Point3d fuoco = CostruttoreAla.PuntoRhino(CordaMediaAerodinamica.Calcola(CalcolatoreSezioniAla.Calcola(superficie), superficie.AsseApertura).CentroAerodinamico(superficie.Simmetrica));
             fuoco.Transform(daMetri);
@@ -422,8 +425,8 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
             vettoriForze.Add(new Line(fuoco, puntaD));
             /* Sulla deriva la portanza non dice nulla: la sua forza e laterale, ed e nella risultante. */
             if (pedice != "V")
-                etichetteForze.Add(new TextDot($"L_{pedice} = {forze.Portanza:F0} N{Volte(ingrandimento)}", puntaL));
-            etichetteForze.Add(new TextDot($"D_{pedice} = {forze.Resistenza:F1} N{Volte(ingrandimentoD)}", puntaD));
+                etichetteForze.Add(new TextDot($"L {NomeDi(pedice)} = {forze.Portanza:F0} N{Volte(ingrandimento)}", puntaL));
+            etichetteForze.Add(new TextDot($"D {NomeDi(pedice)} = {forze.Resistenza:F1} N{Volte(ingrandimentoD)}", puntaD));
 
             if (carico.Risultante(pressioneDinamica) is not { } risultante)
                 return;
@@ -439,7 +442,7 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
             Point3d puntaR = fuoco + freccia;
             risultanti.Add(new Line(fuoco, puntaR));
             punteRisultanti.Add(GeometriaTerne.Punta(puntaR, freccia, Math.Min(0.2 * freccia.Length, 0.15 * UnitaDocumento.UnMetro())));
-            etichetteForze.Add(new TextDot($"R_{pedice} = {risultante.Modulo:F0} N{Volte(ingrandimento)}", puntaR));
+            etichetteForze.Add(new TextDot($"R {NomeDi(pedice)} = {risultante.Modulo:F0} N{Volte(ingrandimento)}", puntaR));
         }
 
         Forze("W", ala, risultato);
@@ -493,7 +496,7 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
             Curve curva = disegnoAltra.Distribuzione.DuplicateCurve();
             curva.Transform(inPosizione);
             distribuzioniAltre.Add(curva);
-            etichetteForze.Add(new TextDot($"cl*c {pedice}{Volte(ingrandimentoCoda)}", curva.PointAtNormalizedLength(0.75)));
+            etichetteForze.Add(new TextDot($"cl*c {NomeDi(pedice)}{Volte(ingrandimentoCoda)}", curva.PointAtNormalizedLength(0.75)));
             Mesh nastroAltra = disegnoAltra.Nastro.DuplicateMesh();
             nastroAltra.Transform(inPosizione);
             nastro.Append(nastroAltra);
@@ -607,8 +610,8 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
                 List<Mesh> punte = [];
                 List<(string Nome, Vector3d Forza)> forze =
                 [
-                    ("R", TerneVelivolo.DaVspARhino(totale).AlVettore3d()),
-                    ("W", giu.AlVettore3d() * (bilancio.Peso / giu.Modulo)),
+                    ("R totale", TerneVelivolo.DaVspARhino(totale).AlVettore3d()),
+                    ("Peso", giu.AlVettore3d() * (bilancio.Peso / giu.Modulo)),
                 ];
                 if (bilancio.Centripeta.Modulo > 0.0)
                     forze.Add(("Fc", bilancio.Centripeta.AlVettore3d()));
