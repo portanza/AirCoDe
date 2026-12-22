@@ -1,3 +1,4 @@
+using AirCoDe.Aeronautica.Aerodinamica;
 using AirCoDe.Aeronautica.Ali;
 using AirCoDe.Aeronautica.Geometria;
 
@@ -124,6 +125,72 @@ public sealed record RisultatoCaricoApertura(double CL, IReadOnlyList<StazioneCa
     /// <summary>Numero delle strisce troncate rimaste: sono punti falsi della distribuzione.</summary>
     /// <remarks>Input: corda vera [m] in funzione di Y [m]. Output: 0 se la distribuzione e tutta buona.</remarks>
     public int StrisceTroncate(Func<double, double> corda) => Stazioni.Count(striscia => Troncata(striscia, corda));
+
+    /// <summary>
+    /// Carico di una superficie con le strisce corrette alle estremita e ai bordi delle superfici mobili.
+    /// </summary>
+    /// <remarks>
+    /// Input: definizione della superficie di cui sono le strisce. Output: il carico da disegnare
+    /// (<see cref="ConLarghezzeVere"/>, poi <see cref="ConBordiUniti"/>) e il numero di strisce che ancora
+    /// non coprono tutta la corda. Le superfici verticali restano come sono: di loro si usano solo le
+    /// forze, che sono gia giuste.
+    /// </remarks>
+    public RisultatoCaricoApertura Corretto(DefinizioneAla superficie, out int troncate)
+    {
+        troncate = 0;
+        if (Math.Abs(superficie.RotazioneXGradi) > 1.0)
+            return this;
+
+        IReadOnlyList<SezioneAla> sezioni = CalcolatoreSezioniAla.Calcola(superficie);
+        double Corda(double y) => CaricoApertura.Stazione(sezioni, y).Corda;
+
+        /* Sezioni fra due tratti, sulle semiali presenti. */
+        double[] cambi = [.. sezioni.Skip(1).SkipLast(1).Select(sezione => sezione.BordoEntrata.Y)
+            .SelectMany(y => superficie.Simmetrica ? new[] { y, -y } : [y])];
+        RisultatoCaricoApertura corretto = ConLarghezzeVere(superficie.PosizioneRadice.Y, superficie.Simmetrica, y => CaricoApertura.CosenoDiedro(sezioni, y))
+            .ConBordiUniti(BordiMobili(superficie), Corda, cambi);
+        troncate = corretto.StrisceTroncate(Corda);
+        return corretto;
+    }
+
+    /// <summary>
+    /// Posizioni Y (terna OpenVSP, metri) dei bordi interni ed esterni delle superfici mobili.
+    /// </summary>
+    /// <remarks>
+    /// Input: definizione della superficie. Output: per ogni bordo con 0 &lt; Eta &lt; 1 la Y del bordo,
+    /// anche con il segno opposto se la superficie e simmetrica. Eta e misurato lungo i tratti
+    /// (somma degli Span), la Y e la sua proiezione con il diedro di ogni tratto. Niente per le
+    /// superfici verticali: la loro apertura non e lungo Y.
+    /// </remarks>
+    private static IEnumerable<double> BordiMobili(DefinizioneAla superficie)
+    {
+        if (Math.Abs(superficie.RotazioneXGradi) > 1.0)
+            yield break;
+
+        double totale = superficie.Tratti.Sum(tratto => tratto.Apertura);
+        foreach (SuperficieMobile mobile in superficie.Mobili)
+        {
+            foreach (double eta in new[] { mobile.InizioApertura, mobile.FineApertura })
+            {
+                if (eta <= 1e-6 || eta >= 1.0 - 1e-6)
+                    continue;
+
+                double resto = eta * totale, y = superficie.PosizioneRadice.Y;
+                foreach (TrattoAla tratto in superficie.Tratti)
+                {
+                    double parte = Math.Min(resto, tratto.Apertura);
+                    y += parte * Math.Cos(tratto.DiedroGradi * Math.PI / 180.0);
+                    resto -= parte;
+                    if (resto <= 0.0)
+                        break;
+                }
+
+                yield return y;
+                if (superficie.Simmetrica)
+                    yield return -y;
+            }
+        }
+    }
 
     /// <summary>
     /// Riporta alla larghezza vera le strisce che VSPAERO stampa piu larghe, conservando le forze.

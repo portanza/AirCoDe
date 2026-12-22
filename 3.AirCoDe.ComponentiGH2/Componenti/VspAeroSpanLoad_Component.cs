@@ -251,9 +251,9 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
         }
 
         /* Alle estremita e ai bordi delle superfici mobili le strisce di VSPAERO si correggono conservando
-           la portanza (RisultatoCaricoApertura.ConLarghezzeVere e ConBordiUniti).
+           la portanza (RisultatoCaricoApertura.Corretto).
            Con altre superfici il CLtot di VSPAERO e del velivolo: quello dell'ala si integra dalle sue strisce. */
-        RisultatoCaricoApertura risultato = ConBordiUniti(parti[0], ala, diagnostica);
+        RisultatoCaricoApertura risultato = Corretto(parti[0], ala, diagnostica);
         if (altre.Count > 0 && risultato.Forze(pressioneDinamica) is { } forzeAla)
             risultato = risultato with { CL = forzeAla.Portanza / (pressioneDinamica * CaratteristicheAla.Calcola(ala).Superficie) };
 
@@ -339,7 +339,7 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
         {
             DefinizioneAla altra = altre[k];
             string pedice = Math.Abs(Math.Abs(altra.RotazioneXGradi) - 90.0) < 1.0 ? "V" : "H";
-            RisultatoCaricoApertura caricoAltra = ConBordiUniti(parti[k + 1], altra, diagnostica);
+            RisultatoCaricoApertura caricoAltra = Corretto(parti[k + 1], altra, diagnostica);
             if (caricoAltra.Stazioni.Count == 0)
             {
                 diagnostica.Avviso("Other Surfaces", $"{altra.Nome}: VSPAERO non ha restituito strisce per questa superficie.");
@@ -448,72 +448,16 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
     #region Bordi delle superfici mobili
 
     /// <summary>
-    /// Carico di una superficie con le strisce troncate ai bordi delle superfici mobili fuse alle vicine.
+    /// Carico corretto di una superficie (<see cref="RisultatoCaricoApertura.Corretto"/>), con un avviso se
+    /// restano strisce che non coprono tutta la corda.
     /// </summary>
-    /// <remarks>
-    /// Input: strisce della sola superficie, sua definizione, diagnostica. Output: il carico da
-    /// disegnare (<see cref="RisultatoCaricoApertura.ConBordiUniti"/>), con un avviso se restano
-    /// strisce troncate. Le superfici verticali restano come sono: di loro si usano solo le forze,
-    /// che sono gia giuste.
-    /// </remarks>
-    private static RisultatoCaricoApertura ConBordiUniti(RisultatoCaricoApertura carico, DefinizioneAla superficie, IDiagnostica diagnostica)
+    private static RisultatoCaricoApertura Corretto(RisultatoCaricoApertura carico, DefinizioneAla superficie, IDiagnostica diagnostica)
     {
-        if (Math.Abs(superficie.RotazioneXGradi) > 1.0)
-            return carico;
-
-        IReadOnlyList<SezioneAla> sezioni = CalcolatoreSezioniAla.Calcola(superficie);
-        double Corda(double y) => CaricoApertura.Stazione(sezioni, y).Corda;
-
-        /* Sezioni fra due tratti, sulle semiali presenti. */
-        double[] cambi = [.. sezioni.Skip(1).SkipLast(1).Select(sezione => sezione.BordoEntrata.Y)
-            .SelectMany(y => superficie.Simmetrica ? new[] { y, -y } : [y])];
-        RisultatoCaricoApertura unito = carico
-            .ConLarghezzeVere(superficie.PosizioneRadice.Y, superficie.Simmetrica, y => CaricoApertura.CosenoDiedro(sezioni, y))
-            .ConBordiUniti(BordiMobili(superficie), Corda, cambi);
-        int troncate = unito.StrisceTroncate(Corda);
+        RisultatoCaricoApertura corretto = carico.Corretto(superficie, out int troncate);
         if (troncate > 0)
             diagnostica.Avviso("Lift Distribution",
                 $"{superficie.Nome}: {troncate} strisce di VSPAERO non coprono tutta la corda e il loro carico non e attendibile (il totale lo e). Cambia Span Strips o i bordi delle superfici mobili.");
-        return unito;
-    }
-
-    /// <summary>
-    /// Posizioni Y (terna OpenVSP, metri) dei bordi interni ed esterni delle superfici mobili.
-    /// </summary>
-    /// <remarks>
-    /// Input: definizione della superficie. Output: per ogni bordo con 0 &lt; Eta &lt; 1 la Y del bordo,
-    /// anche con il segno opposto se la superficie e simmetrica. Eta e misurato lungo i tratti
-    /// (somma degli Span), la Y e la sua proiezione con il diedro di ogni tratto. Niente per le
-    /// superfici verticali: la loro apertura non e lungo Y.
-    /// </remarks>
-    private static IEnumerable<double> BordiMobili(DefinizioneAla superficie)
-    {
-        if (Math.Abs(superficie.RotazioneXGradi) > 1.0)
-            yield break;
-
-        double totale = superficie.Tratti.Sum(tratto => tratto.Apertura);
-        foreach (SuperficieMobile mobile in superficie.Mobili)
-        {
-            foreach (double eta in new[] { mobile.InizioApertura, mobile.FineApertura })
-            {
-                if (eta <= 1e-6 || eta >= 1.0 - 1e-6)
-                    continue;
-
-                double resto = eta * totale, y = superficie.PosizioneRadice.Y;
-                foreach (TrattoAla tratto in superficie.Tratti)
-                {
-                    double parte = Math.Min(resto, tratto.Apertura);
-                    y += parte * Math.Cos(tratto.DiedroGradi * Math.PI / 180.0);
-                    resto -= parte;
-                    if (resto <= 0.0)
-                        break;
-                }
-
-                yield return y;
-                if (superficie.Simmetrica)
-                    yield return -y;
-            }
-        }
+        return corretto;
     }
 
     #endregion

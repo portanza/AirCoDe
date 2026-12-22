@@ -21,6 +21,14 @@ using AirCoDe.Prove;
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 var esito = new Esito();
 
+/* --vspaero <cartella OpenVSP> <cartella di lavoro> <file di un profilo>: calcoli VSPAERO veri, solo su richiesta. */
+if (args is ["--vspaero", string openVsp, string lavoro, string profilo])
+{
+    ProveVspAeroVero.Esegui(esito, openVsp, lavoro, profilo);
+    Console.WriteLine($"PROVE: {esito.Passate} passate, {esito.Fallite} fallite.");
+    return esito.Fallite == 0 ? 0 : 1;
+}
+
 ProveAtmosfera.Esegui(esito);
 ProveTabella.Esegui(esito);
 ProvePlanata.Esegui(esito, args.Length > 0 ? args[0] : null);

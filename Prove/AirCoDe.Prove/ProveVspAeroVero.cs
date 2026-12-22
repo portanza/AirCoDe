@@ -1,0 +1,101 @@
+using System.Diagnostics;
+using AirCoDe.Aeronautica.Aerodinamica;
+using AirCoDe.Aeronautica.Ali;
+using AirCoDe.Aeronautica.Geometria;
+using AirCoDe.Aeronautica.OpenVsp;
+
+namespace AirCoDe.Prove;
+
+/// <summary>
+/// Calcoli VSPAERO veri sull'MDM-01 con superfici mobili deflesse. Lancia vspscript.exe: parte solo con --vspaero.
+/// </summary>
+/// <remarks>
+/// Misure di FileEsempio/FileGH2.ghz (22 dic 2026). Lo stesso caso si calcola con due numeri di strisce: i
+/// bordi delle superfici mobili cadono in punti diversi delle strisce, quindi se la correzione e giusta le
+/// due curve cl c coincidono; un picco falso cambierebbe posto.
+/// </remarks>
+internal static class ProveVspAeroVero
+{
+    public static void Esegui(Esito esito, string openVsp, string lavoro, string profilo)
+    {
+        SuperficieMobile Mobile(string nome, TipoSuperficieMobile tipo, double inizio, double larghezza, double gradi)
+            => new(nome, tipo, inizio, larghezza, 0.75, 0.75, 0.015, gradi);
+        DefinizioneAla Ala(double radiceY, params SuperficieMobile[] mobili) => new("Wing", 1.72, 0, profilo, 0.25,
+            [new TrattoAla(6.75, 0.58, -2, 0.25, 0, 0, profilo), new TrattoAla(0.28, 0.18, 37.33, 0.25, 0, 0, profilo)], new Punto3D(2.54, radiceY, 0), 1.0, true, 0, mobili);
+        DefinizioneAla coda = new("Horizontal Tail", 0.88, 0, profilo, 0.25, [new TrattoAla(1.39, 0.45, 0, 0.25, 0, 0, profilo)],
+            new Punto3D(7.251, 0, 1.5), 0, true, 0, [Mobile("Elevator", TipoSuperficieMobile.Elevator, 0, 1, -5)]);
+        DefinizioneAla deriva = new("Vertical Tail", 1.0, 0, profilo, 0.25, [new TrattoAla(1.3, 0.73, 0, 0.25, 0, 0, profilo)], new Punto3D(6.2, 0, 0.2), 0, false, 90);
+        CondizioneVolo volo = new(4.1, 0, new CorrenteAsintotica(34.7, 1.225), new Punto3D(2.836, 0, 0));
+
+        SuperficieMobile flap = Mobile("Flap", TipoSuperficieMobile.Flap, 0.1, 0.49, 10), alettone = Mobile("Aileron", TipoSuperficieMobile.Aileron, 0.6, 0.35, 5);
+        Caso("alettone a zero, coda e deriva", "a", [Ala(0, alettone with { DeflessioneGradi = 0 }), coda, deriva], 24, 31);
+        Caso("flap 10, alettone 5, equilibratore -5", "b", [Ala(0, flap, alettone), coda, deriva], 24, 31);
+        Caso("ala dal fianco della fusoliera, flap 10, alettone 5", "c", [Ala(0.32, flap, alettone), coda, deriva], 24, 31);
+
+        void Caso(string nome, string sigla, IReadOnlyList<DefinizioneAla> superfici, params int[] numeriStrisce)
+        {
+            Esito.Titolo(nome);
+            List<(RisultatoCaricoApertura Grezzo, RisultatoCaricoApertura Corretto)> ali = [], code = [];
+            foreach (int strisce in numeriStrisce)
+            {
+                string cartella = Path.Combine(lavoro, sigla + strisce), modello = Path.Combine(cartella, "AirCoDe_VSPAERO.vsp3");
+                string script = ScrittoreScriptVspAero.ScriviCaricoApertura(superfici[0], volo, modello, strisce, calcolaDerivate: false, altreSuperfici: [.. superfici.Skip(1)]);
+                Stopwatch orologio = Stopwatch.StartNew();
+                (EsitoVspScript uscita, string? polare) = EsecutoreVspScript.ScriviEdEsegui(openVsp, Path.Combine(cartella, "AirCoDe_VSPAERO.vspscript"), script, modello,
+                    Path.ChangeExtension(modello, ".polar"), 600, CancellationToken.None);
+                File.WriteAllText(Path.Combine(cartella, "uscita.txt"), uscita.Uscita);
+                RisultatoCaricoApertura? risultato = uscita.Riuscita ? LettoreUscitaVspAero.Leggi(uscita.Uscita) : null;
+                esito.Verifica($"{strisce} strisce: VSPAERO finisce e i risultati si leggono", risultato is not null && polare is not null, $"{orologio.Elapsed.TotalSeconds:0} s, codice {uscita.CodiceUscita}");
+                IReadOnlyList<RisultatoCaricoApertura>? parti = risultato?.PerSuperficie(superfici);
+                esito.Verifica("  ogni superficie ha le sue strisce", parti is not null, $"{risultato?.Fogli.Count} fogli");
+                if (risultato is null || parti is null)
+                    continue;
+
+                double q = volo.Corrente.PressioneDinamica, area = CaratteristicheAla.Calcola(superfici[0]).Superficie;
+                RisultatoCaricoApertura[] corrette = [.. superfici.Select((s, i) => parti[i].Corretto(s, out _))];
+                int troncate = superfici.Select((s, i) => { parti[i].Corretto(s, out int n); return n; }).Sum();
+                double prima = parti.Sum(p => p.Forze(q)!.Value.Portanza), dopo = corrette.Sum(p => p.Forze(q)!.Value.Portanza);
+                esito.Verifica("  forze conservate dalla correzione, nessuna striscia troncata", Math.Abs(prima - dopo) < 1e-6 && troncate == 0, $"L {dopo:0.0} N, troncate {troncate}");
+                esito.Verifica("  somma delle strisce = CLtot", Math.Abs(dopo / (q * area) / risultato.CL - 1) < 0.01, $"{dopo / (q * area):0.0000} e {risultato.CL:0.0000}");
+                ali.Add((parti[0], corrette[0]));
+                code.Add((parti[1], corrette[1]));
+            }
+
+            if (ali.Count == 2)
+            {
+                Confronta("ala", superfici[0], ali);
+                Confronta("coda", superfici[1], code);
+            }
+        }
+
+        void Confronta(string nome, DefinizioneAla superficie, List<(RisultatoCaricoApertura Grezzo, RisultatoCaricoApertura Corretto)> casi)
+        {
+            IReadOnlyList<SezioneAla> sezioni = CalcolatoreSezioniAla.Calcola(superficie);
+            double Carico(StazioneCarico s) => s.Cl * CaricoApertura.Stazione(sezioni, s.Y).Corda;
+            double massimo = casi[1].Corretto.Stazioni.Max(s => Math.Abs(Carico(s)));
+
+            /* Carico della griglia fine interpolato nei centri dell'altra; alle estremita non si estrapola. */
+            (double Scarto, double Y) Peggiore(RisultatoCaricoApertura a, RisultatoCaricoApertura b) => a.Stazioni
+                .Where(s => s.Y > b.Stazioni[0].Y && s.Y < b.Stazioni[^1].Y && Math.Abs(s.Y) - Math.Abs(superficie.PosizioneRadice.Y) > 0.1)
+                .Select(s =>
+                {
+                    int i = Enumerable.Range(1, b.Stazioni.Count - 1).First(k => b.Stazioni[k].Y >= s.Y);
+                    StazioneCarico p = b.Stazioni[i - 1], d = b.Stazioni[i];
+                    double t = (s.Y - p.Y) / (d.Y - p.Y);
+                    return (Math.Abs(Carico(s) - (Carico(p) + t * (Carico(d) - Carico(p)))) / massimo, s.Y);
+                }).Max();
+
+            var prima = Peggiore(casi[0].Grezzo, casi[1].Grezzo);
+            var dopo = Peggiore(casi[0].Corretto, casi[1].Corretto);
+            /* Sulla coda scarica pochi millesimi di cl c sono gia una frazione grande e dipendono dalla griglia di
+               VSPAERO (13.4% ad alettone zero, con o senza correzione): li si chiede solo di non peggiorare. */
+            esito.Verifica($"{nome}: stesso carico con due numeri di strisce", dopo.Scarto < 0.12 || dopo.Scarto < prima.Scarto + 0.005,
+                $"scarto massimo {dopo.Scarto * 100:0.0}% a Y {dopo.Y:0.00} (senza correzione {prima.Scarto * 100:0.0}% a Y {prima.Y:0.00})");
+            foreach (var (grezzo, corretto) in casi)
+            {
+                Console.WriteLine($"    {nome} cl c grezzo:   " + string.Join(" ", grezzo.Stazioni.Where(s => s.Y > 0).Select(s => $"{s.Y:0.00}:{Carico(s):0.000}")));
+                Console.WriteLine($"    {nome} cl c corretto: " + string.Join(" ", corretto.Stazioni.Where(s => s.Y > 0).Select(s => $"{s.Y:0.00}:{Carico(s):0.000}")));
+            }
+        }
+    }
+}
