@@ -235,10 +235,10 @@ public static class CostruttoreAla
     }
 
     /// <summary>
-    /// Superficie di ogni semiala: loft rettilineo fra le sezioni.
+    /// Superficie di ogni semiala: rigata fra le sezioni.
     /// </summary>
     /// <remarks>
-    /// Loft "Straight": fra due sezioni consecutive la superficie e rigata, cioe varia in
+    /// Rigata (<see cref="Rigata"/>) o, se le curve non sono confrontabili, loft "Straight": fra due sezioni consecutive la superficie e rigata, cioe varia in
     /// modo lineare come un tratto trapezio di OpenVSP. Serve da controllo: per la
     /// superficie di dettaglio si usano i profili in uscita con i propri loft.
     /// </remarks>
@@ -251,6 +251,12 @@ public static class CostruttoreAla
             if (semiala.Count < 2)
                 continue;
 
+            if (Rigata(semiala) is Brep rigata)
+            {
+                superfici.Add(rigata);
+                continue;
+            }
+
             Brep[] loft = Brep.CreateFromLoft(semiala, Point3d.Unset, Point3d.Unset, LoftType.Straight, false);
 
             if (loft is null || loft.Length == 0)
@@ -260,6 +266,35 @@ public static class CostruttoreAla
         }
 
         return superfici;
+    }
+
+    /// <summary>
+    /// Superficie rigata che unisce i punti allo stesso parametro di sezioni consecutive.
+    /// </summary>
+    /// <remarks>
+    /// Input: sezioni dalla radice all'estremita. Output: una superficie sola, oppure null se le curve non hanno
+    /// tutte lo stesso dominio o se i pezzi non si uniscono (allora si usa il loft).
+    /// I profili di Airfoil From File sono costruiti tutti allo stesso modo (dorso 0-1, naso 1-2, ventre 2-3): a
+    /// pari parametro stanno a pari frazione di corda, entro lo 0.7%. Il loft di Rhino invece, con profili diversi
+    /// a radice ed estremita, abbina male i punti: sulla deriva dell'MDM-01 (63(2)-015 e 63(1)-012, 22 dic 2026) il
+    /// bordo d'entrata usciva di 117 mm dalla retta; con la rigata 0.06 mm.
+    /// </remarks>
+    private static Brep? Rigata(List<Curve> sezioni)
+    {
+        if (sezioni.Any(curva => !curva.Domain.EpsilonEquals(sezioni[0].Domain, 1e-9)))
+            return null;
+
+        List<Brep> pezzi = [];
+        for (int i = 0; i + 1 < sezioni.Count; i++)
+        {
+            if (NurbsSurface.CreateRuledSurface(sezioni[i], sezioni[i + 1])?.ToBrep() is not { IsValid: true } pezzo)
+                return null;
+            pezzi.Add(pezzo);
+        }
+
+        if (pezzi.Count == 1)
+            return pezzi[0];
+        return Brep.JoinBreps(pezzi, 1e-6) is { Length: 1 } uniti ? uniti[0] : null;
     }
 
     #endregion

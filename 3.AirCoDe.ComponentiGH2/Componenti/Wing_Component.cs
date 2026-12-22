@@ -159,11 +159,12 @@ public sealed class Wing_Component : ComponenteAirCoDe
         {
             AlaConSuperficiMobili? tagliata = CostruttoreSuperficiMobili.Costruisci(
                 ala, risultatoMetri, tolleranza / UnitaDocumento.UnMetro(), diagnostica);
-            if (tagliata is null)
-                return;
-
-            risultatoMetri = risultatoMetri with { Superfici = tagliata.Fissa };
-            mobiliCostruite = tagliata.Mobili;
+            /* Se il taglio non riesce l'errore e gia segnalato: si esce con la superficie intera, non con niente. */
+            if (tagliata is not null)
+            {
+                risultatoMetri = risultatoMetri with { Superfici = tagliata.Fissa };
+                mobiliCostruite = tagliata.Mobili;
+            }
         }
 
         RisultatoAla risultato = CostruttoreAla.Trasforma(risultatoMetri, UnitaDocumento.DaMetri());

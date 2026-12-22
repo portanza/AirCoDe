@@ -1,3 +1,4 @@
+using Rhino.Geometry;
 using System.Globalization;
 using System.Threading;
 using AirCoDe.Aeronautica.Diagnostica;
@@ -233,6 +234,12 @@ public sealed class Airfoil_Component : ComponenteAirCoDe
         accesso.SetTwig(3, [.. risultato.PuntiOriginali], DatiAggiuntivi.Ripeti(risultato.PuntiOriginali.Count, identita), null);
         accesso.SetItem(4, risultato.CurvaOriginale, identita);
         accesso.SetItem(5, risultato.CurvaRicostruita, identita);
+
+        /* Bordi d'uscita sottili (63-006): con una tolleranza larga dorso e ventre si incrociano, e il profilo
+           incrociato non da un solido. Soglia in frazione di corda: un incrocio piu piccolo non conta. */
+        if (risultato.CurvaRicostruita is Curve ricostruita
+            && Rhino.Geometry.Intersect.Intersection.CurveSelf(ricostruita, 1e-7 * ricostruita.GetBoundingBox(true).Diagonal.Length) is { Count: > 0 })
+            diagnostica.Avviso("Fit Tolerance", "Dorso e ventre della curva ricostruita si incrociano vicino al bordo d'uscita: riduci Fit Tolerance (per esempio 0.0001).");
         accesso.SetTwig(6, [.. risultato.PuntiEsportazioneDat], DatiAggiuntivi.Ripeti(risultato.PuntiEsportazioneDat.Count, identita), null);
         accesso.SetItem(7, risultato.Corda, identita);
         accesso.SetItem(8, risultato.CentroIncidenza);
