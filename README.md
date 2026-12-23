@@ -29,6 +29,7 @@ fa piacere sapere come lo usi e cosa ti servirebbe.
 | VSPAERO Span Load | VSP | `AirCoDe.Aeronautica.OpenVsp.ScrittoreScriptVspAero.ScriviCaricoApertura` + `LettoreUscitaVspAero` + `Geometria.Aerodinamica.GeometriaCaricoApertura` |
 | VSPAERO Polar | VSP | `AirCoDe.Aeronautica.OpenVsp.ScrittoreScriptVspAero.ScriviPolare` + `PolareVspAero` (tabella per `Aeronautica.Equilibrio.SolutorePlanata`); con la fusoliera, ParasiteDrag di OpenVSP in SI (`ResistenzaParassitaVsp`): il CD0 della fusoliera, meno l'attrito delle superfici dentro di lei, si aggiunge alla tabella |
 | Move Group | Layout | `AirCoDe.Geometria.Posizionamento.PosizionamentoVelivolo` |
+| Bake Aircraft | Layout | `AirCoDe.Geometria.Documento.LivelliVelivolo` |
 | Moment Arms | Layout | `AirCoDe.Aeronautica.Equilibrio.BracciMomento` + `Geometria.Equilibrio.GeometriaQuote` |
 | Leggi Parametro | Data | `AirCoDe.Aeronautica.MasterDati.LettoreMasterDatiExcel` |
 | Scrivi Parametro | Data | `AirCoDe.Aeronautica.MasterDati.ServizioScritturaParametro` |

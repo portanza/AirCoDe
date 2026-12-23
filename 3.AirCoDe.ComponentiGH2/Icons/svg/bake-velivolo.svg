@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24">
+  <!-- Bake Aircraft: tre livelli impilati (grigio, azzurro, ambra) e la freccia che ci porta dentro il velivolo. -->
+  <polygon points="12,14.5 22,18 12,21.5 2,18" fill="#9A9A9A"/>
+  <polygon points="12,11 22,14.5 12,18 2,14.5" fill="#4FB3D9"/>
+  <polygon points="12,7.5 22,11 12,14.5 2,11" fill="#F2A33C"/>
+  <path d="M12 1.5V7" fill="none" stroke="#4A4A4A" stroke-width="1.8" stroke-linecap="round"/>
+  <polygon points="12,10.5 9.2,6.4 14.8,6.4" fill="#4A4A4A"/>
+</svg>
