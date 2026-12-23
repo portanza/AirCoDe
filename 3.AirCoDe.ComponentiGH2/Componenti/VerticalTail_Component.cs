@@ -25,7 +25,9 @@ public sealed class VerticalTail_Component : ComponenteDefinizioneSuperficie
     {
     }
 
-    public VerticalTail_Component(IReader reader) : base(reader) { }
+    public VerticalTail_Component(IReader lettore) : base(lettore) { }
+
+    #region Valori propri della deriva
 
     /// <inheritdoc />
     protected override string NomeIcona => "deriva.png";
@@ -38,4 +40,6 @@ public sealed class VerticalTail_Component : ComponenteDefinizioneSuperficie
 
     /// <inheritdoc />
     protected override double RotazioneXGradi => 90.0;
+
+    #endregion
 }

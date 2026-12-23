@@ -21,7 +21,7 @@ public sealed class WingDefinition_Component : ComponenteDefinizioneSuperficie
     {
     }
 
-    public WingDefinition_Component(IReader reader) : base(reader) { }
+    public WingDefinition_Component(IReader lettore) : base(lettore) { }
 
     /// <inheritdoc />
     protected override string NomeIcona => "legge-alare.png";

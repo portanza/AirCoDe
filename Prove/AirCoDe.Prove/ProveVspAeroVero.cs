@@ -51,12 +51,12 @@ internal static class ProveVspAeroVero
                 if (risultato is null || parti is null)
                     continue;
 
-                double q = volo.Corrente.PressioneDinamica, area = CaratteristicheAla.Calcola(superfici[0]).Superficie;
-                RisultatoCaricoApertura[] corrette = [.. superfici.Select((s, i) => parti[i].Corretto(s, out _))];
-                int troncate = superfici.Select((s, i) => { parti[i].Corretto(s, out int n); return n; }).Sum();
-                double prima = parti.Sum(p => p.Forze(q)!.Value.Portanza), dopo = corrette.Sum(p => p.Forze(q)!.Value.Portanza);
+                double pressioneDinamica = volo.Corrente.PressioneDinamica, superficieAla = CaratteristicheAla.Calcola(superfici[0]).Superficie;
+                RisultatoCaricoApertura[] corrette = [.. superfici.Select((superficie, i) => parti[i].Corretto(superficie, out _))];
+                int troncate = superfici.Select((superficie, i) => { parti[i].Corretto(superficie, out int numeroTroncate); return numeroTroncate; }).Sum();
+                double prima = parti.Sum(parte => parte.Forze(pressioneDinamica)!.Value.Portanza), dopo = corrette.Sum(parte => parte.Forze(pressioneDinamica)!.Value.Portanza);
                 esito.Verifica("  forze conservate dalla correzione, nessuna striscia troncata", Math.Abs(prima - dopo) < 1e-6 && troncate == 0, $"L {dopo:0.0} N, troncate {troncate}");
-                esito.Verifica("  somma delle strisce = CLtot", Math.Abs(dopo / (q * area) / risultato.CL - 1) < 0.01, $"{dopo / (q * area):0.0000} e {risultato.CL:0.0000}");
+                esito.Verifica("  somma delle strisce = CLtot", Math.Abs(dopo / (pressioneDinamica * superficieAla) / risultato.CL - 1) < 0.01, $"{dopo / (pressioneDinamica * superficieAla):0.0000} e {risultato.CL:0.0000}");
                 ali.Add((parti[0], corrette[0]));
                 code.Add((parti[1], corrette[1]));
             }
@@ -71,18 +71,18 @@ internal static class ProveVspAeroVero
         void Confronta(string nome, DefinizioneAla superficie, List<(RisultatoCaricoApertura Grezzo, RisultatoCaricoApertura Corretto)> casi)
         {
             IReadOnlyList<SezioneAla> sezioni = CalcolatoreSezioniAla.Calcola(superficie);
-            double Carico(StazioneCarico s) => s.Cl * CaricoApertura.Stazione(sezioni, s.Y).Corda;
-            double massimo = casi[1].Corretto.Stazioni.Max(s => Math.Abs(Carico(s)));
+            double Carico(StazioneCarico stazione) => stazione.Cl * CaricoApertura.Stazione(sezioni, stazione.Y).Corda;
+            double massimo = casi[1].Corretto.Stazioni.Max(stazione => Math.Abs(Carico(stazione)));
 
             /* Carico della griglia fine interpolato nei centri dell'altra; alle estremita non si estrapola. */
-            (double Scarto, double Y) Peggiore(RisultatoCaricoApertura a, RisultatoCaricoApertura b) => a.Stazioni
-                .Where(s => s.Y > b.Stazioni[0].Y && s.Y < b.Stazioni[^1].Y && Math.Abs(s.Y) - Math.Abs(superficie.PosizioneRadice.Y) > 0.1)
-                .Select(s =>
+            (double Scarto, double Y) Peggiore(RisultatoCaricoApertura griglia, RisultatoCaricoApertura grigliaFine) => griglia.Stazioni
+                .Where(stazione => stazione.Y > grigliaFine.Stazioni[0].Y && stazione.Y < grigliaFine.Stazioni[^1].Y && Math.Abs(stazione.Y) - Math.Abs(superficie.PosizioneRadice.Y) > 0.1)
+                .Select(stazione =>
                 {
-                    int i = Enumerable.Range(1, b.Stazioni.Count - 1).First(k => b.Stazioni[k].Y >= s.Y);
-                    StazioneCarico p = b.Stazioni[i - 1], d = b.Stazioni[i];
-                    double t = (s.Y - p.Y) / (d.Y - p.Y);
-                    return (Math.Abs(Carico(s) - (Carico(p) + t * (Carico(d) - Carico(p)))) / massimo, s.Y);
+                    int i = Enumerable.Range(1, grigliaFine.Stazioni.Count - 1).First(k => grigliaFine.Stazioni[k].Y >= stazione.Y);
+                    StazioneCarico precedente = grigliaFine.Stazioni[i - 1], successiva = grigliaFine.Stazioni[i];
+                    double frazione = (stazione.Y - precedente.Y) / (successiva.Y - precedente.Y);
+                    return (Math.Abs(Carico(stazione) - (Carico(precedente) + frazione * (Carico(successiva) - Carico(precedente)))) / massimo, stazione.Y);
                 }).Max();
 
             var prima = Peggiore(casi[0].Grezzo, casi[1].Grezzo);
@@ -93,8 +93,8 @@ internal static class ProveVspAeroVero
                 $"scarto massimo {dopo.Scarto * 100:0.0}% a Y {dopo.Y:0.00} (senza correzione {prima.Scarto * 100:0.0}% a Y {prima.Y:0.00})");
             foreach (var (grezzo, corretto) in casi)
             {
-                Console.WriteLine($"    {nome} cl c grezzo:   " + string.Join(" ", grezzo.Stazioni.Where(s => s.Y > 0).Select(s => $"{s.Y:0.00}:{Carico(s):0.000}")));
-                Console.WriteLine($"    {nome} cl c corretto: " + string.Join(" ", corretto.Stazioni.Where(s => s.Y > 0).Select(s => $"{s.Y:0.00}:{Carico(s):0.000}")));
+                Console.WriteLine($"    {nome} cl c grezzo:   " + string.Join(" ", grezzo.Stazioni.Where(stazione => stazione.Y > 0).Select(stazione => $"{stazione.Y:0.00}:{Carico(stazione):0.000}")));
+                Console.WriteLine($"    {nome} cl c corretto: " + string.Join(" ", corretto.Stazioni.Where(stazione => stazione.Y > 0).Select(stazione => $"{stazione.Y:0.00}:{Carico(stazione):0.000}")));
             }
         }
     }

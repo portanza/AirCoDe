@@ -18,6 +18,8 @@ namespace AirCoDe.Aeronautica.OpenVsp;
 /// </remarks>
 public sealed record DerivateStabilitaVspAero(IReadOnlyDictionary<string, double> Valori)
 {
+    #region Nomi dei risultati di VSPAERO
+
     /// <summary>Nome del punto neutro nel .stab e nei risultati "VSPAERO_Stab": X_np [m], terna OpenVSP.</summary>
     public const string NomePuntoNeutro = "X_np";
 
@@ -26,6 +28,10 @@ public sealed record DerivateStabilitaVspAero(IReadOnlyDictionary<string, double
 
     /// <summary>Coefficienti usati in virata: portanza, resistenza, forza laterale, rollio, beccheggio, imbardata.</summary>
     public static readonly string[] CoefficientiVirata = ["CL", "CD", "CS", "CMl", "CMm", "CMn"];
+
+    #endregion
+
+    #region Coefficienti e forze in virata
 
     /// <summary>Valore di un coefficiente o di una derivata; null se VSPAERO non l'ha scritto.</summary>
     public double? Valore(string coefficiente, string colonna)
@@ -50,7 +56,7 @@ public sealed record DerivateStabilitaVspAero(IReadOnlyDictionary<string, double
     }
 
     /// <summary>Vero se ci sono caso base e derivate rispetto a p, q, r di tutti i coefficienti usati in virata.</summary>
-    public bool Completa => CoefficientiVirata.Concat(ForzeVsp).Concat(MomentiVsp).All(c => InVirata(c, default) is not null);
+    public bool Completa => CoefficientiVirata.Concat(ForzeVsp).Concat(MomentiVsp).All(coefficiente => InVirata(coefficiente, default) is not null);
 
     /// <summary>Forza in assi OpenVSP (X coda, Y destra, Z su): le righe del .stab.</summary>
     private static readonly string[] ForzeVsp = ["CFx", "CFy", "CFz"];
@@ -73,6 +79,10 @@ public sealed record DerivateStabilitaVspAero(IReadOnlyDictionary<string, double
             new Vettore3D(Incremento(MomentiVsp[0]), Incremento(MomentiVsp[1]), Incremento(MomentiVsp[2])));
     }
 
+    #endregion
+
+    #region Lettura dell'uscita dello script
+
     /// <summary>
     /// Legge le righe "AIRCODE;STAB;nome;valore" stampate dallo script.
     /// </summary>
@@ -93,4 +103,6 @@ public sealed record DerivateStabilitaVspAero(IReadOnlyDictionary<string, double
 
         return valori.Count == 0 ? null : new DerivateStabilitaVspAero(valori);
     }
+
+    #endregion
 }

@@ -24,6 +24,8 @@ namespace AirCoDe.Geometria.Fusoliera;
 /// </remarks>
 public static class CostruttoreFusoliera
 {
+    #region Suddivisione predefinita della fusoliera
+
     /// <summary>Stazioni predefinite lungo l'asse, naso e coda compresi.</summary>
     public const int StazioniPredefinite = 25;
 
@@ -33,7 +35,9 @@ public static class CostruttoreFusoliera
     /// <summary>Distanza dal naso e dalla coda del taglio che trova la punta, in frazione della lunghezza.</summary>
     public const double FrazionePunta = 1e-3;
 
-    #region Dalla superficie
+    #endregion
+
+    #region Fusoliera dalla superficie
 
     /// <summary>
     /// Taglia la superficie con N piani normali all'asse e campiona ogni sezione in M punti.
@@ -106,7 +110,7 @@ public static class CostruttoreFusoliera
         foreach ((double x, Curve? contorno, Point3d centro) in tagli)
         {
             IEnumerable<Point3d> puntiRhino = contorno is null ? [centro] : Campiona(contorno, puntiSezione);
-            sezioni.Add(new SezioneFusoliera(x, [.. puntiRhino.Select(p => PuntoSezione(p, naso))]));
+            sezioni.Add(new SezioneFusoliera(x, [.. puntiRhino.Select(punto => PuntoSezione(punto, naso))]));
         }
 
         #endregion
@@ -138,19 +142,19 @@ public static class CostruttoreFusoliera
             return null;
 
         Curve[] unite = Curve.JoinCurves(curve, 2.0 * tolleranza);
-        Curve[] chiuse = [.. unite.Where(c => c.IsClosed || c.PointAtStart.DistanceTo(c.PointAtEnd) <= 2.0 * tolleranza)];
+        Curve[] chiuse = [.. unite.Where(curva => curva.IsClosed || curva.PointAtStart.DistanceTo(curva.PointAtEnd) <= 2.0 * tolleranza)];
         if (chiuse.Length == 0)
             return null;
 
         if (chiuse.Length > 1)
             diagnostica.Avviso("Body", $"Il taglio a y = {y:0.###} m ha {chiuse.Length} contorni chiusi: si tiene il piu grande.");
 
-        return chiuse.MaxBy(c => AreaMassProperties.Compute(c)?.Area ?? 0.0);
+        return chiuse.MaxBy(curva => AreaMassProperties.Compute(curva)?.Area ?? 0.0);
     }
 
     #endregion
 
-    #region Dalle curve di sezione
+    #region Fusoliera dalle curve di sezione
 
     /// <summary>
     /// Definizione della fusoliera da curve di sezione gia fatte.
@@ -201,21 +205,21 @@ public static class CostruttoreFusoliera
             return null;
         }
 
-        ordinate.Sort((a, b) => a.Y.CompareTo(b.Y));
+        ordinate.Sort((prima, seconda) => prima.Y.CompareTo(seconda.Y));
         double yNaso = ordinate[0].Y, lunghezza = ordinate[^1].Y - yNaso;
         Point3d centroNaso = AreaMassProperties.Compute(ordinate[0].Curva)?.Centroid ?? ordinate[0].Curva.GetBoundingBox(true).Center;
         Punto3D naso = TerneVelivolo.DaRhinoAVsp(new Punto3D(centroNaso.X, yNaso, centroNaso.Z));
 
         List<SezioneFusoliera> sezioni = [.. ordinate.Select(sezione => new SezioneFusoliera(
             sezione.Y - yNaso,
-            [.. Campiona(sezione.Curva, puntiSezione).Select(p => PuntoSezione(p, naso))]))];
+            [.. Campiona(sezione.Curva, puntiSezione).Select(punto => PuntoSezione(punto, naso))]))];
 
         return Controlla(new DefinizioneFusoliera(nome, naso, lunghezza, sezioni), diagnostica);
     }
 
     #endregion
 
-    #region Disegno
+    #region Curve delle sezioni per il disegno
 
     /// <summary>
     /// Curve delle sezioni come le riceve OpenVSP, per il disegno.
@@ -226,12 +230,12 @@ public static class CostruttoreFusoliera
     /// </remarks>
     public static IReadOnlyList<Curve> CurveSezioni(DefinizioneFusoliera fusoliera)
         => [.. fusoliera.Sezioni.Where(sezione => !sezione.Degenere).Select(sezione => (Curve)new PolylineCurve(
-            sezione.Punti.Select(p => CostruttoreAla.PuntoRhino(new Punto3D(
-                fusoliera.PosizioneNaso.X + sezione.Stazione, fusoliera.PosizioneNaso.Y + p.X, fusoliera.PosizioneNaso.Z + p.Y)))))];
+            sezione.Punti.Select(punto => CostruttoreAla.PuntoRhino(new Punto3D(
+                fusoliera.PosizioneNaso.X + sezione.Stazione, fusoliera.PosizioneNaso.Y + punto.X, fusoliera.PosizioneNaso.Z + punto.Y)))))];
 
     #endregion
 
-    #region Appoggio
+    #region Campionamento e controllo delle sezioni
 
     /// <summary>M punti a passo d'arco costante su una curva chiusa, piu il primo ripetuto in fondo (contorno chiuso).</summary>
     private static IEnumerable<Point3d> Campiona(Curve contorno, int punti)
@@ -246,8 +250,8 @@ public static class CostruttoreFusoliera
     /// <summary>Punto di Rhino come punto della sezione: (Y, Z) di OpenVSP misurati dall'asse per il naso.</summary>
     private static Punto2D PuntoSezione(Point3d puntoRhino, Punto3D naso)
     {
-        Punto3D vsp = TerneVelivolo.DaRhinoAVsp(new Punto3D(puntoRhino.X, puntoRhino.Y, puntoRhino.Z));
-        return new Punto2D(vsp.Y - naso.Y, vsp.Z - naso.Z);
+        Punto3D puntoVsp = TerneVelivolo.DaRhinoAVsp(new Punto3D(puntoRhino.X, puntoRhino.Y, puntoRhino.Z));
+        return new Punto2D(puntoVsp.Y - naso.Y, puntoVsp.Z - naso.Z);
     }
 
     /// <summary>Restituisce la fusoliera se valida, altrimenti null con i problemi come errore.</summary>

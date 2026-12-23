@@ -12,7 +12,7 @@ namespace AirCoDe.Componenti;
 /// Scrive un parametro nel master dati Excel di AirCoDe.
 /// </summary>
 /// <remarks>
-/// Input: percorso del workbook, codice del parametro, valore nelle unita del modello Rhino
+/// Input: percorso del file Excel, codice del parametro, valore nelle unita del modello Rhino
 /// e metadati di tracciabilita. Con Write a falso mostra soltanto cosa verrebbe scritto.
 /// Output: diario dell'operazione, valore precedente e conferma dell'avvenuta scrittura.
 /// Lettura, conversione di unita e aggiornamento delle celle stanno in
@@ -21,6 +21,8 @@ namespace AirCoDe.Componenti;
 [IoId("b4e1c0a7-5d62-4f3b-9a18-7c4e2d0f6b31")]
 public sealed class ScriviParametro_Component : ComponenteAirCoDe
 {
+    #region Creazione, lettura da file e icona del componente
+
     public ScriviParametro_Component()
         : base("Scrivi Parametro", "Scrive un parametro nel master dati Excel AirCoDe.", "Data")
     {
@@ -28,13 +30,17 @@ public sealed class ScriviParametro_Component : ComponenteAirCoDe
         Threading = ThreadingState.SingleThreaded;
     }
 
-    public ScriviParametro_Component(IReader reader) : base(reader)
+    public ScriviParametro_Component(IReader lettore) : base(lettore)
     {
         Threading = ThreadingState.SingleThreaded;
     }
 
     /// <inheritdoc />
     protected override string NomeIcona => "master-scrivi.png";
+
+    #endregion
+
+    #region Ingressi e uscite del componente
 
     /// <inheritdoc />
     protected override void AddInputs(InputAdder inputs)
@@ -70,10 +76,14 @@ public sealed class ScriviParametro_Component : ComponenteAirCoDe
         outputs.AddBoolean("Written", "Done", "Vero se il master e stato effettivamente modificato.");
     }
 
+    #endregion
+
+    #region Scrittura del parametro nel master dati
+
     /// <inheritdoc />
     protected override void Esegui(IDataAccess accesso, IDiagnostica diagnostica, CancellationToken annullamento)
     {
-        if (!accesso.GetItem(0, out string percorsoWorkbook))
+        if (!accesso.GetItem(0, out string percorsoMaster))
             return;
 
         if (!accesso.GetItem(1, out string codiceParametro))
@@ -90,7 +100,7 @@ public sealed class ScriviParametro_Component : ComponenteAirCoDe
         accesso.GetItem(8, out bool scrivi);
 
         RichiestaScritturaParametro richiesta = new(
-            percorsoWorkbook,
+            percorsoMaster,
             codiceParametro,
             valore,
             unitaModello,
@@ -108,4 +118,6 @@ public sealed class ScriviParametro_Component : ComponenteAirCoDe
         accesso.SetItem(1, esito.ValorePrecedente);
         accesso.SetItem(2, esito.Scritto);
     }
+
+    #endregion
 }

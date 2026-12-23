@@ -31,6 +31,8 @@ namespace AirCoDe.Componenti;
 [IoId("4f0bca44-de36-44a7-8b5d-047bc36ed433")]
 public sealed class WoodWingStructure_Component : ComponenteAirCoDe
 {
+    #region Costruttori e icona del componente
+
     public WoodWingStructure_Component()
         : base(
             "Wood Wing Structure",
@@ -39,10 +41,14 @@ public sealed class WoodWingStructure_Component : ComponenteAirCoDe
     {
     }
 
-    public WoodWingStructure_Component(IReader reader) : base(reader) { }
+    public WoodWingStructure_Component(IReader lettore) : base(lettore) { }
 
     /// <inheritdoc />
     protected override string NomeIcona => "ala.png";
+
+    #endregion
+
+    #region Ingressi e uscite del componente
 
     /// <inheritdoc />
     protected override void AddInputs(InputAdder inputs)
@@ -79,6 +85,10 @@ public sealed class WoodWingStructure_Component : ComponenteAirCoDe
         /* 4 */ outputs.AddText("Clearances", "Clr",
             "Spar to airfoil clearance at every rib: top, bottom, Ok / Warning / Error.\n(Gioco fra longherone e profilo su ogni centina.)", Access.Twig);
     }
+
+    #endregion
+
+    #region Costruzione della struttura in legno
 
     /// <inheritdoc />
     protected override void Esegui(IDataAccess accesso, IDiagnostica diagnostica, CancellationToken annullamento)
@@ -184,7 +194,9 @@ public sealed class WoodWingStructure_Component : ComponenteAirCoDe
         #endregion
     }
 
-    #region Supporto
+    #endregion
+
+    #region Lettura di longheroni e rivestimenti
 
     /// <summary>
     /// Legge da un ingresso ad albero gli oggetti di un tipo (longheroni o rivestimenti).

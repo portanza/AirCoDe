@@ -20,7 +20,7 @@ public readonly record struct StazioneAla(Punto3D QuartoCorda, double Corda);
 /// </remarks>
 public static class CaricoApertura
 {
-    #region Posizione delle stazioni
+    #region Fuoco, corda e diedro alla stazione
 
     /// <summary>
     /// Fuoco (c/4) e corda dell'ala alla coordinata Y indicata.
@@ -46,7 +46,7 @@ public static class CaricoApertura
         SezioneAla esterna = sezioni[tratto + 1];
 
         double larghezza = esterna.BordoEntrata.Y - interna.BordoEntrata.Y;
-        double t = larghezza > CostantiNumeriche.TolleranzaGeometrica
+        double frazione = larghezza > CostantiNumeriche.TolleranzaGeometrica
             ? Math.Clamp((ySemiala - interna.BordoEntrata.Y) / larghezza, 0.0, 1.0)
             : 0.0;
 
@@ -54,15 +54,15 @@ public static class CaricoApertura
         Punto3D fuocoEsterno = esterna.BordoEntrata.Trasla(esterna.DirezioneCorda, 0.25 * esterna.Corda);
 
         Punto3D fuoco = new(
-            fuocoInterno.X + t * (fuocoEsterno.X - fuocoInterno.X),
-            fuocoInterno.Y + t * (fuocoEsterno.Y - fuocoInterno.Y),
-            fuocoInterno.Z + t * (fuocoEsterno.Z - fuocoInterno.Z));
+            fuocoInterno.X + frazione * (fuocoEsterno.X - fuocoInterno.X),
+            fuocoInterno.Y + frazione * (fuocoEsterno.Y - fuocoInterno.Y),
+            fuocoInterno.Z + frazione * (fuocoEsterno.Z - fuocoInterno.Z));
 
         /* Semiala sinistra: specchio rispetto al piano XZ. */
         if (y < 0.0)
             fuoco = fuoco with { Y = -fuoco.Y };
 
-        double corda = interna.Corda + t * (esterna.Corda - interna.Corda);
+        double corda = interna.Corda + frazione * (esterna.Corda - interna.Corda);
         return new StazioneAla(fuoco, corda);
     }
 
@@ -79,8 +79,8 @@ public static class CaricoApertura
         /* A c/4, come Stazione: il twist sposta poco il punto e non si scambia per diedro. */
         Punto3D interno = sezioni[tratto].BordoEntrata.Trasla(sezioni[tratto].DirezioneCorda, 0.25 * sezioni[tratto].Corda);
         Punto3D esterno = sezioni[tratto + 1].BordoEntrata.Trasla(sezioni[tratto + 1].DirezioneCorda, 0.25 * sezioni[tratto + 1].Corda);
-        double dy = esterno.Y - interno.Y, lunghezza = Math.Sqrt(dy * dy + (esterno.Z - interno.Z) * (esterno.Z - interno.Z));
-        return lunghezza > CostantiNumeriche.TolleranzaGeometrica && dy > 0.0 ? dy / lunghezza : 1.0;
+        double larghezzaPianta = esterno.Y - interno.Y, lunghezza = Math.Sqrt(larghezzaPianta * larghezzaPianta + (esterno.Z - interno.Z) * (esterno.Z - interno.Z));
+        return lunghezza > CostantiNumeriche.TolleranzaGeometrica && larghezzaPianta > 0.0 ? larghezzaPianta / lunghezza : 1.0;
     }
 
     #endregion
@@ -108,7 +108,7 @@ public static class CaricoApertura
 
     #endregion
 
-    #region Controllo per integrazione
+    #region CL per integrazione del carico
 
     /// <summary>
     /// CL ottenuto sommando il carico cl c delle strisce: controllo di coerenza con CLtot.

@@ -7,7 +7,7 @@ namespace AirCoDe.Geometria.Ali;
 
 public static partial class CostruttoreSuperficiMobili
 {
-    #region Divisione della struttura
+    #region Divisori delle superfici mobili di un'ala
 
     /// <summary>
     /// I divisori delle superfici mobili di un'ala: servono a separare la struttura che resta ferma da quella che ruota.
@@ -30,6 +30,8 @@ public static partial class CostruttoreSuperficiMobili
         return [.. ala.Mobili.Select(mobile => new Divisore(ala, risultato, mobile, semiala))];
     }
 
+    #endregion
+
     /// <summary>
     /// Divide i pezzi della struttura fra parte fissa e parte mobile, con lo stesso taglio della superficie dell'ala.
     /// </summary>
@@ -41,6 +43,8 @@ public static partial class CostruttoreSuperficiMobili
     /// </remarks>
     public sealed class Divisore
     {
+        #region Margini e tolleranze dei pezzi di struttura
+
         /// <summary>Sotto questa distanza un pezzo che entra nello spazio della superficie mobile non si taglia: ai fianchi la luce e piu grande.</summary>
         private const double Sfioramento = 1e-4;
 
@@ -49,6 +53,10 @@ public static partial class CostruttoreSuperficiMobili
 
         /* Pezzi spessi pochi millimetri: tolleranze piu strette di quelle dell'ala. */
         private static readonly double[] Tolleranze = [1e-5, 1e-4, 1e-6];
+
+        #endregion
+
+        #region Ala, superficie mobile e spazio che occupa in apertura
 
         private readonly DefinizioneAla _ala;
         private readonly RisultatoAla _risultato;
@@ -65,16 +73,16 @@ public static partial class CostruttoreSuperficiMobili
             Inizio = mobile.InizioApertura <= 1e-9 ? double.NegativeInfinity : Distanza(StazioneA(ala, risultato, mobile.InizioApertura).BordoEntrata);
             Fine = mobile.FineApertura >= 1.0 - 1e-9 ? double.PositiveInfinity : Distanza(StazioneA(ala, risultato, mobile.FineApertura).BordoEntrata);
 
-            (_da, _a) = (double.NegativeInfinity, double.PositiveInfinity);
+            (_distanzaInizio, _distanzaFine) = (double.NegativeInfinity, double.PositiveInfinity);
             foreach ((Point3d punto, Vector3d fuori) in TaglioA(0).Fianchi)
-                if (fuori.X * verso < 0.0) _da = Math.Max(_da, Distanza(punto) + MargineFianchi);
-                else _a = Math.Min(_a, Distanza(punto) - MargineFianchi);
+                if (fuori.X * verso < 0.0) _distanzaInizio = Math.Max(_distanzaInizio, Distanza(punto) + MargineFianchi);
+                else _distanzaFine = Math.Min(_distanzaFine, Distanza(punto) - MargineFianchi);
 
             _fessura = mobile.MetaUnite(ala) && mobile.ProfonditaFessura > 1e-9 && mobile.LarghezzaFessura > 1e-9 ? 0.5 * mobile.LarghezzaFessura : 0.0;
         }
 
         /* Tratto di apertura in cui un pezzo mobile non tocca i fianchi, e bordo della fessura al centro (0 = non c'e). */
-        private readonly double _da, _a, _fessura;
+        private readonly double _distanzaInizio, _distanzaFine, _fessura;
 
         /// <summary>La superficie mobile di questo divisore.</summary>
         public SuperficieMobile Mobile { get; }
@@ -85,8 +93,12 @@ public static partial class CostruttoreSuperficiMobili
         /// <summary>Bordo esterno della superficie mobile, distanza dalla radice; infinito se arriva all'estremita.</summary>
         private double Fine { get; }
 
+        #endregion
+
+        #region Pezzi che entrano nello spazio della superficie mobile
+
         /// <summary>Vero se una lastra, fra le due distanze dalla radice, entra nello spazio della superficie mobile.</summary>
-        public bool Incontra(double da, double a) => a > Inizio + Sfioramento && da < Fine - Sfioramento;
+        public bool Incontra(double distanzaInizio, double distanzaFine) => distanzaFine > Inizio + Sfioramento && distanzaInizio < Fine - Sfioramento;
 
         /// <summary>
         /// Dove comincia, sulla parte mobile, una centina che sull'ala comincia alla distanza data.
@@ -96,16 +108,21 @@ public static partial class CostruttoreSuperficiMobili
         /// quanto basta perche stia tutta sulla parte mobile. Una centina tutta dentro la fessura invece resta dov'e: la
         /// fessura le toglie solo la coda. Output: null se la parte mobile e piu stretta della centina.
         /// </remarks>
-        public double? InizioCentina(double da, double spessore)
+        public double? InizioCentina(double distanzaInizio, double spessore)
         {
-            double minimo = _fessura > 0.0 && da < _fessura + Sfioramento && da + spessore > _fessura - Sfioramento ? Math.Max(_da, _fessura + MargineFianchi) : _da;
-            double inizio = Math.Min(Math.Max(da, minimo), _a - spessore);
+            double minimo = _fessura > 0.0 && distanzaInizio < _fessura + Sfioramento && distanzaInizio + spessore > _fessura - Sfioramento ? Math.Max(_distanzaInizio, _fessura + MargineFianchi) : _distanzaInizio;
+            double inizio = Math.Min(Math.Max(distanzaInizio, minimo), _distanzaFine - spessore);
             return inizio >= minimo ? inizio : null;
         }
+
+        #endregion
+
+        #region Taglio e rotazione della superficie mobile
 
         /// <summary>Rotazione della parte mobile attorno alla cerniera, sulla semiala destra: positiva con il bordo d'uscita in basso.</summary>
         public Transform Rotazione(double gradi) => CostruttoreSuperficiMobili.Rotazione(TaglioA(0), gradi);
 
+        /// <summary>Il solido di taglio al ritocco dato, costruito una volta sola.</summary>
         private Taglio TaglioA(int ritocco)
         {
             if (!_tagli.TryGetValue(ritocco, out Taglio? taglio))
@@ -113,7 +130,9 @@ public static partial class CostruttoreSuperficiMobili
             return taglio;
         }
 
-        #region Solidi
+        #endregion
+
+        #region Divisione dei solidi (centine, longheroni)
 
         /// <summary>
         /// Divide un solido. Output: false se le booleane non riescono (allora il pezzo va lasciato intero).
@@ -201,7 +220,7 @@ public static partial class CostruttoreSuperficiMobili
 
         #endregion
 
-        #region Superfici
+        #region Divisione delle superfici (rivestimenti)
 
         /// <summary>
         /// Divide una superficie (un rivestimento). Output: false se il taglio non riesce (allora va lasciata intera).
@@ -261,16 +280,16 @@ public static partial class CostruttoreSuperficiMobili
             const int campioni = 24;
             foreach (BrepFace faccia in superficie.Faces)
             {
-                (Interval u, Interval v) = (faccia.Domain(0), faccia.Domain(1));
+                (Interval dominioU, Interval dominioV) = (faccia.Domain(0), faccia.Domain(1));
                 Point3d? migliore = null;
                 double distanza = 0.0;
                 for (int i = 1; i < campioni; i++)
                     for (int j = 1; j < campioni; j++)
                     {
-                        (double a, double b) = (u.ParameterAt(i / (double)campioni), v.ParameterAt(j / (double)campioni));
-                        if (faccia.IsPointOnFace(a, b) != PointFaceRelation.Interior) continue;
-                        Point3d punto = faccia.PointAt(a, b);
-                        double bordo = superficie.Edges.Min(spigolo => spigolo.ClosestPoint(punto, out double t) ? spigolo.PointAt(t).DistanceTo(punto) : double.PositiveInfinity);
+                        (double parametroU, double parametroV) = (dominioU.ParameterAt(i / (double)campioni), dominioV.ParameterAt(j / (double)campioni));
+                        if (faccia.IsPointOnFace(parametroU, parametroV) != PointFaceRelation.Interior) continue;
+                        Point3d punto = faccia.PointAt(parametroU, parametroV);
+                        double bordo = superficie.Edges.Min(spigolo => spigolo.ClosestPoint(punto, out double parametroSpigolo) ? spigolo.PointAt(parametroSpigolo).DistanceTo(punto) : double.PositiveInfinity);
                         if (bordo > distanza) (migliore, distanza) = (punto, bordo);
                     }
                 if (migliore is not null) return migliore;
@@ -280,6 +299,4 @@ public static partial class CostruttoreSuperficiMobili
 
         #endregion
     }
-
-    #endregion
 }

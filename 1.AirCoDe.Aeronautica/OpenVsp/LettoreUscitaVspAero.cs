@@ -14,6 +14,8 @@ namespace AirCoDe.Aeronautica.OpenVsp;
 /// </remarks>
 public static class LettoreUscitaVspAero
 {
+    #region Lettura del carico in apertura dall'uscita di VSPAERO
+
     /// <summary>
     /// Estrae CL e stazioni dall'uscita.
     /// </summary>
@@ -33,8 +35,8 @@ public static class LettoreUscitaVspAero
         {
             /* Riga stampata da VSPAERO all'avvio: "Setting Cref to: 0.881500". */
             const string RigaCref = "Setting Cref to:";
-            if (riga.StartsWith(RigaCref, StringComparison.Ordinal) && Numero(riga[RigaCref.Length..].Trim(), out double cref))
-                cordaRiferimento = cref;
+            if (riga.StartsWith(RigaCref, StringComparison.Ordinal) && Numero(riga[RigaCref.Length..].Trim(), out double cordaLetta))
+                cordaRiferimento = cordaLetta;
 
             string[] campi = riga.Split(';');
             if (campi.Length < 3 || campi[0] != ScrittoreScriptVspAero.Prefisso)
@@ -42,8 +44,8 @@ public static class LettoreUscitaVspAero
 
             switch (campi[1])
             {
-                case "CL" when Numero(campi[2], out double cl):
-                    coefficientePortanza = cl;
+                case "CL" when Numero(campi[2], out double portanzaLetta):
+                    coefficientePortanza = portanzaLetta;
                     break;
 
                 case "LOAD" when campi.Length >= 5
@@ -72,6 +74,8 @@ public static class LettoreUscitaVspAero
 
         return new RisultatoCaricoApertura(coefficientePortanza.Value, [.. stazioni.OrderBy(stazione => stazione.Y)], cordaRiferimento);
     }
+
+    #endregion
 
     /// <summary>Legge un numero con il punto decimale; false se non e un numero finito.</summary>
     private static bool Numero(string testo, out double valore)

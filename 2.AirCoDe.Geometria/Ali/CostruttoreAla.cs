@@ -39,7 +39,7 @@ public sealed record RisultatoAla(
 /// </remarks>
 public static class CostruttoreAla
 {
-    #region Costruzione
+    #region Collocazione dei profili e costruzione dell'ala
 
     /// <summary>
     /// Colloca i profili sulle sezioni e, se richiesto, costruisce la superficie.
@@ -78,24 +78,24 @@ public static class CostruttoreAla
         for (int i = 0; i < sezioni.Count; i++)
         {
             /* Un profilo solo: vale per tutte le sezioni. */
-            int quale = profili.Count == 1 ? 0 : i;
+            int indiceProfilo = profili.Count == 1 ? 0 : i;
 
-            if (!ProvaPianoProfilo(profili[quale], lineeCorda[quale], tolleranza, out Plane pianoOrigine))
+            if (!ProvaPianoProfilo(profili[indiceProfilo], lineeCorda[indiceProfilo], tolleranza, out Plane pianoOrigine))
             {
                 diagnostica.Errore("Profilo non piano",
-                    $"Il profilo {quale} non sta in un piano o la sua corda e nulla: non si sa come orientarlo.");
+                    $"Il profilo {indiceProfilo} non sta in un piano o la sua corda e nulla: non si sa come orientarlo.");
                 return null;
             }
 
             Plane pianoSezione = PianoSezione(sezioni[i]);
-            double scala = sezioni[i].Corda / lineeCorda[quale].Length;
+            double scala = sezioni[i].Corda / lineeCorda[indiceProfilo].Length;
 
             /* Prima la scala attorno al bordo d'entrata del profilo, poi lo spostamento
                (rotazione + traslazione) dal piano del profilo al piano della sezione.
                Nel prodotto di trasformazioni si applica per prima quella a destra. */
             Transform collocazione = Transform.PlaneToPlane(pianoOrigine, pianoSezione) * Transform.Scale(pianoOrigine.Origin, scala);
 
-            Curve profilo = profili[quale].DuplicateCurve();
+            Curve profilo = profili[indiceProfilo].DuplicateCurve();
             profilo.Transform(collocazione);
 
             profiliDestra.Add(profilo);
@@ -160,7 +160,7 @@ public static class CostruttoreAla
 
     #endregion
 
-    #region Piani
+    #region Piani di profilo e sezione, corda media
 
     /// <summary>
     /// Piano del profilo come e stato disegnato: origine nel bordo d'entrata, X lungo la
@@ -209,17 +209,17 @@ public static class CostruttoreAla
     /// Corda media aerodinamica come segmento nella terna di Rhino, dal bordo d'entrata al bordo d'uscita.
     /// </summary>
     /// <remarks>Input: MAC calcolata nel dominio (terna OpenVSP). Output: linea in metri, terna Rhino.</remarks>
-    public static Line LineaCordaMedia(CordaMediaAerodinamica mac)
+    public static Line LineaCordaMedia(CordaMediaAerodinamica cordaMedia)
         => new(
-            TerneVelivolo.DaVspARhino(mac.BordoEntrata).AlPunto3d(),
-            TerneVelivolo.DaVspARhino(mac.BordoUscita).AlPunto3d());
+            TerneVelivolo.DaVspARhino(cordaMedia.BordoEntrata).AlPunto3d(),
+            TerneVelivolo.DaVspARhino(cordaMedia.BordoUscita).AlPunto3d());
 
     /// <summary>Un punto del dominio (terna OpenVSP) come punto della terna di Rhino.</summary>
     public static Point3d PuntoRhino(Punto3D puntoVsp) => TerneVelivolo.DaVspARhino(puntoVsp).AlPunto3d();
 
     #endregion
 
-    #region Simmetria e superficie
+    #region Specchio della semiala e superficie fra le sezioni
 
     /// <summary>
     /// Specchia una curva rispetto al piano di simmetria del velivolo.
@@ -238,8 +238,8 @@ public static class CostruttoreAla
     /// Superficie di ogni semiala: rigata fra le sezioni.
     /// </summary>
     /// <remarks>
-    /// Rigata (<see cref="Rigata"/>) o, se le curve non sono confrontabili, loft "Straight": fra due sezioni consecutive la superficie e rigata, cioe varia in
-    /// modo lineare come un tratto trapezio di OpenVSP. Serve da controllo: per la
+    /// Rigata (<see cref="Rigata"/>) o, se le curve non sono confrontabili, loft "Straight": fra due
+    /// sezioni consecutive la superficie e rigata, cioe varia in modo lineare come un tratto trapezio di OpenVSP. Serve da controllo: per la
     /// superficie di dettaglio si usano i profili in uscita con i propri loft.
     /// </remarks>
     private static List<Brep> CostruisciSuperfici(List<Curve> profiliDestra, List<Curve> profiliSinistra, IReadOnlyList<Line> corde, IDiagnostica diagnostica)
@@ -264,12 +264,12 @@ public static class CostruttoreAla
             /* Domini diversi: un profilo chiuso al bordo d'uscita e uno aguzzo o aperto, o una curva di altra origine. */
             diagnostica.Avviso("Superficie", "I profili delle sezioni non sono confrontabili punto per punto (per esempio bordo d'uscita chiuso su uno e aguzzo o aperto sull'altro): uso il loft di Rhino, che puo spostare il bordo d'entrata. Usa la stessa chiusura del bordo d'uscita per tutti i profili.");
 
-            Brep[] loft = Brep.CreateFromLoft(semiala, Point3d.Unset, Point3d.Unset, LoftType.Straight, false);
+            Brep[] superficiLoft = Brep.CreateFromLoft(semiala, Point3d.Unset, Point3d.Unset, LoftType.Straight, false);
 
-            if (loft is null || loft.Length == 0)
+            if (superficiLoft is null || superficiLoft.Length == 0)
                 diagnostica.Avviso("Loft non riuscito", "Non e stato possibile costruire la superficie fra le sezioni.");
             else
-                superfici.AddRange(loft);
+                superfici.AddRange(superficiLoft);
         }
 
         return superfici;
@@ -293,9 +293,9 @@ public static class CostruttoreAla
                 continue;
             for (int k = 0; k <= 60; k++)
             {
-                double t = sezioni[i].Domain.ParameterAt(k / 60.0);
+                double parametro = sezioni[i].Domain.ParameterAt(k / 60.0);
                 massimo = Math.Max(massimo, Math.Abs(
-                    corde[i].ClosestParameter(sezioni[i].PointAt(t)) - corde[i + 1].ClosestParameter(sezioni[i + 1].PointAt(t))));
+                    corde[i].ClosestParameter(sezioni[i].PointAt(parametro)) - corde[i + 1].ClosestParameter(sezioni[i + 1].PointAt(parametro))));
             }
         }
         return massimo;
@@ -332,7 +332,7 @@ public static class CostruttoreAla
 
     #endregion
 
-    #region Unita
+    #region Passaggio alle unita del documento
 
     /// <summary>
     /// Copia del risultato con tutta la geometria trasformata (di solito la scala metri -> unita del documento).

@@ -19,6 +19,8 @@ public sealed record EsitoVspScript(bool Riuscita, int CodiceUscita, string Usci
 /// </remarks>
 public static class EsecutoreVspScript
 {
+    #region Esecuzione di vspscript
+
     /// <summary>Nome del programma a riga di comando di OpenVSP su Windows.</summary>
     public const string NomeEseguibile = "vspscript.exe";
 
@@ -52,8 +54,8 @@ public static class EsecutoreVspScript
     /// <remarks>
     /// Input: cartella di OpenVSP, percorso e testo dello script, percorso del modello (.vsp3) che lo script
     /// scrive, file di un calcolo precedente da cancellare e file da leggere alla fine (o null), secondi
-    /// massimi, gettone. Output: esito e testo del file da leggere (null se non c'e o se il calcolo non e riuscito). Tutto avviene con la
-    /// riserva di <see cref="CartellaEsclusiva"/>: un altro componente non puo sovrascrivere i file prima
+    /// massimi, gettone. Output: esito e testo del file da leggere (null se non c'e o se il calcolo non e riuscito). Tutto
+    /// avviene con la riserva di <see cref="CartellaEsclusiva"/>: un altro componente non puo sovrascrivere i file prima
     /// che siano letti. I problemi di disco diventano un esito non riuscito, con il messaggio.
     /// </remarks>
     public static (EsitoVspScript Esito, string? Letto) ScriviEdEsegui(string cartellaOpenVsp, string percorsoScript, string testo,
@@ -86,6 +88,10 @@ public static class EsecutoreVspScript
         }
     }
 
+    #endregion
+
+    #region Impronte dei programmi e dei profili
+
     /// <summary>
     /// Impronta dei programmi di OpenVSP: cambia quando OpenVSP viene aggiornato nella stessa cartella.
     /// </summary>
@@ -113,4 +119,6 @@ public static class EsecutoreVspScript
             .Where(profilo => !string.IsNullOrWhiteSpace(profilo))
             .Distinct()
             .Select(profilo => ImprontaFile(profilo!)));
+
+    #endregion
 }

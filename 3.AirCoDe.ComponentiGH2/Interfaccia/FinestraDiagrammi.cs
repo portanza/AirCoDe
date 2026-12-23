@@ -22,7 +22,7 @@ namespace AirCoDe.Interfaccia;
 /// </remarks>
 public sealed class FinestraDiagrammi : Form
 {
-    #region Campi
+    #region Elementi della finestra e stato dell'avviso
 
     private readonly TabControl _schede = new();
     private readonly Dictionary<string, PannelloDiagramma> _pannelli = [];

@@ -41,7 +41,7 @@ public sealed record RisultatoKarman(
 /// </remarks>
 public static class CostruttoreKarman
 {
-    #region Costanti
+    #region Proporzioni del raccordo e tolleranze
 
     /// <summary>Raggio predefinito, in frazione della corda alla giunzione.</summary>
     public const double FrazioneRaggio = 0.10;
@@ -67,6 +67,8 @@ public static class CostruttoreKarman
     private const double Tolleranza = 1e-4, TolleranzaUnione = 1e-3;
 
     #endregion
+
+    #region Raccordi di tutte le portanti
 
     /// <summary>Costruisce i raccordi di tutte le portanti e unisce il risultato.</summary>
     /// <remarks>
@@ -153,7 +155,9 @@ public static class CostruttoreKarman
             : $"{nome} esce in parte dal corpo: la giunzione non e un anello chiuso. Abbassa o sposta la radice, tutta dentro il corpo.";
     }
 
-    #region Un raccordo
+    #endregion
+
+    #region Costruzione di un raccordo dal suo anello di giunzione
 
     /// <summary>
     /// Raccordo di un anello di giunzione; null con il motivo se non si puo costruire.
@@ -166,18 +170,19 @@ public static class CostruttoreKarman
         codaLunga = false;
 
         /* Direzione dell'apertura: quella, normale a Y, piu perpendicolare alle normali della portante. */
-        double xx = 0.0, xz = 0.0, zz = 0.0;
+        double sommaXX = 0.0, sommaXZ = 0.0, sommaZZ = 0.0;
         Point3d centro = Point3d.Origin;
         for (int i = 0; i < 100; i++)
         {
             Point3d punto = anello.PointAt(anello.Domain.ParameterAt(i / 100.0));
             Vector3d normale = NormaleVicina(portante, punto, out _);
-            xx += normale.X * normale.X;
-            xz += normale.X * normale.Z;
-            zz += normale.Z * normale.Z;
+            sommaXX += normale.X * normale.X;
+            sommaXZ += normale.X * normale.Z;
+            sommaZZ += normale.Z * normale.Z;
             centro += (Vector3d)punto / 100.0;
         }
-        double angolo = 0.5 * Math.Atan2(2.0 * xz, xx - zz);
+        /* Asse principale della somma dei prodotti delle normali: angolo dal suo doppio. */
+        double angolo = 0.5 * Math.Atan2(2.0 * sommaXZ, sommaXX - sommaZZ);
         Vector3d apertura = new(-Math.Sin(angolo), 0.0, Math.Cos(angolo));
         if (!VersoEsterno(corpo, anello, centro, apertura)) apertura = -apertura;
         Vector3d alto = Vector3d.CrossProduct(Vector3d.YAxis, apertura);
@@ -191,8 +196,8 @@ public static class CostruttoreKarman
         double raggio = raggioDato ?? FrazioneRaggio * corda;
         double coda = codaData ?? codaInRaggi * raggio;
 
-        double pos = giunzione.Punti.Max(punto => (Vector3d)punto * apertura) + raggio;
-        Curve? sezione = Sezione(portante, apertura, pos), sezioneEsterna = Sezione(portante, apertura, pos + 0.03 * corda);
+        double posizione = giunzione.Punti.Max(punto => (Vector3d)punto * apertura) + raggio;
+        Curve? sezione = Sezione(portante, apertura, posizione), sezioneEsterna = Sezione(portante, apertura, posizione + 0.03 * corda);
         if (sezione is null || sezioneEsterna is null || Profilo.Da(sezione, alto) is not Profilo ala || Profilo.Da(sezioneEsterna, alto) is not Profilo alaEsterna)
         {
             motivo = $"alla distanza del raggio ({raggio:0.###} m dalla giunzione) la superficie non ha un profilo chiuso: riduci Radius.";
@@ -205,7 +210,7 @@ public static class CostruttoreKarman
             return null;
         }
 
-        #region Direzioni sul corpo
+        #region Direzioni di cammino sul corpo
 
         int stazioni = giunzione.Punti.Length, bordoEntrata = StazioniPerRamo;
         Vector3d[] fuori = new Vector3d[stazioni], poppa = new Vector3d[stazioni];
@@ -227,9 +232,9 @@ public static class CostruttoreKarman
 
         #endregion
 
-        #region Punti di controllo
+        #region Punti di controllo delle Bezier fra ala e corpo
 
-        Point3d[][] file = [new Point3d[stazioni], new Point3d[stazioni], new Point3d[stazioni], new Point3d[stazioni]];
+        Point3d[][] fileControllo = [new Point3d[stazioni], new Point3d[stazioni], new Point3d[stazioni], new Point3d[stazioni]];
         for (int i = 0; i < stazioni; i++)
         {
             double peso = Math.Min(1.0, giunzione.Frazioni[i] / TransizioneCoda);
@@ -268,26 +273,26 @@ public static class CostruttoreKarman
 
             Vector3d generatrice = ala.Punti[i] - alaEsterna.Punti[i];
             generatrice.Unitize();
-            file[0][i] = ala.Punti[i];
-            file[1][i] = ala.Punti[i] + generatrice * (Manico * ala.Punti[i].DistanceTo(giunzione.Punti[i]));
-            file[2][i] = punto - direzione * (Manico * lunghezza);
-            file[3][i] = punto;
+            fileControllo[0][i] = ala.Punti[i];
+            fileControllo[1][i] = ala.Punti[i] + generatrice * (Manico * ala.Punti[i].DistanceTo(giunzione.Punti[i]));
+            fileControllo[2][i] = punto - direzione * (Manico * lunghezza);
+            fileControllo[3][i] = punto;
         }
 
         #endregion
 
-        #region Superficie
+        #region Superficie del raccordo e scarto dei suoi bordi
 
         int ultimo = stazioni - 1;
-        bool vivo = file.All(fila => fila[0].DistanceTo(fila[ultimo]) < 0.1 * Tolleranza);
+        bool vivo = fileControllo.All(fila => fila[0].DistanceTo(fila[ultimo]) < 0.1 * Tolleranza);
         if (vivo)
-            foreach (Point3d[] fila in file) fila[ultimo] = fila[0];
+            foreach (Point3d[] fila in fileControllo) fila[ultimo] = fila[0];
 
-        Brep? superficie = SuperficieInterpolata.DaFileDiControllo(file)?.ToBrep();
+        Brep? superficie = SuperficieInterpolata.DaFileDiControllo(fileControllo)?.ToBrep();
         if (superficie is not null && !vivo)
         {
             /* Bordo d'uscita spesso: una striscia fra le due curve estreme. */
-            Curve Estrema(int k) => new BezierCurve(file.Select(fila => fila[k])).ToNurbsCurve();
+            Curve Estrema(int k) => new BezierCurve(fileControllo.Select(fila => fila[k])).ToNurbsCurve();
             Brep? striscia = NurbsSurface.CreateRuledSurface(Estrema(ultimo), Estrema(0))?.ToBrep();
             superficie = striscia is not null && Brep.JoinBreps([superficie, striscia], Tolleranza) is { Length: 1 } unite ? unite[0] : null;
             superficie?.JoinNakedEdges(Tolleranza);
@@ -300,11 +305,11 @@ public static class CostruttoreKarman
             return null;
         }
 
-        double DistanzaDallaCentina(Curve curva) => Math.Abs((Vector3d)curva.PointAtNormalizedLength(0.37) * apertura - pos);
+        double DistanzaDallaCentina(Curve curva) => Math.Abs((Vector3d)curva.PointAtNormalizedLength(0.37) * apertura - posizione);
         Curve bordoAla = DistanzaDallaCentina(bordi[0]) < DistanzaDallaCentina(bordi[1]) ? bordi[0] : bordi[1];
         Curve bordoCorpo = ReferenceEquals(bordoAla, bordi[0]) ? bordi[1] : bordi[0];
 
-        double scartoAla = Scarto(bordoAla, punto => sezione.ClosestPoint(punto, out double t) ? sezione.PointAt(t) : punto);
+        double scartoAla = Scarto(bordoAla, punto => sezione.ClosestPoint(punto, out double parametro) ? sezione.PointAt(parametro) : punto);
         double scartoCorpo = Scarto(bordoCorpo, corpo.ClosestPoint);
         if (scartoCorpo > TolleranzaUnione)
         {
@@ -315,8 +320,12 @@ public static class CostruttoreKarman
 
         #endregion
 
-        return new RaccordoKarman(superficie, anello, bordoAla, bordoCorpo, corda, raggio, coda, scartoAla, scartoCorpo, apertura, pos, indice);
+        return new RaccordoKarman(superficie, anello, bordoAla, bordoCorpo, corda, raggio, coda, scartoAla, scartoCorpo, apertura, posizione, indice);
     }
+
+    #endregion
+
+    #region Verso dell'apertura, sezioni e punti piu vicini
 
     /// <summary>
     /// Vero se la direzione, dalla giunzione, esce dal corpo; falso se ci entra.
@@ -353,23 +362,23 @@ public static class CostruttoreKarman
         });
 
     /// <summary>Profilo della portante nel piano normale all'apertura; null se non e chiuso.</summary>
-    private static Curve? Sezione(Brep portante, Vector3d apertura, double pos)
-        => Intersection.BrepPlane(portante, new Plane(Point3d.Origin + apertura * pos, apertura), 0.1 * Tolleranza, out Curve[] tratti, out _)
+    private static Curve? Sezione(Brep portante, Vector3d apertura, double posizione)
+        => Intersection.BrepPlane(portante, new Plane(Point3d.Origin + apertura * posizione, apertura), 0.1 * Tolleranza, out Curve[] tratti, out _)
             ? Curve.JoinCurves(tratti, TolleranzaUnione).Where(curva => curva.IsClosed).MaxBy(curva => curva.GetLength())
             : null;
 
     /// <summary>
     /// Punto del Brep piu vicino e normale unitaria li; su uno spigolo la normale di una delle due facce.
     /// </summary>
-    private static Vector3d NormaleVicina(Brep brep, Point3d punto, out Point3d vicino)
+    private static Vector3d NormaleVicina(Brep solido, Point3d punto, out Point3d vicino)
     {
-        brep.ClosestPoint(punto, out vicino, out ComponentIndex dove, out _, out _, 0.0, out Vector3d normale);
+        solido.ClosestPoint(punto, out vicino, out ComponentIndex dove, out _, out _, 0.0, out Vector3d normale);
         if (dove.ComponentIndexType != ComponentIndexType.BrepFace)
         {
-            int spigolo = dove.ComponentIndexType == ComponentIndexType.BrepEdge ? dove.Index : brep.Vertices[dove.Index].EdgeIndices()[0];
-            BrepFace faccia = brep.Faces[brep.Edges[spigolo].AdjacentFaces()[0]];
-            faccia.ClosestPoint(vicino, out double u, out double v);
-            normale = faccia.NormalAt(u, v);
+            int spigolo = dove.ComponentIndexType == ComponentIndexType.BrepEdge ? dove.Index : solido.Vertices[dove.Index].EdgeIndices()[0];
+            BrepFace faccia = solido.Faces[solido.Edges[spigolo].AdjacentFaces()[0]];
+            faccia.ClosestPoint(vicino, out double parametroU, out double parametroV);
+            normale = faccia.NormalAt(parametroU, parametroV);
         }
         normale.Unitize();
         return normale;
@@ -377,7 +386,7 @@ public static class CostruttoreKarman
 
     #endregion
 
-    #region Unione
+    #region Taglio delle parti coperte e unione con ala e corpo
 
     /// <summary>
     /// Toglie dall'ala e dal corpo le parti coperte dai raccordi e unisce tutto.
@@ -406,7 +415,7 @@ public static class CostruttoreKarman
             .Select(i => raccordo.Giunzione.PointAt(raccordo.Giunzione.Domain.ParameterAt((i + 0.5) / 40.0))))];
         static bool Tocca(Brep parte, Point3d punto) => parte.ClosestPoint(punto).DistanceTo(punto) < TolleranzaUnione;
         bool SulBordo(Point3d punto) => raccordi.Any(raccordo =>
-            raccordo.BordoCorpo.ClosestPoint(punto, out double t, 2.0 * TolleranzaUnione) && t >= raccordo.BordoCorpo.Domain.T0);
+            raccordo.BordoCorpo.ClosestPoint(punto, out double parametro, 2.0 * TolleranzaUnione) && parametro >= raccordo.BordoCorpo.Domain.T0);
 
         List<Brep> tenute = [.. parti ?? []];
         Queue<Brep> tolte = new(tenute.Where(parte => sotto.Any(punto => Tocca(parte, punto))));
@@ -414,7 +423,7 @@ public static class CostruttoreKarman
         while (tolte.TryDequeue(out Brep? tolta))
         {
             Point3d[] confini = [.. tolta.Edges.Where(spigolo => spigolo.Valence == EdgeAdjacency.Naked)
-                .SelectMany(spigolo => new[] { 0.21, 0.5, 0.83 }.Select(f => spigolo.PointAt(spigolo.Domain.ParameterAt(f))))
+                .SelectMany(spigolo => new[] { 0.21, 0.5, 0.83 }.Select(frazione => spigolo.PointAt(spigolo.Domain.ParameterAt(frazione))))
                 .Where(punto => !SulBordo(punto))];
             foreach (Brep vicina in tenute.Where(parte => confini.Any(punto => Tocca(parte, punto))).ToArray())
             {
@@ -439,7 +448,7 @@ public static class CostruttoreKarman
 
     #endregion
 
-    #region Profilo aperto al bordo d'uscita
+    #region Lettura del profilo da un anello, aperto al bordo d'uscita
 
     /// <summary>
     /// Anello di profilo campionato da bordo d'uscita, dorso, bordo d'entrata, ventre, bordo d'uscita.
@@ -459,28 +468,28 @@ public static class CostruttoreKarman
             if (lunghezzaY < 10.0 * TolleranzaUnione) return null;
 
             /* Spigoli vivi vicino al bordo d'uscita: uno (aguzzo) o due (spesso). */
-            double t0 = curva.Domain.T0, t1 = curva.Domain.T1, eps = 1e-7 * curva.Domain.Length;
-            List<double> spigoli = [t0];
-            double da = t0;
-            while (spigoli.Count < 500 && curva.GetNextDiscontinuity(Continuity.G1_continuous, da, t1, out double trovato))
+            double inizio = curva.Domain.T0, fine = curva.Domain.T1, scostamento = 1e-7 * curva.Domain.Length;
+            List<double> spigoli = [inizio];
+            double partenzaRicerca = inizio;
+            while (spigoli.Count < 500 && curva.GetNextDiscontinuity(Continuity.G1_continuous, partenzaRicerca, fine, out double trovato))
             {
                 spigoli.Add(trovato);
-                da = trovato;
+                partenzaRicerca = trovato;
             }
             List<double> uscita = [];
-            foreach (double t in spigoli)
+            foreach (double parametro in spigoli)
             {
-                double prima = t - eps < t0 ? t1 - eps : t - eps, dopo = t + eps > t1 ? t0 + eps : t + eps;
+                double prima = parametro - scostamento < inizio ? fine - scostamento : parametro - scostamento, dopo = parametro + scostamento > fine ? inizio + scostamento : parametro + scostamento;
                 if (Vector3d.VectorAngle(curva.TangentAt(prima), curva.TangentAt(dopo)) > 0.7
-                    && curva.PointAt(t).Y > ingombro.Max.Y - 0.06 * lunghezzaY
-                    && !uscita.Any(altro => curva.PointAt(altro).DistanceTo(curva.PointAt(t)) < 1e-5 * lunghezzaY))
-                    uscita.Add(t);
+                    && curva.PointAt(parametro).Y > ingombro.Max.Y - 0.06 * lunghezzaY
+                    && !uscita.Any(altro => curva.PointAt(altro).DistanceTo(curva.PointAt(parametro)) < 1e-5 * lunghezzaY))
+                    uscita.Add(parametro);
             }
 
             double spessore = 0.0;
             if (uscita.Count >= 2)
             {
-                double sopra = uscita.MaxBy(t => (Vector3d)curva.PointAt(t) * alto), sotto = uscita.MinBy(t => (Vector3d)curva.PointAt(t) * alto);
+                double sopra = uscita.MaxBy(parametro => (Vector3d)curva.PointAt(parametro) * alto), sotto = uscita.MinBy(parametro => (Vector3d)curva.PointAt(parametro) * alto);
                 Point3d puntoSotto = curva.PointAt(sotto);
                 spessore = curva.PointAt(sopra).DistanceTo(puntoSotto);
                 curva.ChangeClosedCurveSeam(sopra);
@@ -491,16 +500,16 @@ public static class CostruttoreKarman
             else
             {
                 double partenza = uscita.Count == 1 ? uscita[0]
-                    : Enumerable.Range(0, 4000).Select(i => curva.Domain.ParameterAt(i / 4000.0)).MaxBy(t => curva.PointAt(t).Y);
+                    : Enumerable.Range(0, 4000).Select(i => curva.Domain.ParameterAt(i / 4000.0)).MaxBy(parametro => curva.PointAt(parametro).Y);
                 curva.ChangeClosedCurveSeam(partenza);
             }
 
             if ((curva.PointAtNormalizedLength(0.25) - curva.PointAtNormalizedLength(0.75)) * alto < 0.0) curva.Reverse();
 
             Point3d bordoUscita = 0.5 * (curva.PointAtStart + curva.PointAtEnd);
-            double tEntrata = Enumerable.Range(1, 3999).Select(i => curva.Domain.ParameterAt(i / 4000.0)).MaxBy(t => curva.PointAt(t).DistanceToSquared(bordoUscita));
-            double corda = curva.PointAt(tEntrata).DistanceTo(bordoUscita);
-            Curve? dorso = curva.Trim(curva.Domain.T0, tEntrata), ventre = curva.Trim(tEntrata, curva.Domain.T1);
+            double parametroEntrata = Enumerable.Range(1, 3999).Select(i => curva.Domain.ParameterAt(i / 4000.0)).MaxBy(parametro => curva.PointAt(parametro).DistanceToSquared(bordoUscita));
+            double corda = curva.PointAt(parametroEntrata).DistanceTo(bordoUscita);
+            Curve? dorso = curva.Trim(curva.Domain.T0, parametroEntrata), ventre = curva.Trim(parametroEntrata, curva.Domain.T1);
             if (dorso is null || ventre is null) return null;
 
             int totale = 2 * StazioniPerRamo + 1;
@@ -513,9 +522,9 @@ public static class CostruttoreKarman
                 frazioni[i] = 0.5 * (1.0 - Math.Cos(Math.PI * (primo ? i : totale - 1 - i) / StazioniPerRamo));
                 Curve ramo = primo ? dorso : ventre;
                 double frazione = primo ? frazioni[i] : 1.0 - frazioni[i];
-                if (!ramo.NormalizedLengthParameter(frazione, out double t)) t = ramo.Domain.ParameterAt(frazione);
-                punti[i] = ramo.PointAt(t);
-                tangenti[i] = ramo.TangentAt(t);
+                if (!ramo.NormalizedLengthParameter(frazione, out double parametro)) parametro = ramo.Domain.ParameterAt(frazione);
+                punti[i] = ramo.PointAt(parametro);
+                tangenti[i] = ramo.TangentAt(parametro);
             }
             return new Profilo(punti, tangenti, frazioni, corda, spessore);
         }

@@ -66,19 +66,19 @@ public readonly record struct RigaAerodinamica(double AlfaGradi, double Deflessi
 /// </remarks>
 public sealed class TabellaAerodinamica : IModelloAerodinamico
 {
-    #region Dati
+    #region Griglia, coefficienti e grandezze di riferimento
 
-    private readonly double[] alfa;
-    private readonly double[] deflessioni;
-    private readonly double[] cl;
-    private readonly double[] cd;
-    private readonly double[] cm;
+    private readonly double[] _alfa;
+    private readonly double[] _deflessioni;
+    private readonly double[] _cl;
+    private readonly double[] _cd;
+    private readonly double[] _cm;
 
     /// <summary>Valori di alfa_B della griglia [gradi], crescenti.</summary>
-    public IReadOnlyList<double> AlfaGradi => alfa;
+    public IReadOnlyList<double> AlfaGradi => _alfa;
 
     /// <summary>Valori di delta_e della griglia [gradi], crescenti.</summary>
-    public IReadOnlyList<double> DeflessioniGradi => deflessioni;
+    public IReadOnlyList<double> DeflessioniGradi => _deflessioni;
 
     /// <summary>Superficie di riferimento Sref [m2] (superficie dell'ala).</summary>
     public double SuperficieRiferimento { get; }
@@ -99,16 +99,16 @@ public sealed class TabellaAerodinamica : IModelloAerodinamico
 
     #endregion
 
-    #region Costruzione
+    #region Costruzione e controllo della griglia
 
     private TabellaAerodinamica(double[] alfa, double[] deflessioni, double[] cl, double[] cd, double[] cm,
         double superficieRiferimento, double cordaRiferimento, double deltaCD0, string fonte)
     {
-        this.alfa = alfa;
-        this.deflessioni = deflessioni;
-        this.cl = cl;
-        this.cd = cd;
-        this.cm = cm;
+        _alfa = alfa;
+        _deflessioni = deflessioni;
+        _cl = cl;
+        _cd = cd;
+        _cm = cm;
         SuperficieRiferimento = superficieRiferimento;
         CordaRiferimento = cordaRiferimento;
         DeltaCD0 = deltaCD0;
@@ -135,8 +135,8 @@ public sealed class TabellaAerodinamica : IModelloAerodinamico
         if (problemi.Count > 0)
             throw new ArgumentException("Tabella aerodinamica non valida: " + string.Join(" ", problemi), nameof(righe));
 
-        double[] nodiAlfa = Nodi(elenco.Select(r => r.AlfaGradi));
-        double[] nodiDeflessione = Nodi(elenco.Select(r => r.DeflessioneGradi));
+        double[] nodiAlfa = Nodi(elenco.Select(riga => riga.AlfaGradi));
+        double[] nodiDeflessione = Nodi(elenco.Select(riga => riga.DeflessioneGradi));
         int numeroDeflessioni = nodiDeflessione.Length;
         int numeroValori = nodiAlfa.Length * numeroDeflessioni;
         double[] valoriCL = new double[numeroValori], valoriCD = new double[numeroValori], valoriCm = new double[numeroValori];
@@ -162,14 +162,14 @@ public sealed class TabellaAerodinamica : IModelloAerodinamico
     public static IReadOnlyList<string> ValidaRighe(IReadOnlyCollection<RigaAerodinamica> righe)
     {
         List<string> problemi = [];
-        if (righe.Any(r => !double.IsFinite(r.AlfaGradi) || !double.IsFinite(r.DeflessioneGradi)))
+        if (righe.Any(riga => !double.IsFinite(riga.AlfaGradi) || !double.IsFinite(riga.DeflessioneGradi)))
         {
             problemi.Add("Ci sono righe con alfa o delta_e non numerici.");
             return problemi;
         }
 
-        double[] nodiAlfa = Nodi(righe.Select(r => r.AlfaGradi));
-        double[] nodiDeflessione = Nodi(righe.Select(r => r.DeflessioneGradi));
+        double[] nodiAlfa = Nodi(righe.Select(riga => riga.AlfaGradi));
+        double[] nodiDeflessione = Nodi(righe.Select(riga => riga.DeflessioneGradi));
         if (nodiAlfa.Length < 2) problemi.Add("Servono almeno due valori di alfa_B.");
         if (nodiDeflessione.Length < 2) problemi.Add("Servono almeno due valori di delta_e.");
         if (problemi.Count > 0) return problemi;
@@ -199,9 +199,9 @@ public sealed class TabellaAerodinamica : IModelloAerodinamico
         if (!(CordaRiferimento > 0.0)) problemi.Add("La corda di riferimento cref deve essere maggiore di zero.");
         /* Negativo e ammesso: una fusoliera corta puo coprire piu attrito d'ala di quanto ne aggiunga. */
         if (!double.IsFinite(DeltaCD0)) problemi.Add("DeltaCD0 deve essere un numero.");
-        if (cl.Any(v => !double.IsFinite(v)) || cd.Any(v => !double.IsFinite(v)) || cm.Any(v => !double.IsFinite(v)))
+        if (_cl.Any(valore => !double.IsFinite(valore)) || _cd.Any(valore => !double.IsFinite(valore)) || _cm.Any(valore => !double.IsFinite(valore)))
             problemi.Add("La tabella contiene coefficienti non numerici.");
-        if (cd.Any(v => v + DeltaCD0 <= 0.0))
+        if (_cd.Any(valore => valore + DeltaCD0 <= 0.0))
             problemi.Add("Ci sono punti con CD + DeltaCD0 non positivo: la planata non avrebbe senso.");
         return problemi;
     }
@@ -210,16 +210,16 @@ public sealed class TabellaAerodinamica : IModelloAerodinamico
     /// Copia della tabella con un altro DeltaCD0 (stessi dati, stessi riferimenti).
     /// </summary>
     public TabellaAerodinamica ConDeltaCD0(double deltaCD0)
-        => new(alfa, deflessioni, cl, cd, cm, SuperficieRiferimento, CordaRiferimento, deltaCD0, Fonte) { AscissaPolo = AscissaPolo };
+        => new(_alfa, _deflessioni, _cl, _cd, _cm, SuperficieRiferimento, CordaRiferimento, deltaCD0, Fonte) { AscissaPolo = AscissaPolo };
 
     #endregion
 
-    #region Interpolazione
+    #region Interpolazione bilineare dei coefficienti
 
     /// <summary>Vero se il punto sta dentro la griglia (estremi compresi).</summary>
     public bool Contiene(double alfaGradi, double deflessioneGradi)
-        => alfaGradi >= alfa[0] && alfaGradi <= alfa[^1]
-           && deflessioneGradi >= deflessioni[0] && deflessioneGradi <= deflessioni[^1];
+        => alfaGradi >= _alfa[0] && alfaGradi <= _alfa[^1]
+           && deflessioneGradi >= _deflessioni[0] && deflessioneGradi <= _deflessioni[^1];
 
     /// <summary>
     /// Coefficienti al punto (alfa_B, delta_e) per interpolazione bilineare; CD comprende DeltaCD0.
@@ -230,18 +230,19 @@ public sealed class TabellaAerodinamica : IModelloAerodinamico
     /// </remarks>
     public CoefficientiAerodinamici Coefficienti(double alfaGradi, double deflessioneGradi)
     {
-        int i = Cella(alfa, alfaGradi);
-        int j = Cella(deflessioni, deflessioneGradi);
-        double t = (alfaGradi - alfa[i]) / (alfa[i + 1] - alfa[i]);
-        double u = (deflessioneGradi - deflessioni[j]) / (deflessioni[j + 1] - deflessioni[j]);
+        int i = Cella(_alfa, alfaGradi);
+        int j = Cella(_deflessioni, deflessioneGradi);
+        /* Coordinate locali t e u dentro la cella (formula nel remarks della classe). */
+        double t = (alfaGradi - _alfa[i]) / (_alfa[i + 1] - _alfa[i]);
+        double u = (deflessioneGradi - _deflessioni[j]) / (_deflessioni[j + 1] - _deflessioni[j]);
 
-        int n = deflessioni.Length;
-        int k00 = i * n + j, k01 = k00 + 1, k10 = k00 + n, k11 = k10 + 1;
-        double p00 = (1 - t) * (1 - u), p10 = t * (1 - u), p01 = (1 - t) * u, p11 = t * u;
+        int numeroDeflessioni = _deflessioni.Length;
+        int indice00 = i * numeroDeflessioni + j, indice01 = indice00 + 1, indice10 = indice00 + numeroDeflessioni, indice11 = indice10 + 1;
+        double peso00 = (1 - t) * (1 - u), peso10 = t * (1 - u), peso01 = (1 - t) * u, peso11 = t * u;
 
-        double Combina(double[] f) => p00 * f[k00] + p10 * f[k10] + p01 * f[k01] + p11 * f[k11];
+        double Combina(double[] valori) => peso00 * valori[indice00] + peso10 * valori[indice10] + peso01 * valori[indice01] + peso11 * valori[indice11];
 
-        return new CoefficientiAerodinamici(Combina(cl), Combina(cd) + DeltaCD0, Combina(cm), Contiene(alfaGradi, deflessioneGradi));
+        return new CoefficientiAerodinamici(Combina(_cl), Combina(_cd) + DeltaCD0, Combina(_cm), Contiene(alfaGradi, deflessioneGradi));
     }
 
     /// <summary>Indice della cella [x_i, x_i+1] da usare per il valore: bloccato alle celle di bordo.</summary>
@@ -280,7 +281,7 @@ public sealed class TabellaAerodinamica : IModelloAerodinamico
 
     /// <summary>Riassunto leggibile, mostrato da Grasshopper.</summary>
     public override string ToString()
-        => $"Aero table{(Fonte.Length > 0 ? " (" + Fonte + ")" : "")}: {alfa.Length} AoA [{alfa[0]:0.##}, {alfa[^1]:0.##}] deg x "
-           + $"{deflessioni.Length} elevator [{deflessioni[0]:0.##}, {deflessioni[^1]:0.##}] deg, Sref {SuperficieRiferimento:0.###} m2, "
+        => $"Aero table{(Fonte.Length > 0 ? " (" + Fonte + ")" : "")}: {_alfa.Length} AoA [{_alfa[0]:0.##}, {_alfa[^1]:0.##}] deg x "
+           + $"{_deflessioni.Length} elevator [{_deflessioni[0]:0.##}, {_deflessioni[^1]:0.##}] deg, Sref {SuperficieRiferimento:0.###} m2, "
            + $"cref {CordaRiferimento:0.###} m, DeltaCD0 {DeltaCD0:0.#####}";
 }

@@ -86,6 +86,8 @@ public sealed record ResistenzaParassitaVsp(
     /* Righe di componenti illeggibili (numeri non finiti): il loro CD manca. */
     int RigheScartate = 0)
 {
+    #region Resistenza delle superfici portanti e dei corpi
+
     /// <summary>
     /// Frazione dell'attrito delle superfici portanti che sta dentro la fusoliera, da 0 a 1.
     /// </summary>
@@ -103,8 +105,8 @@ public sealed record ResistenzaParassitaVsp(
             VoceResistenzaParassita[] daSole = [.. (SoleSuperfici ?? []).Where(voce => voce.SuperficiePortante)];
             if (!daSole.Select(voce => voce.Nome).Order().SequenceEqual(Voci.Where(voce => voce.SuperficiePortante).Select(voce => voce.Nome).Order()))
                 return 0.0;
-            double sole = daSole.Sum(voce => voce.CD);
-            return sole > 0.0 ? Math.Clamp(1.0 - CDSuperficiPortanti / sole, 0.0, 1.0) : 0.0;
+            double attritoDaSole = daSole.Sum(voce => voce.CD);
+            return attritoDaSole > 0.0 ? Math.Clamp(1.0 - CDSuperficiPortanti / attritoDaSole, 0.0, 1.0) : 0.0;
         }
     }
 
@@ -113,6 +115,10 @@ public sealed record ResistenzaParassitaVsp(
 
     /// <summary>CD dei componenti che non sono superfici portanti (la fusoliera): VSPAERO non li conta nel suo CDo.</summary>
     public double CDCorpi => Voci.Where(voce => !voce.SuperficiePortante).Sum(voce => voce.CD);
+
+    #endregion
+
+    #region Lettura dell'uscita di ParasiteDrag
 
     /// <summary>
     /// Ricostruisce la resistenza parassita dall'uscita di vspscript.
@@ -124,7 +130,7 @@ public sealed record ResistenzaParassitaVsp(
     /// </remarks>
     public static ResistenzaParassitaVsp? Leggi(string uscita)
     {
-        List<VoceResistenzaParassita> voci = [], sole = [];
+        List<VoceResistenzaParassita> voci = [], soleSuperfici = [];
         int scartate = 0;
         double[]? condizione = null;
         string prefisso = ScrittoreScriptVspAero.Prefisso + ";";
@@ -137,19 +143,19 @@ public sealed record ResistenzaParassitaVsp(
             string[] campi = riga.Split(';');
             if (campi[1] is "PARASITE" or "PARASITE_ALONE")
             {
-                if (campi.Length >= 13 && Numeri(campi, 3, 9) is double[] v)
-                    (campi[1] == "PARASITE" ? voci : sole).Add(new VoceResistenzaParassita(string.Join(";", campi[12..]), campi[2], v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8]));
+                if (campi.Length >= 13 && Numeri(campi, 3, 9) is double[] numeriVoce)
+                    (campi[1] == "PARASITE" ? voci : soleSuperfici).Add(new VoceResistenzaParassita(string.Join(";", campi[12..]), campi[2], numeriVoce[0], numeriVoce[1], numeriVoce[2], numeriVoce[3], numeriVoce[4], numeriVoce[5], numeriVoce[6], numeriVoce[7], numeriVoce[8]));
                 else
                     scartate++;
             }
-            else if (campi[1] == "PARASITE_FC" && campi.Length >= 8 && Numeri(campi, 2, 6) is double[] c)
-                condizione = c;
+            else if (campi[1] == "PARASITE_FC" && campi.Length >= 8 && Numeri(campi, 2, 6) is double[] numeriCondizione)
+                condizione = numeriCondizione;
         }
 
         return condizione is null
             ? null
             : new ResistenzaParassitaVsp(voci, condizione[5], condizione[0], condizione[1], condizione[2], condizione[3], condizione[4],
-                sole.Count > 0 ? sole : null, scartate);
+                soleSuperfici.Count > 0 ? soleSuperfici : null, scartate);
     }
 
     /// <summary>Legge <paramref name="quanti"/> numeri dal campo <paramref name="primo"/>; null se uno non e un numero finito.</summary>
@@ -161,6 +167,8 @@ public sealed record ResistenzaParassitaVsp(
                 return null;
         return valori;
     }
+
+    #endregion
 
     /// <summary>Riassunto leggibile.</summary>
     public override string ToString()

@@ -23,6 +23,8 @@ namespace AirCoDe.Aeronautica.Aerodinamica;
 public sealed record CondizioneVolo(double IncidenzaGradi, double DerapataGradi, CorrenteAsintotica Corrente,
     Punto3D PoloMomenti = default, VirataStazionaria? Virata = null)
 {
+    #region Velocita in assi corpo e virata
+
     /// <summary>
     /// Velocita del baricentro in assi corpo [m/s]: u = V cos(a) cos(b), v = V sin(b), w = V sin(a) cos(b).
     /// </summary>
@@ -32,13 +34,17 @@ public sealed record CondizioneVolo(double IncidenzaGradi, double DerapataGradi,
         get
         {
             double alfa = IncidenzaGradi * Math.PI / 180.0, beta = DerapataGradi * Math.PI / 180.0;
-            double v = Corrente.Vinf;
-            return new Vettore3D(v * Math.Cos(alfa) * Math.Cos(beta), v * Math.Sin(beta), v * Math.Sin(alfa) * Math.Cos(beta));
+            double velocita = Corrente.Vinf;
+            return new Vettore3D(velocita * Math.Cos(alfa) * Math.Cos(beta), velocita * Math.Sin(beta), velocita * Math.Sin(alfa) * Math.Cos(beta));
         }
     }
 
     /// <summary>Vero se c'e una virata con velocita angolare non nulla.</summary>
     public bool InVirata => Virata is { VelocitaAngolare: not 0.0 };
+
+    #endregion
+
+    #region Numeri di Mach e di Reynolds
 
     /// <summary>Viscosita dinamica dell'aria ISA al livello del mare [Pa s] (ISA, 15 gradi C).</summary>
     public const double ViscositaLivelloMare = CorrenteAsintotica.ViscositaLivelloMare;
@@ -56,6 +62,10 @@ public sealed record CondizioneVolo(double IncidenzaGradi, double DerapataGradi,
     /// </remarks>
     public double Reynolds(double lunghezza) => Corrente.Reynolds(lunghezza);
 
+    #endregion
+
+    #region Polo dei momenti e riassunto
+
     /// <summary>Vero se il polo dei momenti e l'origine del modello (datum), cioe nessun baricentro dato.</summary>
     public bool PoloNelDatum => PoloMomenti == default;
 
@@ -63,4 +73,6 @@ public sealed record CondizioneVolo(double IncidenzaGradi, double DerapataGradi,
     public override string ToString()
         => $"Flight condition: AoA {IncidenzaGradi:0.##} deg, Beta {DerapataGradi:0.##} deg, Vinf {Corrente.Vinf:0.##} m/s, Rho {Corrente.Rho:0.####} kg/m3, Mach {Mach:0.###}{(Corrente.Quota is double quota ? $" (ISA h {quota:0.#} m)" : "")}, moment ref. ({PoloMomenti.X:0.###}, {PoloMomenti.Y:0.###}, {PoloMomenti.Z:0.###}) m"
            + (InVirata ? $", turn rate {Virata!.VelocitaAngolare * 180.0 / Math.PI:0.##} deg/s (R {Virata.Raggio(Virata.VelocitaOrizzontale(VelocitaCorpo)):0.#} m)" : "");
+
+    #endregion
 }

@@ -52,13 +52,17 @@ public sealed record DefinizioneAla(
        sub-surface SS_CONTROL di OpenVSP. Facoltative: null = nessuna. */
     IReadOnlyList<SuperficieMobile>? SuperficiMobili = null)
 {
+    #region Superfici mobili e simmetria
+
     /// <summary>Le superfici mobili, mai null.</summary>
     public IReadOnlyList<SuperficieMobile> Mobili => SuperficiMobili ?? [];
 
     /// <summary>Vero se le due semiali si toccano sul piano di simmetria; falso anche per una superficie non simmetrica.</summary>
     public bool RadiceSulPianoDiSimmetria => Simmetrica && Math.Abs(PosizioneRadice.Y) <= CostantiNumeriche.TolleranzaGeometrica;
 
-    #region Orientamento
+    #endregion
+
+    #region Orientamento dell'apertura
 
     /// <summary>
     /// Direzione dell'apertura della semiala destra nella terna OpenVSP, prima di diedro e freccia.
@@ -79,7 +83,7 @@ public sealed record DefinizioneAla(
 
     #endregion
 
-    #region Lettura per sezione
+    #region Corda, svergolamento e profilo di ogni sezione
 
     /// <summary>Numero di sezioni: una in piu dei tratti (la radice).</summary>
     public int NumeroSezioni => Tratti.Count + 1;
@@ -98,7 +102,7 @@ public sealed record DefinizioneAla(
 
     #endregion
 
-    #region Validazione
+    #region Controllo che l'ala sia costruibile
 
     /// <summary>
     /// Controlla che la definizione descriva un'ala costruibile.
@@ -127,22 +131,22 @@ public sealed record DefinizioneAla(
         for (int i = 0; i < Tratti.Count; i++)
         {
             TrattoAla tratto = Tratti[i];
-            string quale = $"Tratto {i + 1}";
+            string nomeTratto = $"Tratto {i + 1}";
 
             if (!(tratto.Apertura > CostantiNumeriche.TolleranzaGeometrica))
-                problemi.Add($"{quale}: l'apertura (Span) deve essere maggiore di zero.");
+                problemi.Add($"{nomeTratto}: l'apertura (Span) deve essere maggiore di zero.");
 
             if (!(tratto.CordaEstremita > CostantiNumeriche.TolleranzaGeometrica))
-                problemi.Add($"{quale}: la corda di estremita deve essere maggiore di zero.");
+                problemi.Add($"{nomeTratto}: la corda di estremita deve essere maggiore di zero.");
 
             if (tratto.PosizioneFreccia is < 0.0 or > 1.0)
-                problemi.Add($"{quale}: la posizione della freccia deve stare fra 0 e 1.");
+                problemi.Add($"{nomeTratto}: la posizione della freccia deve stare fra 0 e 1.");
 
             if (Math.Abs(tratto.FrecciaGradi) >= 89.0)
-                problemi.Add($"{quale}: freccia di {tratto.FrecciaGradi} gradi non costruibile.");
+                problemi.Add($"{nomeTratto}: freccia di {tratto.FrecciaGradi} gradi non costruibile.");
 
             if (Math.Abs(tratto.DiedroGradi) >= 90.0)
-                problemi.Add($"{quale}: diedro di {tratto.DiedroGradi} gradi non costruibile.");
+                problemi.Add($"{nomeTratto}: diedro di {tratto.DiedroGradi} gradi non costruibile.");
         }
 
         #region Superfici mobili
@@ -152,14 +156,14 @@ public sealed record DefinizioneAla(
             problemi.AddRange(mobile.Valida());
 
         /* Il nome identifica il sub-surface e il suo gruppo di comando in OpenVSP. */
-        foreach (IGrouping<string, SuperficieMobile> doppio in mobili.GroupBy(m => m.Nome, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1))
+        foreach (IGrouping<string, SuperficieMobile> doppio in mobili.GroupBy(mobile => mobile.Nome, StringComparer.OrdinalIgnoreCase).Where(omonime => omonime.Count() > 1))
             problemi.Add($"Due superfici mobili si chiamano \"{doppio.Key}\": i nomi devono essere diversi.");
 
         /* Un nome contenuto in un altro ("Flap" e "Flap_Out") va bene: lo script OpenVSP sceglie le
            superfici del gruppo di comando con il nome esatto (ScrittoreScriptVsp.AggiungiComandi). */
 
         /* Due superfici non possono occupare lo stesso tratto di apertura. */
-        List<SuperficieMobile> ordinate = [.. mobili.OrderBy(m => m.InizioApertura)];
+        List<SuperficieMobile> ordinate = [.. mobili.OrderBy(mobile => mobile.InizioApertura)];
         for (int i = 1; i < ordinate.Count; i++)
             if (ordinate[i].InizioApertura < ordinate[i - 1].FineApertura - 1e-9)
                 problemi.Add($"{ordinate[i - 1].Nome} e {ordinate[i].Nome} si sovrappongono in apertura.");

@@ -14,7 +14,7 @@ namespace AirCoDe.Geometria.Strutture;
 /// </remarks>
 public static class ProfiloInSezione
 {
-    #region Chiusura
+    #region Chiusura del bordo d'uscita
 
     /// <summary>
     /// Il profilo come curva chiusa: se il bordo d'uscita e aperto (spessore al TE) lo si
@@ -36,7 +36,7 @@ public static class ProfiloInSezione
 
     #endregion
 
-    #region Dorso e ventre
+    #region Quote di dorso e ventre e punto a meta spessore
 
     /// <summary>
     /// Quote del dorso e del ventre a una posizione lungo la corda.
@@ -53,8 +53,8 @@ public static class ProfiloInSezione
         yVentre = double.PositiveInfinity;
 
         /* Retta di taglio perpendicolare alla corda, lunga quanto la corda sopra e sotto. */
-        Point3d base_ = piano.PointAt(x, 0.0);
-        Line taglio = new(base_ - piano.YAxis * corda, base_ + piano.YAxis * corda);
+        Point3d puntoCorda = piano.PointAt(x, 0.0);
+        Line taglio = new(puntoCorda - piano.YAxis * corda, puntoCorda + piano.YAxis * corda);
 
         CurveIntersections? intersezioni = Intersection.CurveLine(profiloChiuso, taglio, tolleranza, tolleranza);
         if (intersezioni is null || intersezioni.Count < 2)
@@ -95,7 +95,7 @@ public static class ProfiloInSezione
 
     #endregion
 
-    #region Parte anteriore
+    #region Contorno dal bordo d'entrata a una frazione di corda
 
     /// <summary>
     /// La parte di profilo che va dal dorso al ventre passando per il bordo d'entrata, fino a
@@ -113,28 +113,28 @@ public static class ProfiloInSezione
         if (frazioneCorda >= 1.0)
             return profiloChiuso.DuplicateCurve();
 
-        Point3d base_ = piano.PointAt(frazioneCorda * corda, 0.0);
-        Line taglio = new(base_ - piano.YAxis * corda, base_ + piano.YAxis * corda);
+        Point3d puntoCorda = piano.PointAt(frazioneCorda * corda, 0.0);
+        Line taglio = new(puntoCorda - piano.YAxis * corda, puntoCorda + piano.YAxis * corda);
 
         CurveIntersections? intersezioni = Intersection.CurveLine(profiloChiuso, taglio, tolleranza, tolleranza);
         if (intersezioni is null || intersezioni.Count != 2)
             return null;
 
-        double t0 = Math.Min(intersezioni[0].ParameterA, intersezioni[1].ParameterA);
-        double t1 = Math.Max(intersezioni[0].ParameterA, intersezioni[1].ParameterA);
+        double primoTaglio = Math.Min(intersezioni[0].ParameterA, intersezioni[1].ParameterA);
+        double secondoTaglio = Math.Max(intersezioni[0].ParameterA, intersezioni[1].ParameterA);
 
-        /* Su una curva chiusa i due tratti sono [t0, t1] e quello che attraversa la cucitura
+        /* Su una curva chiusa i due tratti sono [primoTaglio, secondoTaglio] e quello che attraversa la cucitura
            (Trim con intervallo decrescente). */
-        Curve? interno = profiloChiuso.Trim(t0, t1);
-        Curve? esterno = profiloChiuso.Trim(t1, t0);
+        Curve? interno = profiloChiuso.Trim(primoTaglio, secondoTaglio);
+        Curve? esterno = profiloChiuso.Trim(secondoTaglio, primoTaglio);
 
         if (interno is null || esterno is null)
             return interno ?? esterno;
 
-        interno.ClosestPoint(piano.Origin, out double tInterno);
-        esterno.ClosestPoint(piano.Origin, out double tEsterno);
+        interno.ClosestPoint(piano.Origin, out double parametroInterno);
+        esterno.ClosestPoint(piano.Origin, out double parametroEsterno);
 
-        return interno.PointAt(tInterno).DistanceTo(piano.Origin) <= esterno.PointAt(tEsterno).DistanceTo(piano.Origin)
+        return interno.PointAt(parametroInterno).DistanceTo(piano.Origin) <= esterno.PointAt(parametroEsterno).DistanceTo(piano.Origin)
             ? interno
             : esterno;
     }

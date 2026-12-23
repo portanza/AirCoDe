@@ -26,7 +26,7 @@ namespace AirCoDe.Aeronautica.Ali;
 /// </remarks>
 public static class CalcolatoreSezioniAla
 {
-    #region Sezioni
+    #region Collocazione delle sezioni: pianta, twist, incidenza, rotazione X
 
     /// <summary>
     /// Calcola le sezioni della semiala destra.
@@ -114,7 +114,7 @@ public static class CalcolatoreSezioniAla
 
     #endregion
 
-    #region Rotazione di cabrata
+    #region Rotazioni e traslazione nella terna OpenVSP
 
     /// <summary>
     /// Ruota un vettore attorno a +Y (terna OpenVSP) dell'angolo indicato: positivo cabra.

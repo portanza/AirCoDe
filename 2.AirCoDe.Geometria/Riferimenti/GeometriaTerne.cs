@@ -13,11 +13,15 @@ namespace AirCoDe.Geometria.Riferimenti;
 /// </remarks>
 public static class GeometriaTerne
 {
+    #region Terna come piano Rhino
+
     /// <summary>
     /// Piano Rhino con gli assi X e Y della terna; la Z del piano (X x Y) e la Z della terna.
     /// </summary>
     public static Plane AlPiano(this TernaRiferimento terna, Point3d origine)
         => new(origine, terna.AsseX.AlVettore3d(), terna.AsseY.AlVettore3d());
+
+    #endregion
 
     #region Proporzioni della freccia
 
@@ -37,6 +41,8 @@ public static class GeometriaTerne
     private static readonly string[] NomiAssi = ["X", "Y", "Z"];
 
     #endregion
+
+    #region Fusti, punte ed etichette degli assi
 
     /// <summary>
     /// I tre fusti delle frecce, nell'ordine X, Y, Z: dall'origine alla base della punta.
@@ -104,7 +110,9 @@ public static class GeometriaTerne
         ];
     }
 
-    #region Vento relativo
+    #endregion
+
+    #region Freccia del vento relativo
 
     /// <summary>Inizio della freccia del vento relativo, in frazione della lunghezza dell'asse (a monte).</summary>
     public const double FrazioneInizioVento = 2.0;
@@ -130,9 +138,9 @@ public static class GeometriaTerne
         Point3d basePunta = punta + asseX * lunghezzaPunta;
 
         // Cono con il vertice verso il velivolo: punta in direzione -X vento.
-        Mesh punte = Punta(punta, -asseX, lunghezzaPunta);
+        Mesh cono = Punta(punta, -asseX, lunghezzaPunta);
 
-        return (new Line(inizio, basePunta), punte, inizio + asseX * (FrazioneDistanzaEtichetta * lunghezza));
+        return (new Line(inizio, basePunta), cono, inizio + asseX * (FrazioneDistanzaEtichetta * lunghezza));
     }
 
     #endregion
@@ -158,68 +166,69 @@ public static class GeometriaTerne
     public static DiagrammaVento DiagrammaAngoliVento(TernaRiferimento corpo, TernaRiferimento vento,
         Point3d origine, double lunghezza)
     {
-        Vector3d xb = corpo.AsseX.AlVettore3d(), yb = corpo.AsseY.AlVettore3d(), zb = corpo.AsseZ.AlVettore3d();
-        Vector3d xw = vento.AsseX.AlVettore3d();
+        Vector3d asseXCorpo = corpo.AsseX.AlVettore3d(), asseYCorpo = corpo.AsseY.AlVettore3d(), asseZCorpo = corpo.AsseZ.AlVettore3d();
+        Vector3d versoreVelocita = vento.AsseX.AlVettore3d();
 
         // Componenti del versore di V negli assi corpo (cos a cos b, sin b, sin a cos b).
-        double cu = xw * xb, cv = xw * yb, cw = xw * zb;
-        double alfa = Math.Atan2(cw, cu);
-        double beta = Math.Asin(Math.Clamp(cv, -1.0, 1.0));
+        double componenteU = versoreVelocita * asseXCorpo, componenteV = versoreVelocita * asseYCorpo, componenteW = versoreVelocita * asseZCorpo;
+        double alfa = Math.Atan2(componenteW, componenteU);
+        double beta = Math.Asin(Math.Clamp(componenteV, -1.0, 1.0));
 
-        Point3d punta = origine + xw * lunghezza;
-        Point3d pu = origine + xb * (cu * lunghezza);
-        Point3d pxz = pu + zb * (cw * lunghezza);
+        // Punti P, Pu e Pxz della costruzione descritta sopra.
+        Point3d punta = origine + versoreVelocita * lunghezza;
+        Point3d puntaSuAsseX = origine + asseXCorpo * (componenteU * lunghezza);
+        Point3d puntaSuPianoSimmetria = puntaSuAsseX + asseZCorpo * (componenteW * lunghezza);
 
-        Line[] segmenti = [new(origine, punta), new(origine, pu), new(pu, pxz), new(pxz, punta)];
+        Line[] segmenti = [new(origine, punta), new(origine, puntaSuAsseX), new(puntaSuAsseX, puntaSuPianoSimmetria), new(puntaSuPianoSimmetria, punta)];
 
         double raggio = FrazioneRaggioArchi * lunghezza;
-        Vector3d dirXz = pxz - origine;
+        Vector3d direzioneNelPianoSimmetria = puntaSuPianoSimmetria - origine;
         List<Curve> archi = [];
-        if (Arco(origine, xb, dirXz, raggio) is { } arcoAlfa) archi.Add(new ArcCurve(arcoAlfa));
-        if (Arco(origine, dirXz, xw, raggio) is { } arcoBeta) archi.Add(new ArcCurve(arcoBeta));
+        if (Arco(origine, asseXCorpo, direzioneNelPianoSimmetria, raggio) is { } arcoAlfa) archi.Add(new ArcCurve(arcoAlfa));
+        if (Arco(origine, direzioneNelPianoSimmetria, versoreVelocita, raggio) is { } arcoBeta) archi.Add(new ArcCurve(arcoBeta));
 
-        Mesh[] triangoli = [Triangolo(origine, pu, pxz), Triangolo(origine, pxz, punta)];
+        Mesh[] triangoli = [Triangolo(origine, puntaSuAsseX, puntaSuPianoSimmetria), Triangolo(origine, puntaSuPianoSimmetria, punta)];
 
         TextDot[] etichette =
         [
-            Etichetta("V", punta + xw * (0.06 * lunghezza)),
-            Etichetta("u", origine + (pu - origine) * 0.5),
-            Etichetta("w", pu + (pxz - pu) * 0.5),
-            Etichetta("v", pxz + (punta - pxz) * 0.5),
-            Etichetta($"\u03b1 = {alfa * 180.0 / Math.PI:0.#}\u00b0", PuntoSuBisettrice(origine, xb, dirXz, 1.15 * raggio)),
-            Etichetta($"\u03b2 = {beta * 180.0 / Math.PI:0.#}\u00b0", PuntoSuBisettrice(origine, dirXz, xw, 1.15 * raggio)),
+            Etichetta("V", punta + versoreVelocita * (0.06 * lunghezza)),
+            Etichetta("u", origine + (puntaSuAsseX - origine) * 0.5),
+            Etichetta("w", puntaSuAsseX + (puntaSuPianoSimmetria - puntaSuAsseX) * 0.5),
+            Etichetta("v", puntaSuPianoSimmetria + (punta - puntaSuPianoSimmetria) * 0.5),
+            Etichetta($"\u03b1 = {alfa * 180.0 / Math.PI:0.#}\u00b0", PuntoSuBisettrice(origine, asseXCorpo, direzioneNelPianoSimmetria, 1.15 * raggio)),
+            Etichetta($"\u03b2 = {beta * 180.0 / Math.PI:0.#}\u00b0", PuntoSuBisettrice(origine, direzioneNelPianoSimmetria, versoreVelocita, 1.15 * raggio)),
         ];
 
         return new DiagrammaVento(segmenti, [.. archi], triangoli, etichette);
     }
 
     /// <summary>Arco di centro <paramref name="centro"/> tra due direzioni; null se l'angolo e quasi nullo.</summary>
-    private static Arc? Arco(Point3d centro, Vector3d da, Vector3d a, double raggio)
+    private static Arc? Arco(Point3d centro, Vector3d direzioneIniziale, Vector3d direzioneFinale, double raggio)
     {
-        if (!da.Unitize() || !a.Unitize()) return null;
-        if (Vector3d.VectorAngle(da, a) < 1e-3) return null;
+        if (!direzioneIniziale.Unitize() || !direzioneFinale.Unitize()) return null;
+        if (Vector3d.VectorAngle(direzioneIniziale, direzioneFinale) < 1e-3) return null;
 
-        Vector3d medio = da + a;
+        Vector3d medio = direzioneIniziale + direzioneFinale;
         if (!medio.Unitize()) return null;
-        return new Arc(centro + da * raggio, centro + medio * raggio, centro + a * raggio);
+        return new Arc(centro + direzioneIniziale * raggio, centro + medio * raggio, centro + direzioneFinale * raggio);
     }
 
     /// <summary>Punto sulla bisettrice tra due direzioni, alla distanza data: posto per l'etichetta dell'angolo.</summary>
-    private static Point3d PuntoSuBisettrice(Point3d centro, Vector3d da, Vector3d a, double distanza)
+    private static Point3d PuntoSuBisettrice(Point3d centro, Vector3d direzioneIniziale, Vector3d direzioneFinale, double distanza)
     {
-        da.Unitize(); a.Unitize();
-        Vector3d medio = da + a;
-        return medio.Unitize() ? centro + medio * distanza : centro + da * distanza;
+        direzioneIniziale.Unitize(); direzioneFinale.Unitize();
+        Vector3d medio = direzioneIniziale + direzioneFinale;
+        return medio.Unitize() ? centro + medio * distanza : centro + direzioneIniziale * distanza;
     }
 
     /// <summary>Triangolo come mesh a una faccia (vuota se degenere).</summary>
-    private static Mesh Triangolo(Point3d a, Point3d b, Point3d c)
+    private static Mesh Triangolo(Point3d primoVertice, Point3d secondoVertice, Point3d terzoVertice)
     {
-        Mesh mesh = new();
-        mesh.Vertices.Add(a); mesh.Vertices.Add(b); mesh.Vertices.Add(c);
-        mesh.Faces.AddFace(0, 1, 2);
-        mesh.Normals.ComputeNormals();
-        return mesh;
+        Mesh triangolo = new();
+        triangolo.Vertices.Add(primoVertice); triangolo.Vertices.Add(secondoVertice); triangolo.Vertices.Add(terzoVertice);
+        triangolo.Faces.AddFace(0, 1, 2);
+        triangolo.Normals.ComputeNormals();
+        return triangolo;
     }
 
     #endregion
@@ -251,18 +260,19 @@ public static class GeometriaTerne
     public static DiagrammaEulero DiagrammaAngoliEulero(TernaRiferimento terra, double phi, double theta, double psi,
         Point3d origine, double lunghezza)
     {
-        Vector3d xt = terra.AsseX.AlVettore3d(), yt = terra.AsseY.AlVettore3d(), zt = terra.AsseZ.AlVettore3d();
+        Vector3d asseXTerra = terra.AsseX.AlVettore3d(), asseYTerra = terra.AsseY.AlVettore3d(), asseZTerra = terra.AsseZ.AlVettore3d();
 
-        Vector3d x1 = Ruotato(xt, psi, zt), y1 = Ruotato(yt, psi, zt);
-        Vector3d x2 = Ruotato(x1, theta, y1), z2 = Ruotato(zt, theta, y1);
-        Vector3d yb = Ruotato(y1, phi, x2), zb = Ruotato(z2, phi, x2);
+        // Assi intermedi della sequenza: psi attorno a z terra, theta attorno a y', phi attorno a x''.
+        Vector3d asseXDopoPsi = Ruotato(asseXTerra, psi, asseZTerra), asseYDopoPsi = Ruotato(asseYTerra, psi, asseZTerra);
+        Vector3d asseXDopoTheta = Ruotato(asseXDopoPsi, theta, asseYDopoPsi), asseZDopoTheta = Ruotato(asseZTerra, theta, asseYDopoPsi);
+        Vector3d asseYCorpo = Ruotato(asseYDopoPsi, phi, asseXDopoTheta), asseZCorpo = Ruotato(asseZDopoTheta, phi, asseXDopoTheta);
 
         // Per ogni angolo: coppie (asse prima, asse dopo) e nomi degli assi dopo la rotazione.
-        (Vector3d Da, Vector3d A, string Nome)[][] rotazioni =
+        (Vector3d AssePrima, Vector3d AsseDopo, string Nome)[][] rotazioni =
         [
-            [(xt, x1, "x'"), (yt, y1, "y'")],
-            [(x1, x2, "x''"), (zt, z2, "z''")],
-            [(y1, yb, "y Body"), (z2, zb, "z Body")],
+            [(asseXTerra, asseXDopoPsi, "x'"), (asseYTerra, asseYDopoPsi, "y'")],
+            [(asseXDopoPsi, asseXDopoTheta, "x''"), (asseZTerra, asseZDopoTheta, "z''")],
+            [(asseYDopoPsi, asseYCorpo, "y Body"), (asseZDopoTheta, asseZCorpo, "z Body")],
         ];
         string[] simboli = ["\u03c8", "\u03b8", "\u03c6"];
         double[] angoli = [psi, theta, phi];
@@ -274,19 +284,19 @@ public static class GeometriaTerne
         for (int indice = 0; indice < rotazioni.Length; indice++)
         {
             double raggio = FrazioniRaggioEulero[indice] * lunghezza;
-            foreach ((Vector3d da, Vector3d a, string nome) in rotazioni[indice])
+            foreach ((Vector3d assePrima, Vector3d asseDopo, string nome) in rotazioni[indice])
             {
-                foreach (Line tratto in Tratteggio(origine, origine + a * lunghezza, TrattiPerAsse))
+                foreach (Line tratto in Tratteggio(origine, origine + asseDopo * lunghezza, TrattiPerAsse))
                     linee.Add((new LineCurve(tratto), indice));
-                etichette.Add((Etichetta(nome, origine + a * (lunghezza * (1.0 + FrazioneDistanzaEtichetta))), indice));
+                etichette.Add((Etichetta(nome, origine + asseDopo * (lunghezza * (1.0 + FrazioneDistanzaEtichetta))), indice));
 
-                if (Arco(origine, da, a, raggio) is not { } arco) continue;
+                if (Arco(origine, assePrima, asseDopo, raggio) is not { } arco) continue;
                 foreach (Curve tratto in Tratteggio(new ArcCurve(arco), TrattiPerAsse / 2))
                     linee.Add((tratto, indice));
                 settori.Add((Settore(origine, arco), indice));
             }
 
-            Point3d posto = PuntoSuBisettrice(origine, rotazioni[indice][0].Da, rotazioni[indice][0].A, 1.15 * raggio);
+            Point3d posto = PuntoSuBisettrice(origine, rotazioni[indice][0].AssePrima, rotazioni[indice][0].AsseDopo, 1.15 * raggio);
             etichette.Add((Etichetta($"{simboli[indice]} = {angoli[indice] * 180.0 / Math.PI:0.#}\u00b0", posto), indice));
         }
 
@@ -321,17 +331,19 @@ public static class GeometriaTerne
     /// <summary>Settore circolare pieno (ventaglio di triangoli) tra il centro dell'arco e l'arco.</summary>
     private static Mesh Settore(Point3d centro, Arc arco)
     {
-        Mesh mesh = new();
-        mesh.Vertices.Add(centro);
+        Mesh ventaglio = new();
+        ventaglio.Vertices.Add(centro);
         for (int i = 0; i <= SpicchiSettore; i++)
-            mesh.Vertices.Add(arco.PointAt(arco.AngleDomain.ParameterAt((double)i / SpicchiSettore)));
+            ventaglio.Vertices.Add(arco.PointAt(arco.AngleDomain.ParameterAt((double)i / SpicchiSettore)));
         for (int i = 1; i <= SpicchiSettore; i++)
-            mesh.Faces.AddFace(0, i, i + 1);
-        mesh.Normals.ComputeNormals();
-        return mesh;
+            ventaglio.Faces.AddFace(0, i, i + 1);
+        ventaglio.Normals.ComputeNormals();
+        return ventaglio;
     }
 
     #endregion
+
+    #region Etichetta e versori della terna
 
     /// <summary>Etichetta (TextDot); l'altezza dei caratteri la decide chi la disegna.</summary>
     public static TextDot Etichetta(string testo, Point3d posizione) => new(testo, posizione);
@@ -339,7 +351,11 @@ public static class GeometriaTerne
     /// <summary>Versori X, Y, Z della terna come vettori Rhino.</summary>
     private static Vector3d[] Direzioni(TernaRiferimento terna) =>
         [terna.AsseX.AlVettore3d(), terna.AsseY.AlVettore3d(), terna.AsseZ.AlVettore3d()];
+
+    #endregion
 }
+
+#region Parti dei diagrammi da disegnare
 
 /// <summary>Parti del diagramma di incidenza e derapata: segmenti (V, u, w, v), archi, triangoli, etichette.</summary>
 public sealed record DiagrammaVento(Line[] Segmenti, Curve[] Archi, Mesh[] Triangoli, TextDot[] Etichette);
@@ -349,3 +365,5 @@ public sealed record DiagrammaVento(Line[] Segmenti, Curve[] Archi, Mesh[] Trian
 /// </summary>
 public sealed record DiagrammaEulero((Curve Curva, int Angolo)[] Linee, (Mesh Settore, int Angolo)[] Settori,
     (TextDot Etichetta, int Angolo)[] Etichette);
+
+#endregion

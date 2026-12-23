@@ -20,6 +20,8 @@ namespace AirCoDe.Componenti;
 [IoId("1af33fbe-1ab4-4492-b01a-37c960d6d585")]
 public sealed class Spar_Component : ComponenteAirCoDe
 {
+    #region Nome, descrizione e icona del componente
+
     public Spar_Component()
         : base(
             "Spar",
@@ -28,10 +30,14 @@ public sealed class Spar_Component : ComponenteAirCoDe
     {
     }
 
-    public Spar_Component(IReader reader) : base(reader) { }
+    public Spar_Component(IReader lettore) : base(lettore) { }
 
     /// <inheritdoc />
     protected override string NomeIcona => "ala.png";
+
+    #endregion
+
+    #region Ingressi e uscite del componente
 
     /// <inheritdoc />
     protected override void AddInputs(InputAdder inputs)
@@ -64,6 +70,10 @@ public sealed class Spar_Component : ComponenteAirCoDe
     {
         /* 0 */ outputs.AddGeneric("Spar", "Spar", "The spar, for the Spars input of Wood Wing Structure.\n(Il longherone, per l'ingresso Spars di Wood Wing Structure.)");
     }
+
+    #endregion
+
+    #region Longherone dai dati in ingresso
 
     /// <inheritdoc />
     protected override void Esegui(IDataAccess accesso, IDiagnostica diagnostica, CancellationToken annullamento)
@@ -104,4 +114,6 @@ public sealed class Spar_Component : ComponenteAirCoDe
 
         accesso.SetItem(0, longherone);
     }
+
+    #endregion
 }

@@ -16,6 +16,8 @@ namespace AirCoDe.Infrastruttura;
 /// </remarks>
 internal static class DatiAggiuntivi
 {
+    #region Metadati dalle coppie nome e valore
+
     /// <summary>
     /// Crea i metadati a partire dalle coppie indicate.
     /// </summary>
@@ -39,6 +41,10 @@ internal static class DatiAggiuntivi
         return coppie.Count == 0 ? MetaData.Empty : new MetaData([.. coppie]);
     }
 
+    #endregion
+
+    #region Metadati ripetuti su una serie
+
     /// <summary>
     /// Ripete gli stessi metadati per ogni elemento di una serie.
     /// </summary>
@@ -52,6 +58,8 @@ internal static class DatiAggiuntivi
         Array.Fill(serie, dati);
         return serie;
     }
+
+    #endregion
 }
 
 /// <summary>
@@ -64,14 +72,14 @@ internal static class DatiAggiuntivi
 /// </remarks>
 internal sealed class AvanzamentoGrasshopper : IProgress<int>
 {
-    private readonly IDataAccess accesso;
+    private readonly IDataAccess _accesso;
 
     /// <summary>
     /// Crea il riportatore sopra l'accesso ai dati di una iterazione.
     /// </summary>
     /// <remarks>Input: accesso ai dati. Output: istanza pronta all'uso.</remarks>
-    internal AvanzamentoGrasshopper(IDataAccess accesso) => this.accesso = accesso;
+    internal AvanzamentoGrasshopper(IDataAccess accesso) => _accesso = accesso;
 
     /// <inheritdoc />
-    public void Report(int percentuale) => accesso.SetProgress(percentuale);
+    public void Report(int percentuale) => _accesso.SetProgress(percentuale);
 }

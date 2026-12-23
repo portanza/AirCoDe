@@ -20,6 +20,8 @@ namespace AirCoDe.Componenti;
 [IoId("c47b2e19-6a0d-4e3f-8b51-7f9d2a6e0c84")]
 public sealed class OpenVspImport_Component : ComponenteAirCoDe
 {
+    #region Costruzione del componente e icona
+
     public OpenVspImport_Component()
         : base(
             "OpenVSP Wing Import",
@@ -28,10 +30,14 @@ public sealed class OpenVspImport_Component : ComponenteAirCoDe
     {
     }
 
-    public OpenVspImport_Component(IReader reader) : base(reader) { }
+    public OpenVspImport_Component(IReader lettore) : base(lettore) { }
 
     /// <inheritdoc />
     protected override string NomeIcona => "master-leggi.png";
+
+    #endregion
+
+    #region Ingressi e uscite del componente
 
     /// <inheritdoc />
     protected override void AddInputs(InputAdder inputs)
@@ -49,6 +55,10 @@ public sealed class OpenVspImport_Component : ComponenteAirCoDe
         /* 1 */ outputs.AddText("Airfoil Names", "Af", "Airfoil name of each section, as stored by OpenVSP.\n(Nome del profilo di ogni sezione, come lo salva OpenVSP.)", Access.Twig);
         /* 2 */ outputs.AddText("Log", "Log", "What could not be carried over exactly.\n(Cio che non e stato possibile riportare esattamente.)", Access.Twig);
     }
+
+    #endregion
+
+    #region Lettura dell'ala dal file .vsp3
 
     /// <inheritdoc />
     protected override void Esegui(IDataAccess accesso, IDiagnostica diagnostica, CancellationToken annullamento)
@@ -72,4 +82,6 @@ public sealed class OpenVspImport_Component : ComponenteAirCoDe
         accesso.SetTwig(1, [.. lettura.NomiProfili.Select(nome => nome ?? "")], null, null);
         accesso.SetTwig(2, [.. lettura.Avvisi], null, null);
     }
+
+    #endregion
 }

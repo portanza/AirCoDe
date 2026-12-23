@@ -14,6 +14,8 @@ namespace AirCoDe.Aeronautica.OpenVsp;
 /// </remarks>
 public static class ArchivioCalcolo
 {
+    #region Salvataggio e rilettura del calcolo
+
     /// <summary>Salva il testo di un calcolo riuscito. Output: vero se il file e stato scritto.</summary>
     /// <remarks>Scrive un file provvisorio e poi lo rinomina: chi legge non trova mai un file a meta.</remarks>
     public static bool Salva(string percorso, string chiave, string testo)
@@ -48,5 +50,8 @@ public static class ArchivioCalcolo
         }
     }
 
+    #endregion
+
+    /// <summary>Impronta SHA-256 della chiave, in esadecimale: una riga sola, qualunque sia la chiave.</summary>
     private static string Impronta(string chiave) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(chiave)));
 }

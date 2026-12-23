@@ -3,7 +3,7 @@ namespace AirCoDe.Aeronautica.Diagrammi;
 /*
  * Modello di un diagramma 2D, indipendente da come verra disegnato.
  *
- * Pattern: SEPARAZIONE DATI / DISEGNO. Qui ci sono solo numeri e testi: cosa si disegna.
+ * Schema: SEPARAZIONE DATI / DISEGNO. Qui ci sono solo numeri e testi: cosa si disegna.
  * Come si disegna (colori, zoom, mouse) lo decide la finestra in 3.AirCoDe.ComponentiGH2.
  * Cosi lo stesso pannello disegna polare, odografa, resistenze e V-n (DRY), e il calcolo
  * resta provabile senza Rhino.
@@ -26,7 +26,7 @@ public enum RuoloSerie
 
     /// <summary>
     /// Punti calcolati uno per uno, senza linea (cerchietti viola): per esempio le planate in trim
-    /// disegnate sopra la polare interpolata, per vedere quanto il fit le segue.
+    /// disegnate sopra la polare interpolata, per vedere quanto l'interpolazione le segue.
     /// </summary>
     PuntiCalcolati,
 

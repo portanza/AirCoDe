@@ -32,14 +32,20 @@ namespace AirCoDe.Componenti;
 [IoId("80b0e3d4-6d2b-499f-9d75-9b32e35c1cee")]
 public sealed class WindFrame_Component : ComponenteTerna
 {
+    #region Identita del componente
+
     public WindFrame_Component()
         : base("Wind Frame", "Wind frame: X along the airspeed, from angle of attack and sideslip.\n(Terna vento: X lungo la velocita, da incidenza e derapata.)") { }
 
-    public WindFrame_Component(IReader reader) : base(reader) { }
+    public WindFrame_Component(IReader lettore) : base(lettore) { }
 
     /// <inheritdoc />
     /// <remarks>Assi nel colore della terna, con la lettera iniziale.</remarks>
     protected override string NomeIcona => "terna-vento.png";
+
+    #endregion
+
+    #region Scala e colori della terna
 
     /// <inheritdoc />
     protected override double FrazioneScala => 0.65;
@@ -50,6 +56,10 @@ public sealed class WindFrame_Component : ComponenteTerna
 
     /// <summary>Colore della freccia del vento relativo: azzurro, distinto dal blu degli assi.</summary>
     private static readonly Eto.Drawing.Color ColoreVento = Eto.Drawing.Color.FromArgb(0, 180, 230);
+
+    #endregion
+
+    #region Ingressi e uscite del componente
 
     /// <inheritdoc />
     protected override void AggiungiAngoli(InputAdder inputs)
@@ -87,6 +97,10 @@ public sealed class WindFrame_Component : ComponenteTerna
             "AoA, Beta, Vinf, Rho, speed of sound and viscosity (Mach, Reynolds) in one item, for the analyses (VSPAERO Span Load, VSPAERO Polar); the frame Origin (CG) is the moment reference. Needs Vinf.\n(Incidenza, derapata, Vinf, Rho, velocita del suono e viscosita, cioe Mach e Reynolds, in un solo dato, per le analisi; l'origine della terna, il baricentro, e il polo dei momenti. Serve Vinf.)");
     }
 
+    #endregion
+
+    #region Terna vento e condizione di volo
+
     /// <inheritdoc />
     protected override TernaRiferimento CreaTerna(IDataAccess accesso)
     {
@@ -107,12 +121,12 @@ public sealed class WindFrame_Component : ComponenteTerna
         (Line fusto, Mesh punta, Point3d puntoEtichetta) = terna.FrecciaVentoRelativo(origine, lunghezza, lunghezzaPunta);
         string testo = corrente is null ? "Relative wind" : $"Relative wind Vinf = {corrente.Vinf:0.#} m/s";
 
-        MetaData meta = MetaData.Empty.Add(StandardNames.Display.Colour, ColoreVento);
-        accesso.SetItem(4, new LineCurve(fusto), meta);
-        accesso.SetItem(5, punta, meta);
+        MetaData metadati = MetaData.Empty.Add(StandardNames.Display.Colour, ColoreVento);
+        accesso.SetItem(4, new LineCurve(fusto), metadati);
+        accesso.SetItem(5, punta, metadati);
         TextDot etichetta = GeometriaTerne.Etichetta(testo, puntoEtichetta);
         etichetta.FontHeight = altezzaEtichette;
-        accesso.SetItem(6, etichetta, meta.ConAltezza(altezzaEtichette));
+        accesso.SetItem(6, etichetta, metadati.ConAltezza(altezzaEtichette));
 
         ScriviDiagramma(accesso, terna, origine, lunghezza, altezzaEtichette);
 
@@ -133,6 +147,10 @@ public sealed class WindFrame_Component : ComponenteTerna
         accesso.SetItem(13, new CondizioneVolo(incidenza.Degrees, derapata.Degrees, corrente, polo));
     }
 
+    #endregion
+
+    #region Diagramma di incidenza e derapata
+
     /// <summary>
     /// Disegno di incidenza e derapata rispetto alla terna corpo, come nelle figure dei testi.
     /// </summary>
@@ -145,14 +163,18 @@ public sealed class WindFrame_Component : ComponenteTerna
         DiagrammaVento diagramma = GeometriaTerne.DiagrammaAngoliVento(TerneVelivolo.Corpo(), vento, origine, lunghezza);
 
         Curve[] curve = [.. diagramma.Segmenti.Select(segmento => (Curve)new LineCurve(segmento)), .. diagramma.Archi];
-        MetaData metaLinee = MetaData.Empty.Add(StandardNames.Display.Colour, Eto.Drawing.Colors.Black);
-        MetaData metaPiani = MetaData.Empty.Add(StandardNames.Display.Colour, Eto.Drawing.Color.FromArgb(70, 130, 220, 110));
-        MetaData metaEtichette = MetaData.Empty.Add(StandardNames.Display.Colour, Eto.Drawing.Color.FromArgb(40, 40, 40));
+        MetaData metadatiLinee = MetaData.Empty.Add(StandardNames.Display.Colour, Eto.Drawing.Colors.Black);
+        MetaData metadatiPiani = MetaData.Empty.Add(StandardNames.Display.Colour, Eto.Drawing.Color.FromArgb(70, 130, 220, 110));
+        MetaData metadatiEtichette = MetaData.Empty.Add(StandardNames.Display.Colour, Eto.Drawing.Color.FromArgb(40, 40, 40));
 
-        accesso.SetTwig(10, curve, DatiAggiuntivi.Ripeti(curve.Length, metaLinee), null);
-        accesso.SetTwig(11, diagramma.Triangoli, DatiAggiuntivi.Ripeti(diagramma.Triangoli.Length, metaPiani), null);
-        Etichette.Scrivi(accesso, 12, diagramma.Etichette, DatiAggiuntivi.Ripeti(diagramma.Etichette.Length, metaEtichette), altezzaEtichette);
+        accesso.SetTwig(10, curve, DatiAggiuntivi.Ripeti(curve.Length, metadatiLinee), null);
+        accesso.SetTwig(11, diagramma.Triangoli, DatiAggiuntivi.Ripeti(diagramma.Triangoli.Length, metadatiPiani), null);
+        Etichette.Scrivi(accesso, 12, diagramma.Etichette, DatiAggiuntivi.Ripeti(diagramma.Etichette.Length, metadatiEtichette), altezzaEtichette);
     }
+
+    #endregion
+
+    #region Lettura della corrente
 
     /// <summary>
     /// Legge Vinf, Rho e quota: null se Vinf manca.
@@ -205,4 +227,6 @@ public sealed class WindFrame_Component : ComponenteTerna
 
         return new CorrenteAsintotica(vinf, conRho ? rho : CorrenteAsintotica.RhoLivelloMare);
     }
+
+    #endregion
 }

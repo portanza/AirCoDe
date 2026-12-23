@@ -29,13 +29,15 @@ public sealed record CaratteristicheFusoliera(
     /* Superficie bagnata stimata dalle sezioni [m2]. */
     double SuperficieBagnataStimata)
 {
+    #region Ingombri, area frontale e superficie bagnata dalle sezioni
+
     /// <summary>
     /// Calcola le grandezze della fusoliera.
     /// </summary>
     /// <remarks>
     /// Input: fusoliera valida.
     /// Output: le caratteristiche. Superficie bagnata: somma dei tronchi fra sezioni successive,
-    ///   S_i = (P_i + P_i+1) / 2 * sqrt(dx^2 + dr^2),   dr = (P_i+1 - P_i) / (2 pi),
+    ///   S_i = (P_i + P_i+1) / 2 * sqrt(dx^2 + dr^2),   dr = (P_i+1 - P_i) / (2 pi),   dx = distanza fra le due stazioni,
     /// cioe la superficie laterale di un tronco di cono con i perimetri P delle due sezioni
     /// (esatta per sezioni circolari: con P = 2 pi r e la formula pi (r1 + r2) apotema).
     /// E una stima: OpenVSP calcola la sua (Comp_Swet di ParasiteDrag) sulla superficie che
@@ -51,10 +53,10 @@ public sealed record CaratteristicheFusoliera(
         double bagnata = 0.0;
         for (int i = 1; i < sezioni.Count; i++)
         {
-            double p0 = sezioni[i - 1].Perimetro, p1 = sezioni[i].Perimetro;
-            double dx = sezioni[i].Stazione - sezioni[i - 1].Stazione;
-            double dr = (p1 - p0) / (2.0 * Math.PI);
-            bagnata += (p0 + p1) / 2.0 * Math.Sqrt(dx * dx + dr * dr);
+            double perimetroPrecedente = sezioni[i - 1].Perimetro, perimetro = sezioni[i].Perimetro;
+            double distanza = sezioni[i].Stazione - sezioni[i - 1].Stazione;
+            double differenzaRaggi = (perimetro - perimetroPrecedente) / (2.0 * Math.PI);
+            bagnata += (perimetroPrecedente + perimetro) / 2.0 * Math.Sqrt(distanza * distanza + differenzaRaggi * differenzaRaggi);
         }
 
         return new CaratteristicheFusoliera(
@@ -67,6 +69,8 @@ public sealed record CaratteristicheFusoliera(
             diametro > 0.0 ? fusoliera.Lunghezza / diametro : double.PositiveInfinity,
             bagnata);
     }
+
+    #endregion
 
     /// <summary>Riassunto leggibile.</summary>
     public override string ToString()

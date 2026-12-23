@@ -16,8 +16,8 @@ public readonly record struct Punto2D(double X, double Y)
     /// </summary>
     public double DistanzaDa(Punto2D altro)
     {
-        double dx = X - altro.X;
-        double dy = Y - altro.Y;
-        return Math.Sqrt(dx * dx + dy * dy);
+        double differenzaX = X - altro.X;
+        double differenzaY = Y - altro.Y;
+        return Math.Sqrt(differenzaX * differenzaX + differenzaY * differenzaY);
     }
 }

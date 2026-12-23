@@ -35,7 +35,7 @@ namespace AirCoDe.Componenti;
 [IoId("7b10d62d-2bef-49ee-aa75-cc58792b7009")]
 public sealed class GlideTrim_Component : ComponenteAirCoDe
 {
-    #region Indici
+    #region Indici di ingressi e uscite
 
     private const int IngressoTabella = 0;
     private const int IngressoMassa = 1;
@@ -67,6 +67,8 @@ public sealed class GlideTrim_Component : ComponenteAirCoDe
 
     #endregion
 
+    #region Nome e icona del componente
+
     public GlideTrim_Component()
         : base(
             "Glide Trim",
@@ -75,10 +77,14 @@ public sealed class GlideTrim_Component : ComponenteAirCoDe
     {
     }
 
-    public GlideTrim_Component(IReader reader) : base(reader) { }
+    public GlideTrim_Component(IReader lettore) : base(lettore) { }
 
     /// <inheritdoc />
     protected override string NomeIcona => "planata-equilibrata.png";
+
+    #endregion
+
+    #region Ingressi e uscite del componente
 
     /// <inheritdoc />
     protected override void AddInputs(InputAdder inputs)
@@ -133,10 +139,14 @@ public sealed class GlideTrim_Component : ComponenteAirCoDe
             "Static margin SM = -(dCm/dalpha) / (dCL/dalpha) as a fraction of cref, at the trim elevator of each speed; positive = stable.\n(Margine statico in frazione di cref al delta_e di trim di ogni velocita; positivo = stabile.)", Access.Twig);
     }
 
+    #endregion
+
+    #region Calcolo della planata equilibrata a ogni velocita
+
     /// <inheritdoc />
     protected override void Esegui(IDataAccess accesso, IDiagnostica diagnostica, CancellationToken annullamento)
     {
-        #region Ingressi
+        #region Lettura di tabella, massa, velocita, limiti e densita
 
         if (!accesso.GetItem(IngressoTabella, out object dato)) return;
         if (dato is not TabellaAerodinamica tabellaData)
@@ -147,7 +157,7 @@ public sealed class GlideTrim_Component : ComponenteAirCoDe
         if (!accesso.GetItem(IngressoMassa, out double massa)) return;
         if (!accesso.GetItemArray(IngressoVelocita, out double[] velocita) || velocita.Length == 0) return;
         accesso.GetItem(IngressoDeltaCD0, out double deltaCD0);
-        accesso.GetItem(IngressoCLmax, out double clMax);
+        accesso.GetItem(IngressoCLmax, out double clMassimo);
         double? baricentroX = tabellaData.AscissaPolo;
         if (accesso.GetItem(IngressoBaricentro, out double valoreBaricentro))
         {
@@ -196,10 +206,10 @@ public sealed class GlideTrim_Component : ComponenteAirCoDe
 
         #endregion
 
-        #region Calcolo
+        #region Planate in equilibrio e controllo dei risultati
 
         /* Limiti: CLmax dato; alfa_B e delta_e nel campo della tabella (fuori i dati sono estrapolati). */
-        LimitiPlanata limiti = new(clMax, tabella.AlfaGradi[0], tabella.AlfaGradi[^1], tabella.DeflessioniGradi[0], tabella.DeflessioniGradi[^1]);
+        LimitiPlanata limiti = new(clMassimo, tabella.AlfaGradi[0], tabella.AlfaGradi[^1], tabella.DeflessioniGradi[0], tabella.DeflessioniGradi[^1]);
         PlanataEquilibrata planata;
         try
         {
@@ -216,89 +226,91 @@ public sealed class GlideTrim_Component : ComponenteAirCoDe
         if (planata.Curva.Ammissibili.Count == 0)
             diagnostica.Avviso("Glide Trim", "Nessuna planata ammissibile: guarda i motivi in Summary (velocita, CL max, campo della tabella).");
         /* Solo sulle planate ammissibili: le altre stanno fuori dai dati per definizione, e lo dice gia Summary. */
-        PuntoNeutro[] problematici = [.. planata.PuntiNeutri.Where((p, i) => punti[i].Ammissibile && p is not null && p.Valida().Count > 0).Select(p => p!)];
+        PuntoNeutro[] problematici = [.. planata.PuntiNeutri.Where((neutro, i) => punti[i].Ammissibile && neutro is not null && neutro.Valida().Count > 0).Select(neutro => neutro!)];
         if (problematici.Length > 0)
             diagnostica.Avviso("Neutral Point", $"{problematici.Length} planate ammissibili: " + string.Join(" ", problematici[0].Valida()));
-        if (planata.PuntiNeutri.Where((p, i) => punti[i].Ammissibile).Any(p => p?.MargineStatico <= 0.0))
+        if (planata.PuntiNeutri.Where((neutro, i) => punti[i].Ammissibile).Any(neutro => neutro?.MargineStatico <= 0.0))
             diagnostica.Avviso("Static Margin", "Margine statico nullo o negativo: il velivolo e staticamente instabile con questo baricentro.");
 
         #endregion
 
-        #region Uscite
+        #region Scrittura delle uscite
 
         accesso.SetItem(UscitaPlanata, planata);
-        accesso.SetTwig(UscitaAlfa, [.. punti.Select(p => p.AlfaGradi)], null, null);
-        accesso.SetTwig(UscitaDeflessione, [.. punti.Select(p => p.DeflessioneGradi)], null, null);
-        accesso.SetTwig(UscitaGamma, [.. punti.Select(p => p.GammaGradi)], null, null);
-        accesso.SetTwig(UscitaTheta, [.. punti.Select(p => p.ThetaGradi)], null, null);
-        accesso.SetTwig(UscitaDiscesa, [.. punti.Select(p => p.VelocitaDiscesa)], null, null);
-        accesso.SetTwig(UscitaEfficienza, [.. punti.Select(p => p.Efficienza)], null, null);
-        accesso.SetTwig(UscitaCL, [.. punti.Select(p => p.CL)], null, null);
-        accesso.SetTwig(UscitaCD, [.. punti.Select(p => p.CD)], null, null);
-        accesso.SetTwig(UscitaAmmissibile, [.. punti.Select(p => p.Ammissibile)], null, null);
-        accesso.SetTwig(UscitaResidui, [.. punti.Select(p => string.Format(CultureInfo.InvariantCulture,
-            "L {0:0.0e+0} N, D {1:0.0e+0} N, M_G {2:0.0e+0} Nm", p.ResiduoPortanza, p.ResiduoResistenza, p.ResiduoMomento))], null, null);
+        accesso.SetTwig(UscitaAlfa, [.. punti.Select(punto => punto.AlfaGradi)], null, null);
+        accesso.SetTwig(UscitaDeflessione, [.. punti.Select(punto => punto.DeflessioneGradi)], null, null);
+        accesso.SetTwig(UscitaGamma, [.. punti.Select(punto => punto.GammaGradi)], null, null);
+        accesso.SetTwig(UscitaTheta, [.. punti.Select(punto => punto.ThetaGradi)], null, null);
+        accesso.SetTwig(UscitaDiscesa, [.. punti.Select(punto => punto.VelocitaDiscesa)], null, null);
+        accesso.SetTwig(UscitaEfficienza, [.. punti.Select(punto => punto.Efficienza)], null, null);
+        accesso.SetTwig(UscitaCL, [.. punti.Select(punto => punto.CL)], null, null);
+        accesso.SetTwig(UscitaCD, [.. punti.Select(punto => punto.CD)], null, null);
+        accesso.SetTwig(UscitaAmmissibile, [.. punti.Select(punto => punto.Ammissibile)], null, null);
+        accesso.SetTwig(UscitaResidui, [.. punti.Select(punto => string.Format(CultureInfo.InvariantCulture,
+            "L {0:0.0e+0} N, D {1:0.0e+0} N, M_G {2:0.0e+0} Nm", punto.ResiduoPortanza, punto.ResiduoResistenza, punto.ResiduoMomento))], null, null);
 
-        if (planata.EfficienzaMassima is PuntoPlanata emax)
+        if (planata.EfficienzaMassima is PuntoPlanata massimaEfficienza)
         {
-            accesso.SetItem(UscitaEfficienzaMassima, emax.Efficienza);
-            accesso.SetItem(UscitaVelocitaEfficienzaMassima, emax.VelocitaVera);
+            accesso.SetItem(UscitaEfficienzaMassima, massimaEfficienza.Efficienza);
+            accesso.SetItem(UscitaVelocitaEfficienzaMassima, massimaEfficienza.VelocitaVera);
         }
-        if (planata.DiscesaMinima is PuntoPlanata vzMin)
+        if (planata.DiscesaMinima is PuntoPlanata minimaDiscesa)
         {
-            accesso.SetItem(UscitaDiscesaMinima, vzMin.VelocitaDiscesa);
-            accesso.SetItem(UscitaVelocitaDiscesaMinima, vzMin.VelocitaVera);
+            accesso.SetItem(UscitaDiscesaMinima, minimaDiscesa.VelocitaDiscesa);
+            accesso.SetItem(UscitaVelocitaDiscesaMinima, minimaDiscesa.VelocitaVera);
         }
 
         accesso.SetTwig(UscitaSintesi, [.. Sintesi(planata, tabella, aria)], null, null);
 
         if (baricentroX is not null)
-            accesso.SetTwig(UscitaPuntoNeutro, [.. planata.PuntiNeutri.Select(p => p?.PosizioneX ?? double.NaN)], null, null);
-        accesso.SetTwig(UscitaMargineStatico, [.. planata.PuntiNeutri.Select(p => p?.MargineStatico ?? double.NaN)], null, null);
+            accesso.SetTwig(UscitaPuntoNeutro, [.. planata.PuntiNeutri.Select(neutro => neutro?.PosizioneX ?? double.NaN)], null, null);
+        accesso.SetTwig(UscitaMargineStatico, [.. planata.PuntiNeutri.Select(neutro => neutro?.MargineStatico ?? double.NaN)], null, null);
 
         #endregion
     }
 
-    #region Sintesi
+    #endregion
+
+    #region Testo della sintesi
 
     /// <summary>Righe di sintesi: dati usati, una riga per velocita, punti notevoli, polare equilibrata.</summary>
     private static IEnumerable<string> Sintesi(PlanataEquilibrata planata, TabellaAerodinamica tabella, string aria)
     {
-        CultureInfo f = CultureInfo.InvariantCulture;
-        yield return string.Format(f, "GLIDE TRIM / PLANATA EQUILIBRATA: m {0:0.#} kg, W/S {1:0.#} N/m2, {2}, g {3:0.#####} m/s2",
+        CultureInfo cultura = CultureInfo.InvariantCulture;
+        yield return string.Format(cultura, "GLIDE TRIM / PLANATA EQUILIBRATA: m {0:0.#} kg, W/S {1:0.#} N/m2, {2}, g {3:0.#####} m/s2",
             planata.Massa, planata.CaricoAlare, aria, planata.Gravita);
         yield return "  " + tabella;
-        yield return string.Format(f, "  Limits / limiti: CL max {0:0.###}, AoA [{1:0.##}, {2:0.##}] deg, elevator [{3:0.##}, {4:0.##}] deg (table range)",
+        yield return string.Format(cultura, "  Limits / limiti: CL max {0:0.###}, AoA [{1:0.##}, {2:0.##}] deg, elevator [{3:0.##}, {4:0.##}] deg (table range)",
             planata.Limiti.CLmax, planata.Limiti.AlfaMinimaGradi, planata.Limiti.AlfaMassimaGradi, planata.Limiti.DeflessioneMinimaGradi, planata.Limiti.DeflessioneMassimaGradi);
         yield return "  V [km/h]  OK   AoA[deg]  De[deg]  gamma[deg]  theta[deg]  Vz[m/s]   E       CL      SM[%cref]";
 
         IReadOnlyList<PuntoPlanata> punti = planata.Curva.Punti;
         for (int i = 0; i < punti.Count; i++)
         {
-            PuntoPlanata p = punti[i];
+            PuntoPlanata punto = punti[i];
             double margine = planata.PuntiNeutri[i]?.MargineStatico ?? double.NaN;
-            string riga = string.Format(f, "  {0,7:0.0}  {1,3}  {2,8:0.000}  {3,7:0.000}  {4,9:0.0000}  {5,9:0.000}  {6,7:0.0000}  {7,6:0.00}  {8,6:0.0000}  {9,7:0.00}",
-                p.VelocitaVera * 3.6, p.Ammissibile ? "yes" : "NO", p.AlfaGradi, p.DeflessioneGradi, p.GammaGradi, p.ThetaGradi,
-                p.VelocitaDiscesa, p.Efficienza, p.CL, margine * 100.0);
-            yield return p.Motivi.Count > 0 ? riga + "  - " + string.Join(" ", p.Motivi) : riga;
+            string riga = string.Format(cultura, "  {0,7:0.0}  {1,3}  {2,8:0.000}  {3,7:0.000}  {4,9:0.0000}  {5,9:0.000}  {6,7:0.0000}  {7,6:0.00}  {8,6:0.0000}  {9,7:0.00}",
+                punto.VelocitaVera * 3.6, punto.Ammissibile ? "yes" : "NO", punto.AlfaGradi, punto.DeflessioneGradi, punto.GammaGradi, punto.ThetaGradi,
+                punto.VelocitaDiscesa, punto.Efficienza, punto.CL, margine * 100.0);
+            yield return punto.Motivi.Count > 0 ? riga + "  - " + string.Join(" ", punto.Motivi) : riga;
         }
 
-        if (planata.EfficienzaMassima is PuntoPlanata emax)
-            yield return string.Format(f, "  Best L/D / efficienza massima: E {0:0.00} at {1:0.0} km/h ({2:0.00} m/s), AoA {3:0.00} deg, elevator {4:0.00} deg",
-                emax.Efficienza, emax.VelocitaVera * 3.6, emax.VelocitaVera, emax.AlfaGradi, emax.DeflessioneGradi);
-        if (planata.DiscesaMinima is PuntoPlanata vzMin)
-            yield return string.Format(f, "  Min sink / discesa minima: Vz {0:0.000} m/s at {1:0.0} km/h ({2:0.00} m/s), AoA {3:0.00} deg, elevator {4:0.00} deg",
-                vzMin.VelocitaDiscesa, vzMin.VelocitaVera * 3.6, vzMin.VelocitaVera, vzMin.AlfaGradi, vzMin.DeflessioneGradi);
+        if (planata.EfficienzaMassima is PuntoPlanata massimaEfficienza)
+            yield return string.Format(cultura, "  Best L/D / efficienza massima: E {0:0.00} at {1:0.0} km/h ({2:0.00} m/s), AoA {3:0.00} deg, elevator {4:0.00} deg",
+                massimaEfficienza.Efficienza, massimaEfficienza.VelocitaVera * 3.6, massimaEfficienza.VelocitaVera, massimaEfficienza.AlfaGradi, massimaEfficienza.DeflessioneGradi);
+        if (planata.DiscesaMinima is PuntoPlanata minimaDiscesa)
+            yield return string.Format(cultura, "  Min sink / discesa minima: Vz {0:0.000} m/s at {1:0.0} km/h ({2:0.00} m/s), AoA {3:0.00} deg, elevator {4:0.00} deg",
+                minimaDiscesa.VelocitaDiscesa, minimaDiscesa.VelocitaVera * 3.6, minimaDiscesa.VelocitaVera, minimaDiscesa.AlfaGradi, minimaDiscesa.DeflessioneGradi);
 
         PuntoNeutro[] neutri = [.. planata.PuntiNeutri.OfType<PuntoNeutro>()];
         if (neutri.Length > 0)
         {
             StringBuilder riga = new();
-            riga.Append(string.Format(f, "  Static margin / margine statico (SM = -Cm_alpha / CL_alpha, cref {0:0.####} m): {1:0.00} - {2:0.00}% cref",
-                planata.CordaRiferimento, neutri.Min(p => p.MargineStatico) * 100.0, neutri.Max(p => p.MargineStatico) * 100.0));
-            if (planata.BaricentroX is double xg)
-                riga.Append(string.Format(f, "; x_CG {0:0.####} m -> x_NP {1:0.####} - {2:0.####} m (OpenVSP frame)",
-                    xg, neutri.Min(p => p.PosizioneX ?? double.NaN), neutri.Max(p => p.PosizioneX ?? double.NaN)));
+            riga.Append(string.Format(cultura, "  Static margin / margine statico (SM = -Cm_alpha / CL_alpha, cref {0:0.####} m): {1:0.00} - {2:0.00}% cref",
+                planata.CordaRiferimento, neutri.Min(neutro => neutro.MargineStatico) * 100.0, neutri.Max(neutro => neutro.MargineStatico) * 100.0));
+            if (planata.BaricentroX is double ascissaBaricentro)
+                riga.Append(string.Format(cultura, "; x_CG {0:0.####} m -> x_NP {1:0.####} - {2:0.####} m (OpenVSP frame)",
+                    ascissaBaricentro, neutri.Min(neutro => neutro.PosizioneX ?? double.NaN), neutri.Max(neutro => neutro.PosizioneX ?? double.NaN)));
             yield return riga.ToString();
         }
 

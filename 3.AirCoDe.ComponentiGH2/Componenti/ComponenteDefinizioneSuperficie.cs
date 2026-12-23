@@ -39,6 +39,8 @@ namespace AirCoDe.Componenti;
 /// </remarks>
 public abstract class ComponenteDefinizioneSuperficie : ComponenteAirCoDe
 {
+    #region Nome, descrizione e lettura dal file
+
     /// <summary>Crea il componente con nome, descrizione e sezione della barra.</summary>
     protected ComponenteDefinizioneSuperficie(string nome, string descrizione, string sezione)
         : base(nome, descrizione, sezione)
@@ -46,7 +48,9 @@ public abstract class ComponenteDefinizioneSuperficie : ComponenteAirCoDe
     }
 
     /// <summary>Ricostruisce il componente dalla lettura di un file .ghz.</summary>
-    protected ComponenteDefinizioneSuperficie(IReader reader) : base(reader) { }
+    protected ComponenteDefinizioneSuperficie(IReader lettore) : base(lettore) { }
+
+    #endregion
 
     #region Cosa cambia fra ala, piano orizzontale e deriva
 
@@ -66,6 +70,8 @@ public abstract class ComponenteDefinizioneSuperficie : ComponenteAirCoDe
     protected virtual double RotazioneXGradi => 0.0;
 
     #endregion
+
+    #region Ingressi e uscite del componente
 
     /// <inheritdoc />
     protected sealed override void AddInputs(InputAdder inputs)
@@ -137,6 +143,10 @@ public abstract class ComponenteDefinizioneSuperficie : ComponenteAirCoDe
         /* 5 */ outputs.AddNumber("Taper Ratio", "TR", "Tip chord / root chord of this segment.\n(Rastremazione di questo tratto.)");
     }
 
+    #endregion
+
+    #region Superficie portante: dagli ingressi alla definizione
+
     /// <inheritdoc />
     protected sealed override void Esegui(IDataAccess accesso, IDiagnostica diagnostica, CancellationToken annullamento)
     {
@@ -193,7 +203,7 @@ public abstract class ComponenteDefinizioneSuperficie : ComponenteAirCoDe
 
         #endregion
 
-        #region Tratti
+        #region Tratti e profilo d'estremita di ciascuno
 
         int numeroTratti = aperture.Length;
 
@@ -230,7 +240,7 @@ public abstract class ComponenteDefinizioneSuperficie : ComponenteAirCoDe
 
         #endregion
 
-        #region Ala
+        #region Definizione della superficie e grandezze di pianta
 
         /* Il punto e gia in metri (regola: ingressi di lunghezza in metri), negli assi Rhino:
            non si divide per le unita del documento, cosi lo stesso file vale in m e in mm.
@@ -308,6 +318,10 @@ public abstract class ComponenteDefinizioneSuperficie : ComponenteAirCoDe
         #endregion
     }
 
+    #endregion
+
+    #region Controllo dei profili e delle liste con un valore per tratto
+
     /// <summary>
     /// Controlla che un dato arrivato su un ingresso di profilo sia un profilo (o niente).
     /// </summary>
@@ -325,8 +339,6 @@ public abstract class ComponenteDefinizioneSuperficie : ComponenteAirCoDe
         return false;
     }
 
-    #region Appoggio
-
     /// <summary>
     /// Controlla che una lista abbia un elemento per tratto, oppure uno solo.
     /// </summary>
@@ -340,9 +352,8 @@ public abstract class ComponenteDefinizioneSuperficie : ComponenteAirCoDe
         return false;
     }
 
-    /// <summary>Elemento i della lista; con un solo elemento, quello vale per tutti.</summary>
+    /// <summary>Elemento della lista all'indice dato; con un solo elemento, quello vale per tutti.</summary>
     private static T Elemento<T>(T[] valori, int indice) => valori.Length == 1 ? valori[0] : valori[indice];
-
 
     #endregion
 }

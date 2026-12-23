@@ -63,6 +63,8 @@ public sealed record SuperficieMobile(
     /* Fessura al centro fra le due meta: larghezza totale, in metri. Solo geometria. */
     double LarghezzaFessura = 0.005)
 {
+    #region Profondita e fine della superficie mobile
+
     /// <summary>Profondita all'inizio, dal bordo d'uscita (Length_C_Start di OpenVSP).</summary>
     public double ProfonditaInizio => 1.0 - CernieraInizio;
 
@@ -71,6 +73,10 @@ public sealed record SuperficieMobile(
 
     /// <summary>Fine, lato estremita, in frazione della semiapertura.</summary>
     public double FineApertura => InizioApertura + LarghezzaApertura;
+
+    #endregion
+
+    #region Movimento delle due semiali
 
     /// <summary>
     /// Vero se le due semiali si muovono in opposizione (alettone).
@@ -88,6 +94,10 @@ public sealed record SuperficieMobile(
     /// </remarks>
     public bool MetaUnite(DefinizioneAla ala) => ala.RadiceSulPianoDiSimmetria && Math.Abs(ala.RotazioneXGradi) < 1.0
         && Tipo is (TipoSuperficieMobile.Elevator or TipoSuperficieMobile.Flap) && InizioApertura <= 1e-9;
+
+    #endregion
+
+    #region Controllo delle dimensioni
 
     /// <summary>
     /// Controlla che la superficie stia sull'ala e abbia dimensioni costruibili.
@@ -126,6 +136,8 @@ public sealed record SuperficieMobile(
 
         return problemi;
     }
+
+    #endregion
 
     /// <inheritdoc />
     public override string ToString() =>

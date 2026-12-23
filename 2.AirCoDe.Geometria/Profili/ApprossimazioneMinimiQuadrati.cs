@@ -21,14 +21,14 @@ namespace AirCoDe.Geometria.Profili;
 /// </remarks>
 internal static class ApprossimazioneMinimiQuadrati
 {
-    #region Costanti
+    #region Grado della curva
 
     /// <summary>Grado della curva: cubica, quindi C2 e curvatura continua.</summary>
     private const int Grado = 3;
 
     #endregion
 
-    #region Metodo pubblico
+    #region Approssimazione di un ramo del profilo
 
     /// <summary>
     /// Restituisce la cubica ai minimi quadrati, oppure null se i punti non bastano.
@@ -54,7 +54,7 @@ internal static class ApprossimazioneMinimiQuadrati
 
     #endregion
 
-    #region Parametri e nodi
+    #region Parametri dei punti e vettore dei nodi
 
     /// <summary>Parametri in [0, 1] con il metodo centripeto; null se i punti coincidono tutti.</summary>
     private static double[]? ParametriCentripeti(IReadOnlyList<Point3d> punti)
@@ -117,17 +117,17 @@ internal static class ApprossimazioneMinimiQuadrati
             // Residuo: il punto meno il contributo dei due estremi gia noti.
             Vector3d residuo = punti[riga] - basi[0] * primo - basi[^1] * (Vector3d)ultimo;
 
-            for (int a = 0; a < incognite; a++)
+            for (int incognita = 0; incognita < incognite; incognita++)
             {
-                double baseA = basi[a + 1];
-                if (baseA == 0.0)
+                double baseIncognita = basi[incognita + 1];
+                if (baseIncognita == 0.0)
                     continue;
 
-                terminiNoti[a, 0] += baseA * residuo.X;
-                terminiNoti[a, 1] += baseA * residuo.Y;
-                terminiNoti[a, 2] += baseA * residuo.Z;
-                for (int b = 0; b < incognite; b++)
-                    matrice[a, b] += baseA * basi[b + 1];
+                terminiNoti[incognita, 0] += baseIncognita * residuo.X;
+                terminiNoti[incognita, 1] += baseIncognita * residuo.Y;
+                terminiNoti[incognita, 2] += baseIncognita * residuo.Z;
+                for (int altraIncognita = 0; altraIncognita < incognite; altraIncognita++)
+                    matrice[incognita, altraIncognita] += baseIncognita * basi[altraIncognita + 1];
             }
         }
 
@@ -137,19 +137,19 @@ internal static class ApprossimazioneMinimiQuadrati
         Point3d[] puntiControllo = new Point3d[numeroPuntiControllo];
         puntiControllo[0] = primo;
         puntiControllo[^1] = ultimo;
-        for (int a = 0; a < incognite; a++)
-            puntiControllo[a + 1] = new Point3d(terminiNoti[a, 0], terminiNoti[a, 1], terminiNoti[a, 2]);
+        for (int incognita = 0; incognita < incognite; incognita++)
+            puntiControllo[incognita + 1] = new Point3d(terminiNoti[incognita, 0], terminiNoti[incognita, 1], terminiNoti[incognita, 2]);
 
         return puntiControllo;
     }
 
     /// <summary>
-    /// Valori delle funzioni base B-spline di grado 3 in u (Cox-de Boor), una per punto di controllo.
+    /// Valori delle funzioni base B-spline di grado 3 nel parametro dato (Cox-de Boor), una per punto di controllo.
     /// </summary>
-    private static double[] FunzioniBase(double u, double[] nodi, int numeroPuntiControllo)
+    private static double[] FunzioniBase(double parametro, double[] nodi, int numeroPuntiControllo)
     {
         double[] basi = new double[numeroPuntiControllo];
-        int campata = TrovaCampata(u, nodi, numeroPuntiControllo);
+        int campata = TrovaCampata(parametro, nodi, numeroPuntiControllo);
 
         // Algoritmo A2.2 di Piegl e Tiller: le Grado+1 basi non nulle nella campata.
         double[] nonNulle = new double[Grado + 1];
@@ -158,14 +158,14 @@ internal static class ApprossimazioneMinimiQuadrati
         nonNulle[0] = 1.0;
         for (int j = 1; j <= Grado; j++)
         {
-            sinistra[j] = u - nodi[campata + 1 - j];
-            destra[j] = nodi[campata + j] - u;
+            sinistra[j] = parametro - nodi[campata + 1 - j];
+            destra[j] = nodi[campata + j] - parametro;
             double salvato = 0.0;
-            for (int r = 0; r < j; r++)
+            for (int k = 0; k < j; k++)
             {
-                double termine = nonNulle[r] / (destra[r + 1] + sinistra[j - r]);
-                nonNulle[r] = salvato + destra[r + 1] * termine;
-                salvato = sinistra[j - r] * termine;
+                double termine = nonNulle[k] / (destra[k + 1] + sinistra[j - k]);
+                nonNulle[k] = salvato + destra[k + 1] * termine;
+                salvato = sinistra[j - k] * termine;
             }
             nonNulle[j] = salvato;
         }
@@ -176,15 +176,15 @@ internal static class ApprossimazioneMinimiQuadrati
         return basi;
     }
 
-    /// <summary>Indice della campata di nodi che contiene u (algoritmo A2.1).</summary>
-    private static int TrovaCampata(double u, double[] nodi, int numeroPuntiControllo)
+    /// <summary>Indice della campata di nodi che contiene il parametro (algoritmo A2.1).</summary>
+    private static int TrovaCampata(double parametro, double[] nodi, int numeroPuntiControllo)
     {
         int ultima = numeroPuntiControllo - 1;
-        if (u >= nodi[ultima + 1])
+        if (parametro >= nodi[ultima + 1])
             return ultima;
 
         int campata = Grado;
-        while (campata < ultima && u >= nodi[campata + 1])
+        while (campata < ultima && parametro >= nodi[campata + 1])
             campata++;
 
         return campata;

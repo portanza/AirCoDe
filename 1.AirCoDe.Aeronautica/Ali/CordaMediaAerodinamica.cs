@@ -33,7 +33,7 @@ public sealed record CordaMediaAerodinamica(
     /* Distanza in pianta della MAC dalla sezione di radice, lungo l'apertura. */
     double StazioneApertura)
 {
-    #region Punti derivati
+    #region Bordo d'uscita, quarto di corda e centro aerodinamico
 
     /// <summary>Bordo d'uscita della MAC.</summary>
     public Punto3D BordoUscita => BordoEntrata.Trasla(Direzione, Lunghezza);
@@ -53,7 +53,7 @@ public sealed record CordaMediaAerodinamica(
 
     #endregion
 
-    #region Calcolo
+    #region Calcolo della corda media per integrazione sui tratti
 
     /// <summary>
     /// Calcola la MAC integrando tratto per tratto.
@@ -62,8 +62,8 @@ public sealed record CordaMediaAerodinamica(
     /// Input: sezioni della semiala destra, dalla radice (almeno due), e direzione dell'apertura
     /// della superficie (<see cref="DefinizioneAla.AsseApertura"/>: Y per un'ala, Z per una deriva).
     /// Output: la MAC collocata. L'apertura "in pianta" di ogni tratto e la sua proiezione
-    /// sull'asse dell'apertura: per l'ala e la proiezione su Y, per la deriva l'altezza. Su ogni tratto corda, bordo d'entrata e vettore corda
-    /// variano in modo lineare con y, quindi gli integrali sono esatti:
+    /// sull'asse dell'apertura: per l'ala e la proiezione su Y, per la deriva l'altezza. Su ogni tratto
+    /// corda, bordo d'entrata e vettore corda variano in modo lineare con y, quindi gli integrali sono esatti:
     ///   integrale di c f dy = bp [c0 f0 / 3 + (c0 f1 + c1 f0) / 6 + c1 f1 / 3]
     /// con bp apertura del tratto in pianta.
     /// </remarks>
@@ -98,18 +98,18 @@ public sealed record CordaMediaAerodinamica(
             throw new ArgumentException("La semiala non ha superficie in pianta.", nameof(sezioni));
 
         Vettore3D bordoEntrata = Scala(integraleBordoEntrata, 1.0 / superficie);
-        Punto3D bordoEntrataMac = new(bordoEntrata.X, bordoEntrata.Y, bordoEntrata.Z);
+        Punto3D bordoEntrataCordaMedia = new(bordoEntrata.X, bordoEntrata.Y, bordoEntrata.Z);
 
         return new CordaMediaAerodinamica(
-            bordoEntrataMac,
+            bordoEntrataCordaMedia,
             integraleVettoreCorda.Normalizza(),
             integraleCordaQuadra / superficie,
-            Math.Abs(Proiezione(bordoEntrataMac, sezioni[0].BordoEntrata, asseApertura)));
+            Math.Abs(Proiezione(bordoEntrataCordaMedia, sezioni[0].BordoEntrata, asseApertura)));
     }
 
     #endregion
 
-    #region Appoggio
+    #region Integrali sul tratto e operazioni sui vettori
 
     /// <summary>Integrale su un tratto di c(t) f(t), con c e f lineari fra gli estremi.</summary>
     private static Vettore3D IntegralePesato(double c0, double c1, Vettore3D f0, Vettore3D f1, double aperturaPianta)
@@ -120,18 +120,18 @@ public sealed record CordaMediaAerodinamica(
         return Somma(Scala(f0, peso00), Scala(f1, peso11));
     }
 
-    /// <summary>Componente del segmento da <paramref name="da"/> ad <paramref name="a"/> lungo l'asse (versore).</summary>
-    private static double Proiezione(Punto3D a, Punto3D da, Vettore3D asse)
+    /// <summary>Componente del segmento da <paramref name="partenza"/> ad <paramref name="arrivo"/> lungo l'asse (versore).</summary>
+    private static double Proiezione(Punto3D arrivo, Punto3D partenza, Vettore3D asse)
     {
         Vettore3D versore = asse.Normalizza();
-        return (a.X - da.X) * versore.X + (a.Y - da.Y) * versore.Y + (a.Z - da.Z) * versore.Z;
+        return (arrivo.X - partenza.X) * versore.X + (arrivo.Y - partenza.Y) * versore.Y + (arrivo.Z - partenza.Z) * versore.Z;
     }
 
     private static Vettore3D AVettore(Punto3D punto) => new(punto.X, punto.Y, punto.Z);
 
-    private static Vettore3D Somma(Vettore3D a, Vettore3D b) => new(a.X + b.X, a.Y + b.Y, a.Z + b.Z);
+    private static Vettore3D Somma(Vettore3D primo, Vettore3D secondo) => new(primo.X + secondo.X, primo.Y + secondo.Y, primo.Z + secondo.Z);
 
-    private static Vettore3D Scala(Vettore3D v, double k) => new(v.X * k, v.Y * k, v.Z * k);
+    private static Vettore3D Scala(Vettore3D vettore, double fattore) => new(vettore.X * fattore, vettore.Y * fattore, vettore.Z * fattore);
 
     #endregion
 }

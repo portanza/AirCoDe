@@ -11,7 +11,7 @@ namespace AirCoDe.Interfaccia;
 /// Pattern: COMPOSIZIONE. Lo stesso disegno serve alla finestra (<see cref="PannelloDiagramma"/>, che aggiunge il
 /// mouse) e al componente sul canvas (<see cref="AttributiDiagrammi"/>): un solo codice, due posti (DRY).
 /// Input: il diagramma e le dimensioni del rettangolo, con l'angolo in alto a sinistra in (0, 0).
-/// Tiene una FINESTRA DATI (xMin..xMax, yMin..yMax): ogni punto si converte in pixel con <see cref="ASchermo"/>;
+/// Tiene una FINESTRA DATI (xMinimo..xMassimo, yMinimo..yMassimo): ogni punto si converte in pixel con <see cref="ASchermo"/>;
 /// zoom e spostamento cambiano solo la finestra dati.
 /// </remarks>
 public sealed class DisegnoDiagramma
@@ -42,12 +42,12 @@ public sealed class DisegnoDiagramma
 
     #endregion
 
-    #region Stato
+    #region Diagramma, dimensioni e finestra dati visibile
 
     private Diagramma? _diagramma;
 
     /* Finestra dati visibile. */
-    private double _xMin, _xMax, _yMin, _yMax;
+    private double _xMinimo, _xMassimo, _yMinimo, _yMassimo;
 
     /* Voci della legenda con la loro posizione, e altezza del bordo alto che le contiene. */
     private readonly List<(SerieDiagramma? Serie, PointF Posizione)> _legenda = [];
@@ -78,12 +78,12 @@ public sealed class DisegnoDiagramma
         }
     }
 
-    private float Width => _dimensioni.Width;
-    private float Height => _dimensioni.Height;
+    private float Larghezza => _dimensioni.Width;
+    private float Altezza => _dimensioni.Height;
 
     #endregion
 
-    #region Vista
+    #region Adattamento, zoom e spostamento della vista
 
     /// <summary>Finestra dati che contiene tutte le curve e i punti, con un 5% di margine.</summary>
     /// <remarks>
@@ -101,36 +101,36 @@ public sealed class DisegnoDiagramma
             .SelectMany(serie => serie.Punti);
         if (!riduci)
             tutti = tutti.Concat(_diagramma.PuntiNotevoli.Select(notevole => notevole.Punto));
-        PuntoDiagramma[] punti = [.. tutti.Where(p => double.IsFinite(p.X) && double.IsFinite(p.Y))];
+        PuntoDiagramma[] punti = [.. tutti.Where(punto => double.IsFinite(punto.X) && double.IsFinite(punto.Y))];
         if (_diagramma.PuntoEsercizio is PuntoDiagramma esercizio && double.IsFinite(esercizio.X) && double.IsFinite(esercizio.Y)
-            && (!soloCalcolati || punti.Length == 0 || (Math.Abs(esercizio.X) <= 3.0 * punti.Max(p => Math.Abs(p.X)) && Math.Abs(esercizio.Y) <= 3.0 * punti.Max(p => Math.Abs(p.Y)))))
+            && (!soloCalcolati || punti.Length == 0 || (Math.Abs(esercizio.X) <= 3.0 * punti.Max(punto => Math.Abs(punto.X)) && Math.Abs(esercizio.Y) <= 3.0 * punti.Max(punto => Math.Abs(punto.Y)))))
             punti = [.. punti, esercizio];
         if (punti.Length == 0) return;
 
         // L'origine resta sempre visibile: tutti questi diagrammi si leggono a partire da 0.
-        double xMin = Math.Min(0, punti.Min(p => p.X)), xMax = Math.Max(0, punti.Max(p => p.X));
-        double yMin = Math.Min(0, punti.Min(p => p.Y)), yMax = Math.Max(0, punti.Max(p => p.Y));
-        double dx = Math.Max(xMax - xMin, 1e-9) * 0.05, dy = Math.Max(yMax - yMin, 1e-9) * 0.05;
-        (_xMin, _xMax, _yMin, _yMax) = (xMin - dx, xMax + dx, yMin - dy, yMax + dy);
+        double xMinimo = Math.Min(0, punti.Min(punto => punto.X)), xMassimo = Math.Max(0, punti.Max(punto => punto.X));
+        double yMinimo = Math.Min(0, punti.Min(punto => punto.Y)), yMassimo = Math.Max(0, punti.Max(punto => punto.Y));
+        double margineX = Math.Max(xMassimo - xMinimo, 1e-9) * 0.05, margineY = Math.Max(yMassimo - yMinimo, 1e-9) * 0.05;
+        (_xMinimo, _xMassimo, _yMinimo, _yMassimo) = (xMinimo - margineX, xMassimo + margineX, yMinimo - margineY, yMassimo + margineY);
     }
 
     /// <summary>Zoom attorno a un punto del disegno, che resta fermo; si puo limitare a un solo asse.</summary>
     public void Zoom(PointF centro, double fattore, bool soloX, bool soloY)
     {
-        (double cx, double cy) = ADati(centro);
+        (double centroX, double centroY) = ADati(centro);
         if (!soloY)
-            (_xMin, _xMax) = (cx + (_xMin - cx) * fattore, cx + (_xMax - cx) * fattore);
+            (_xMinimo, _xMassimo) = (centroX + (_xMinimo - centroX) * fattore, centroX + (_xMassimo - centroX) * fattore);
         if (!soloX)
-            (_yMin, _yMax) = (cy + (_yMin - cy) * fattore, cy + (_yMax - cy) * fattore);
+            (_yMinimo, _yMassimo) = (centroY + (_yMinimo - centroY) * fattore, centroY + (_yMassimo - centroY) * fattore);
     }
 
-    /// <summary>Sposta la vista: il dato che stava in <paramref name="da"/> va in <paramref name="a"/>.</summary>
-    public void Sposta(PointF da, PointF a)
+    /// <summary>Sposta la vista: il dato che stava in <paramref name="partenza"/> va in <paramref name="arrivo"/>.</summary>
+    public void Sposta(PointF partenza, PointF arrivo)
     {
-        (double x0, double y0) = ADati(da);
-        (double x1, double y1) = ADati(a);
-        (_xMin, _xMax) = (_xMin - (x1 - x0), _xMax - (x1 - x0));
-        (_yMin, _yMax) = (_yMin - (y1 - y0), _yMax - (y1 - y0));
+        (double xPartenza, double yPartenza) = ADati(partenza);
+        (double xArrivo, double yArrivo) = ADati(arrivo);
+        (_xMinimo, _xMassimo) = (_xMinimo - (xArrivo - xPartenza), _xMassimo - (xArrivo - xPartenza));
+        (_yMinimo, _yMassimo) = (_yMinimo - (yArrivo - yPartenza), _yMassimo - (yArrivo - yPartenza));
     }
 
     #endregion
@@ -139,32 +139,32 @@ public sealed class DisegnoDiagramma
 
     private RectangleF AreaGrafico => new(
         MargineSinistro, _margineAlto,
-        Math.Max(10, Width - MargineSinistro - MargineDestro),
-        Math.Max(10, Height - _margineAlto - MargineBasso));
+        Math.Max(10, Larghezza - MargineSinistro - MargineDestro),
+        Math.Max(10, Altezza - _margineAlto - MargineBasso));
 
     /// <summary>Punto dati -> pixel. Con l'asse Y verso il basso (odografa) la Y si ribalta.</summary>
     private PointF ASchermo(double x, double y)
     {
         RectangleF area = AreaGrafico;
-        double fx = (x - _xMin) / (_xMax - _xMin);
-        double fy = (y - _yMin) / (_yMax - _yMin);
-        if (_diagramma?.AsseYVersoIlBasso != true) fy = 1 - fy;
-        return new PointF((float)(area.X + fx * area.Width), (float)(area.Y + fy * area.Height));
+        double frazioneX = (x - _xMinimo) / (_xMassimo - _xMinimo);
+        double frazioneY = (y - _yMinimo) / (_yMassimo - _yMinimo);
+        if (_diagramma?.AsseYVersoIlBasso != true) frazioneY = 1 - frazioneY;
+        return new PointF((float)(area.X + frazioneX * area.Width), (float)(area.Y + frazioneY * area.Height));
     }
 
     /// <summary>Pixel -> punto dati (inversa di <see cref="ASchermo"/>).</summary>
     private (double X, double Y) ADati(PointF pixel)
     {
         RectangleF area = AreaGrafico;
-        double fx = (pixel.X - area.X) / area.Width;
-        double fy = (pixel.Y - area.Y) / area.Height;
-        if (_diagramma?.AsseYVersoIlBasso != true) fy = 1 - fy;
-        return (_xMin + fx * (_xMax - _xMin), _yMin + fy * (_yMax - _yMin));
+        double frazioneX = (pixel.X - area.X) / area.Width;
+        double frazioneY = (pixel.Y - area.Y) / area.Height;
+        if (_diagramma?.AsseYVersoIlBasso != true) frazioneY = 1 - frazioneY;
+        return (_xMinimo + frazioneX * (_xMassimo - _xMinimo), _yMinimo + frazioneY * (_yMassimo - _yMinimo));
     }
 
     #endregion
 
-    #region Disegno
+    #region Ordine del disegno
 
     /// <summary>Disegna tutto, da (0, 0) a <see cref="Dimensioni"/>.</summary>
     /// <remarks>
@@ -172,81 +172,89 @@ public sealed class DisegnoDiagramma
     /// Le curve si tagliano al bordo del grafico con il calcolo (<see cref="Taglia"/>) e non con il ritaglio di Eto,
     /// che sul canvas di Grasshopper toglierebbe quello del canvas.
     /// </remarks>
-    public void Disegna(Graphics g, PointF? mouse, bool avviso)
+    public void Disegna(Graphics grafica, PointF? mouse, bool avviso)
     {
-        g.AntiAlias = true;
-        g.FillRectangle(Sfondo, 0, 0, Width, Height);
+        grafica.AntiAlias = true;
+        grafica.FillRectangle(Sfondo, 0, 0, Larghezza, Altezza);
 
         if (_diagramma is null)
         {
-            g.DrawText(Carattere, ColoreTesto, 20, 20, "No data");
+            grafica.DrawText(Carattere, ColoreTesto, 20, 20, "No data");
             return;
         }
 
-        DisegnaGrigliaEAssi(g);
+        DisegnaGrigliaEAssi(grafica);
 
 
         foreach (SerieDiagramma serie in _diagramma.Serie)
-            DisegnaSerie(g, serie);
+            DisegnaSerie(grafica, serie);
         List<RectangleF> nomi = [];
         foreach (PuntoNotevoleDiagramma notevole in _diagramma.PuntiNotevoli)
-            DisegnaNotevole(g, notevole, nomi);
+            DisegnaNotevole(grafica, notevole, nomi);
         if (_diagramma.PuntoEsercizio is PuntoDiagramma esercizio)
-            DisegnaEsercizio(g, esercizio);
+            DisegnaEsercizio(grafica, esercizio);
 
-        DisegnaTitoloELegenda(g);
-        if (avviso) DisegnaAvviso(g);
-        if (mouse is PointF posizione) DisegnaMouse(g, posizione);
+        DisegnaTitoloELegenda(grafica);
+        if (avviso) DisegnaAvviso(grafica);
+        if (mouse is PointF posizione) DisegnaMouse(grafica, posizione);
     }
 
+    #endregion
+
+    #region Griglia e assi
+
     /// <summary>Griglia, assi con tacche e numeri, nomi degli assi.</summary>
-    private void DisegnaGrigliaEAssi(Graphics g)
+    private void DisegnaGrigliaEAssi(Graphics grafica)
     {
         RectangleF area = AreaGrafico;
         Diagramma diagramma = _diagramma!;
 
-        foreach (double x in Tacche(_xMin, _xMax, area.Width / 90))
+        foreach (double x in Tacche(_xMinimo, _xMassimo, area.Width / 90))
         {
-            PointF p = ASchermo(x, _yMin);
-            g.DrawLine(ColoreGriglia, p.X, area.Top, p.X, area.Bottom);
+            PointF posizione = ASchermo(x, _yMinimo);
+            grafica.DrawLine(ColoreGriglia, posizione.X, area.Top, posizione.X, area.Bottom);
             string testo = Numero(x);
-            SizeF misura = g.MeasureString(Carattere, testo);
-            g.DrawText(Carattere, ColoreTesto, p.X - misura.Width / 2, area.Bottom + 4, testo);
+            SizeF misura = grafica.MeasureString(Carattere, testo);
+            grafica.DrawText(Carattere, ColoreTesto, posizione.X - misura.Width / 2, area.Bottom + 4, testo);
         }
 
-        foreach (double y in Tacche(_yMin, _yMax, area.Height / 45))
+        foreach (double y in Tacche(_yMinimo, _yMassimo, area.Height / 45))
         {
-            PointF p = ASchermo(_xMin, y);
-            g.DrawLine(ColoreGriglia, area.Left, p.Y, area.Right, p.Y);
+            PointF posizione = ASchermo(_xMinimo, y);
+            grafica.DrawLine(ColoreGriglia, area.Left, posizione.Y, area.Right, posizione.Y);
             string testo = Numero(y);
-            SizeF misura = g.MeasureString(Carattere, testo);
-            g.DrawText(Carattere, ColoreTesto, area.Left - misura.Width - 6, p.Y - misura.Height / 2, testo);
+            SizeF misura = grafica.MeasureString(Carattere, testo);
+            grafica.DrawText(Carattere, ColoreTesto, area.Left - misura.Width - 6, posizione.Y - misura.Height / 2, testo);
         }
 
         // Assi per l'origine (se visibile), altrimenti il bordo dell'area.
         PointF origine = ASchermo(0, 0);
         float xAsse = Math.Clamp(origine.X, area.Left, area.Right);
         float yAsse = Math.Clamp(origine.Y, area.Top, area.Bottom);
-        g.DrawLine(ColoreAssi, area.Left, yAsse, area.Right, yAsse);
-        g.DrawLine(ColoreAssi, xAsse, area.Top, xAsse, area.Bottom);
-        g.DrawRectangle(ColoreAssi, area);
+        grafica.DrawLine(ColoreAssi, area.Left, yAsse, area.Right, yAsse);
+        grafica.DrawLine(ColoreAssi, xAsse, area.Top, xAsse, area.Bottom);
+        grafica.DrawRectangle(ColoreAssi, area);
 
-        SizeF misuraX = g.MeasureString(Carattere, diagramma.AsseX);
-        g.DrawText(Carattere, ColoreTesto, area.Right - misuraX.Width, area.Bottom + 22, diagramma.AsseX);
-        g.DrawText(Carattere, ColoreTesto, 6, area.Top - 18, diagramma.AsseY);
+        SizeF misuraX = grafica.MeasureString(Carattere, diagramma.AsseX);
+        grafica.DrawText(Carattere, ColoreTesto, area.Right - misuraX.Width, area.Bottom + 22, diagramma.AsseX);
+        grafica.DrawText(Carattere, ColoreTesto, 6, area.Top - 18, diagramma.AsseY);
     }
 
+    #endregion
+
+    #region Curve e punti calcolati, tagliati al bordo del grafico
+
     /// <summary>Spezzata della serie, con colore e tratto del suo ruolo; i punti calcolati come cerchietti.</summary>
-    private void DisegnaSerie(Graphics g, SerieDiagramma serie)
+    private void DisegnaSerie(Graphics grafica, SerieDiagramma serie)
     {
         if (serie.Ruolo == RuoloSerie.PuntiCalcolati)
         {
             foreach (PuntoDiagramma punto in serie.Punti)
             {
                 if (!double.IsFinite(punto.X) || !double.IsFinite(punto.Y)) continue;
-                PointF p = ASchermo(punto.X, punto.Y);
-                if (!Visibile(p)) continue;
-                g.DrawEllipse(ColorePuntiCalcolati, p.X - 3.5f, p.Y - 3.5f, 7, 7);
+                PointF posizione = ASchermo(punto.X, punto.Y);
+                if (!Visibile(posizione)) continue;
+                grafica.DrawEllipse(ColorePuntiCalcolati, posizione.X - 3.5f, posizione.Y - 3.5f, 7, 7);
             }
             return;
         }
@@ -254,89 +262,98 @@ public sealed class DisegnoDiagramma
         using Pen penna = PennaDi(serie.Ruolo);
         for (int i = 1; i < serie.Punti.Count; i++)
         {
-            PuntoDiagramma a = serie.Punti[i - 1], b = serie.Punti[i];
-            if (!double.IsFinite(a.Y) || !double.IsFinite(b.Y)) continue;
-            PointF inizio = ASchermo(a.X, a.Y), fine = ASchermo(b.X, b.Y);
-            if (Taglia(ref inizio, ref fine)) g.DrawLine(penna, inizio, fine);
+            PuntoDiagramma precedente = serie.Punti[i - 1], successivo = serie.Punti[i];
+            if (!double.IsFinite(precedente.Y) || !double.IsFinite(successivo.Y)) continue;
+            PointF inizio = ASchermo(precedente.X, precedente.Y), fine = ASchermo(successivo.X, successivo.Y);
+            if (Taglia(ref inizio, ref fine)) grafica.DrawLine(penna, inizio, fine);
         }
     }
 
     /// <summary>Il punto sta nel grafico (un pixel di tolleranza sul bordo).</summary>
-    private bool Visibile(PointF p)
+    private bool Visibile(PointF posizione)
     {
         RectangleF area = AreaGrafico;
-        return p.X >= area.Left - 1 && p.X <= area.Right + 1 && p.Y >= area.Top - 1 && p.Y <= area.Bottom + 1;
+        return posizione.X >= area.Left - 1 && posizione.X <= area.Right + 1 && posizione.Y >= area.Top - 1 && posizione.Y <= area.Bottom + 1;
     }
 
     /// <summary>Accorcia il segmento alla parte dentro il grafico (Liang-Barsky); false se e tutto fuori.</summary>
-    private bool Taglia(ref PointF a, ref PointF b)
+    private bool Taglia(ref PointF inizio, ref PointF fine)
     {
         RectangleF area = AreaGrafico;
-        double dx = b.X - a.X, dy = b.Y - a.Y, da = 0.0, fino = 1.0;
-        foreach ((double p, double q) in new[] { (-dx, (double)a.X - area.Left), (dx, (double)area.Right - a.X), (-dy, (double)a.Y - area.Top), (dy, (double)area.Bottom - a.Y) })
+        double differenzaX = fine.X - inizio.X, differenzaY = fine.Y - inizio.Y, parametroInizio = 0.0, parametroFine = 1.0;
+        /* Ogni bordo restringe il tratto visibile: direzione negativa = il segmento entra, positiva = esce. */
+        foreach ((double direzione, double distanza) in new[] { (-differenzaX, (double)inizio.X - area.Left), (differenzaX, (double)area.Right - inizio.X), (-differenzaY, (double)inizio.Y - area.Top), (differenzaY, (double)area.Bottom - inizio.Y) })
         {
-            if (p == 0.0)
+            if (direzione == 0.0)
             {
-                if (q < 0.0) return false;
+                if (distanza < 0.0) return false;
                 continue;
             }
-            if (p < 0.0) da = Math.Max(da, q / p);
-            else fino = Math.Min(fino, q / p);
+            if (direzione < 0.0) parametroInizio = Math.Max(parametroInizio, distanza / direzione);
+            else parametroFine = Math.Min(parametroFine, distanza / direzione);
         }
-        if (!(da <= fino)) return false;
+        if (!(parametroInizio <= parametroFine)) return false;
 
-        (a, b) = (new PointF((float)(a.X + da * dx), (float)(a.Y + da * dy)), new PointF((float)(a.X + fino * dx), (float)(a.Y + fino * dy)));
+        (inizio, fine) = (new PointF((float)(inizio.X + parametroInizio * differenzaX), (float)(inizio.Y + parametroInizio * differenzaY)), new PointF((float)(inizio.X + parametroFine * differenzaX), (float)(inizio.Y + parametroFine * differenzaY)));
         return true;
     }
 
-    /// <summary>Pallino nero con il nome accanto, nel primo posto libero dai nomi gia scritti e dentro il riquadro.</summary>
-    private void DisegnaNotevole(Graphics g, PuntoNotevoleDiagramma notevole, List<RectangleF> nomi)
-    {
-        PointF p = ASchermo(notevole.Punto.X, notevole.Punto.Y);
-        if (!Visibile(p)) return;
-        g.FillEllipse(ColoreNotevole, p.X - RaggioPunto, p.Y - RaggioPunto, 2 * RaggioPunto, 2 * RaggioPunto);
+    #endregion
 
-        SizeF misura = g.MeasureString(Carattere, notevole.Nome);
-        float destra = p.X + 7, sinistra = p.X - 7 - misura.Width, sopra = p.Y - 16, sotto = p.Y + 3;
+    #region Punti notevoli e punto di lavoro
+
+    /// <summary>Pallino nero con il nome accanto, nel primo posto libero dai nomi gia scritti e dentro il riquadro.</summary>
+    private void DisegnaNotevole(Graphics grafica, PuntoNotevoleDiagramma notevole, List<RectangleF> nomi)
+    {
+        PointF posizione = ASchermo(notevole.Punto.X, notevole.Punto.Y);
+        if (!Visibile(posizione)) return;
+        grafica.FillEllipse(ColoreNotevole, posizione.X - RaggioPunto, posizione.Y - RaggioPunto, 2 * RaggioPunto, 2 * RaggioPunto);
+
+        SizeF misura = grafica.MeasureString(Carattere, notevole.Nome);
+        float destra = posizione.X + 7, sinistra = posizione.X - 7 - misura.Width, sopra = posizione.Y - 16, sotto = posizione.Y + 3;
         RectangleF[] posti = [.. new[] { new PointF(destra, sopra), new(destra, sotto), new(sinistra, sopra), new(sinistra, sotto), new(destra, sopra - 15), new(destra, sotto + 15), new(sinistra, sopra - 15), new(sinistra, sotto + 15) }
-            .Select(angolo => new RectangleF(angolo, misura)).Where(posto => posto.Left >= 2 && posto.Right <= Width - 2)];
+            .Select(angolo => new RectangleF(angolo, misura)).Where(posto => posto.Left >= 2 && posto.Right <= Larghezza - 2)];
         RectangleF scelto = posti.Where(posto => !nomi.Any(nome => nome.Intersects(posto))).Append(posti.Length > 0 ? posti[0] : new RectangleF(new PointF(destra, sopra), misura)).First();
         nomi.Add(scelto);
-        g.DrawText(Carattere, ColoreNotevole, scelto.X, scelto.Y, notevole.Nome);
+        grafica.DrawText(Carattere, ColoreNotevole, scelto.X, scelto.Y, notevole.Nome);
     }
 
     /// <summary>Punto di lavoro: cerchio rosso pieno con anello, piu grande dei punti notevoli.</summary>
-    private void DisegnaEsercizio(Graphics g, PuntoDiagramma esercizio)
+    private void DisegnaEsercizio(Graphics grafica, PuntoDiagramma esercizio)
     {
-        PointF p = ASchermo(esercizio.X, esercizio.Y);
-        if (!Visibile(p)) return;
+        PointF posizione = ASchermo(esercizio.X, esercizio.Y);
+        if (!Visibile(posizione)) return;
         const float raggio = 6;
-        g.FillEllipse(ColoreEsercizio, p.X - raggio, p.Y - raggio, 2 * raggio, 2 * raggio);
-        g.DrawEllipse(ColoreEsercizio, p.X - raggio - 3, p.Y - raggio - 3, 2 * raggio + 6, 2 * raggio + 6);
+        grafica.FillEllipse(ColoreEsercizio, posizione.X - raggio, posizione.Y - raggio, 2 * raggio, 2 * raggio);
+        grafica.DrawEllipse(ColoreEsercizio, posizione.X - raggio - 3, posizione.Y - raggio - 3, 2 * raggio + 6, 2 * raggio + 6);
     }
 
+    #endregion
+
+    #region Titolo e legenda
+
     /// <summary>Titolo in alto a sinistra e legenda delle serie sotto il titolo.</summary>
-    private void DisegnaTitoloELegenda(Graphics g)
+    private void DisegnaTitoloELegenda(Graphics grafica)
     {
         Diagramma diagramma = _diagramma!;
-        g.DrawText(CarattereTitolo, ColoreTesto, MargineSinistro, 6, diagramma.Titolo);
+        grafica.DrawText(CarattereTitolo, ColoreTesto, MargineSinistro, 6, diagramma.Titolo);
 
-        foreach ((SerieDiagramma? serie, PointF p) in _legenda)
+        foreach ((SerieDiagramma? serie, PointF posizione) in _legenda)
         {
             if (serie is null)
             {
-                g.FillEllipse(ColoreEsercizio, p.X + 6, p.Y + 2, 10, 10);
+                grafica.FillEllipse(ColoreEsercizio, posizione.X + 6, posizione.Y + 2, 10, 10);
             }
             else if (serie.Ruolo == RuoloSerie.PuntiCalcolati)
             {
-                g.DrawEllipse(ColorePuntiCalcolati, p.X + 7.5f, p.Y + 3.5f, 7, 7);
+                grafica.DrawEllipse(ColorePuntiCalcolati, posizione.X + 7.5f, posizione.Y + 3.5f, 7, 7);
             }
             else
             {
                 using Pen penna = PennaDi(serie.Ruolo);
-                g.DrawLine(penna, p.X, p.Y + 7, p.X + 22, p.Y + 7);
+                grafica.DrawLine(penna, posizione.X, posizione.Y + 7, posizione.X + 22, posizione.Y + 7);
             }
-            g.DrawText(Carattere, ColoreTesto, p.X + SimboloLegenda, p.Y, serie?.Nome ?? NomeEsercizio);
+            grafica.DrawText(Carattere, ColoreTesto, posizione.X + SimboloLegenda, posizione.Y, serie?.Nome ?? NomeEsercizio);
         }
     }
 
@@ -355,7 +372,7 @@ public sealed class DisegnoDiagramma
         foreach (SerieDiagramma? serie in _diagramma.PuntoEsercizio is null ? voci : voci.Append(null))
         {
             float larghezza = SimboloLegenda + Carattere.MeasureString(serie?.Nome ?? NomeEsercizio).Width;
-            if (x > MargineSinistro && x + larghezza > Width - MargineDestro)
+            if (x > MargineSinistro && x + larghezza > Larghezza - MargineDestro)
                 (x, y) = (MargineSinistro, y + RigaLegenda);
             _legenda.Add((serie, new PointF(x, y)));
             x += larghezza + 18;
@@ -363,48 +380,56 @@ public sealed class DisegnoDiagramma
         _margineAlto = MargineAlto + y - 30;
     }
 
+    #endregion
+
+    #region Avviso lampeggiante e valori sotto il cursore
+
     /// <summary>
     /// Avviso lampeggiante in alto a destra (punto notevole raggiunto, limite superato); in basso a sinistra se
     /// in alto coprirebbe il titolo.
     /// </summary>
-    private void DisegnaAvviso(Graphics g)
+    private void DisegnaAvviso(Graphics grafica)
     {
         string? avviso = _diagramma?.Avviso;
         if (string.IsNullOrEmpty(avviso)) return;
 
-        SizeF misura = g.MeasureString(CarattereAvviso, avviso);
-        float x = Width - MargineDestro - misura.Width - 12;
+        SizeF misura = grafica.MeasureString(CarattereAvviso, avviso);
+        float x = Larghezza - MargineDestro - misura.Width - 12;
         float y = 6;
-        if (x - 8 < MargineSinistro + g.MeasureString(CarattereTitolo, _diagramma!.Titolo).Width + 8)
-            (x, y) = (MargineSinistro, Height - misura.Height - 4);
-        g.FillRectangle(Color.FromArgb(255, 240, 225), x - 8, y - 2, misura.Width + 16, misura.Height + 4);
-        g.DrawRectangle(ColoreAvviso, x - 8, y - 2, misura.Width + 16, misura.Height + 4);
-        g.DrawText(CarattereAvviso, ColoreAvviso, x, y, avviso);
+        if (x - 8 < MargineSinistro + grafica.MeasureString(CarattereTitolo, _diagramma!.Titolo).Width + 8)
+            (x, y) = (MargineSinistro, Altezza - misura.Height - 4);
+        grafica.FillRectangle(Color.FromArgb(255, 240, 225), x - 8, y - 2, misura.Width + 16, misura.Height + 4);
+        grafica.DrawRectangle(ColoreAvviso, x - 8, y - 2, misura.Width + 16, misura.Height + 4);
+        grafica.DrawText(CarattereAvviso, ColoreAvviso, x, y, avviso);
     }
 
     /// <summary>Coordinate del cursore in basso a destra e riquadro con i valori del punto vicino.</summary>
-    private void DisegnaMouse(Graphics g, PointF mouse)
+    private void DisegnaMouse(Graphics grafica, PointF mouse)
     {
         if (_diagramma is null || !AreaGrafico.Contains(mouse)) return;
 
         (double x, double y) = ADati(mouse);
         string coordinate = $"{_diagramma!.AsseX} = {Numero(x)}   {_diagramma.AsseY} = {Numero(y)}";
-        SizeF misura = g.MeasureString(Carattere, coordinate);
-        g.DrawText(Carattere, ColoreTesto, Width - MargineDestro - misura.Width, Height - 18, coordinate);
+        SizeF misura = grafica.MeasureString(Carattere, coordinate);
+        grafica.DrawText(Carattere, ColoreTesto, Larghezza - MargineDestro - misura.Width, Altezza - 18, coordinate);
 
         if (PuntoVicino(mouse) is not PuntoDiagramma vicino) return;
 
-        PointF p = ASchermo(vicino.X, vicino.Y);
-        g.DrawEllipse(ColoreAssi, p.X - 7, p.Y - 7, 14, 14);
+        PointF posizione = ASchermo(vicino.X, vicino.Y);
+        grafica.DrawEllipse(ColoreAssi, posizione.X - 7, posizione.Y - 7, 14, 14);
 
-        SizeF riquadro = g.MeasureString(Carattere, vicino.Descrizione);
-        float rx = p.X + 14, ry = p.Y + 14;
-        if (rx + riquadro.Width + 12 > Width) rx = p.X - riquadro.Width - 26;
-        if (ry + riquadro.Height + 10 > Height) ry = p.Y - riquadro.Height - 24;
-        g.FillRectangle(Color.FromArgb(250, 250, 235), rx, ry, riquadro.Width + 12, riquadro.Height + 10);
-        g.DrawRectangle(ColoreAssi, rx, ry, riquadro.Width + 12, riquadro.Height + 10);
-        g.DrawText(Carattere, ColoreTesto, rx + 6, ry + 5, vicino.Descrizione);
+        SizeF riquadro = grafica.MeasureString(Carattere, vicino.Descrizione);
+        float riquadroX = posizione.X + 14, riquadroY = posizione.Y + 14;
+        if (riquadroX + riquadro.Width + 12 > Larghezza) riquadroX = posizione.X - riquadro.Width - 26;
+        if (riquadroY + riquadro.Height + 10 > Altezza) riquadroY = posizione.Y - riquadro.Height - 24;
+        grafica.FillRectangle(Color.FromArgb(250, 250, 235), riquadroX, riquadroY, riquadro.Width + 12, riquadro.Height + 10);
+        grafica.DrawRectangle(ColoreAssi, riquadroX, riquadroY, riquadro.Width + 12, riquadro.Height + 10);
+        grafica.DrawText(Carattere, ColoreTesto, riquadroX + 6, riquadroY + 5, vicino.Descrizione);
     }
+
+    #endregion
+
+    #region Colore e tratto delle curve
 
     /// <summary>Colore e tratto di ogni ruolo.</summary>
     private static Pen PennaDi(RuoloSerie ruolo) => ruolo switch
@@ -438,8 +463,8 @@ public sealed class DisegnoDiagramma
         float distanzaMinima = DistanzaAggancio;
         foreach (PuntoDiagramma punto in candidati)
         {
-            PointF p = ASchermo(punto.X, punto.Y);
-            float distanza = (float)Math.Sqrt((p.X - mouse.X) * (p.X - mouse.X) + (p.Y - mouse.Y) * (p.Y - mouse.Y));
+            PointF posizione = ASchermo(punto.X, punto.Y);
+            float distanza = (float)Math.Sqrt((posizione.X - mouse.X) * (posizione.X - mouse.X) + (posizione.Y - mouse.Y) * (posizione.Y - mouse.Y));
             if (distanza < distanzaMinima)
             {
                 distanzaMinima = distanza;

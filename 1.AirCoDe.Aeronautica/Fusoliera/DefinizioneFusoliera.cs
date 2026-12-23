@@ -31,6 +31,8 @@ public sealed record DefinizioneFusoliera(
     /* Sezioni dal naso alla coda, stazioni crescenti da 0 a Lunghezza. */
     IReadOnlyList<SezioneFusoliera> Sezioni)
 {
+    #region Controllo della fusoliera prima di costruirla in OpenVSP
+
     /// <summary>Scarto ammesso fra la prima e l'ultima stazione e 0 e la lunghezza, in frazione della lunghezza.</summary>
     public const double TolleranzaStazioni = 1e-6;
 
@@ -83,6 +85,8 @@ public sealed record DefinizioneFusoliera(
 
         return problemi;
     }
+
+    #endregion
 
     /// <summary>Riassunto leggibile, mostrato da Grasshopper quando si guarda il dato.</summary>
     public override string ToString()

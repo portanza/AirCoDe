@@ -15,7 +15,7 @@ namespace AirCoDe.Geometria.Aerodinamica;
 /// <remarks>
 /// Vettori: una linea per striscia, dal fuoco (c/4) della sezione verso l'alto, lunga
 /// Scala * cl c / cref. Distribuzione: la polilinea che unisce le punte dei vettori.
-/// Distribuzione, ellittica e nastro chiudono a zero sulle estremita (tip).
+/// Distribuzione, ellittica e nastro chiudono a zero sulle estremita.
 /// Ellittica: stessa costruzione con il carico ellittico di pari CL (vuota se l'ala non e
 /// simmetrica). Nastro: superficie (mesh) fra la linea dei fuochi e la distribuzione,
 /// colorata dal blu (carico minimo) al rosso (carico massimo).
@@ -41,6 +41,8 @@ public sealed record DisegnoCaricoApertura(
 /// </remarks>
 public static class GeometriaCaricoApertura
 {
+    #region Vettori, distribuzione ed ellisse di confronto
+
     /// <summary>Costruisce vettori, distribuzione, nastro colorato ed ellisse di confronto.</summary>
     public static DisegnoCaricoApertura Costruisci(
         IReadOnlyList<SezioneAla> sezioni,
@@ -80,8 +82,8 @@ public static class GeometriaCaricoApertura
 
         /* All'estremita la circolazione va a zero: la pressione di sotto e quella di sopra si
            equalizzano. VSPAERO da il carico al centro di ogni striscia e l'ultima striscia ha il
-           centro mezza striscia prima della tip: senza un punto in piu la curva si fermerebbe li.
-           Si aggiunge quindi il punto (tip, carico 0) a ogni estremita presente nei risultati:
+           centro mezza striscia prima dell'estremita: senza un punto in piu la curva si fermerebbe li.
+           Si aggiunge quindi il punto (estremita, carico 0) a ogni estremita presente nei risultati:
            a destra sempre, a sinistra solo se VSPAERO ha calcolato anche la semiala sinistra.
            I vettori NON cambiano: restano uno per striscia, paralleli alle uscite y, cl, cdi. */
         List<Point3d> basiNastro = [.. vettori.Select(vettore => vettore.From)];
@@ -103,10 +105,10 @@ public static class GeometriaCaricoApertura
     }
 
     /// <summary>
-    /// Inserisce il punto di estremita (fuoco della sezione di tip, carico zero) nelle liste.
+    /// Inserisce il punto di estremita (fuoco della sezione di estremita, carico zero) nelle liste.
     /// </summary>
     /// <remarks>
-    /// Input: sezioni, Y della tip (negativa = sinistra), posizione di inserimento (0 = inizio,
+    /// Input: sezioni, Y dell'estremita (negativa = sinistra), posizione di inserimento (0 = inizio,
     /// Count = fine; le liste vanno da -y a +y), liste da completare; ellittiche null se l'ala
     /// non e simmetrica. Output: nessuno, le liste vengono modificate.
     /// Base e punta coincidono perche il carico e nullo: il nastro finisce a punta.
@@ -130,6 +132,8 @@ public static class GeometriaCaricoApertura
         carichiNastro.Insert(posizione, 0.0);
         punteEllittiche?.Insert(posizioneEllittica, fuocoEstremita);
     }
+
+    #endregion
 
     #region Nastro colorato
 

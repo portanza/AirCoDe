@@ -81,10 +81,10 @@ public sealed record RigaPolareVspAero(
 public sealed record PuntoDerivateVspAero(double DeflessioneGradi, double IncidenzaGradi, DerivateStabilitaVspAero Derivate)
 {
     /// <summary>X_np: ascissa del punto neutro [m], terna OpenVSP (X verso coda); null se manca.</summary>
-    public double? PuntoNeutroX => Derivate.Valori.TryGetValue(DerivateStabilitaVspAero.NomePuntoNeutro, out double x) ? x : null;
+    public double? PuntoNeutroX => Derivate.Valori.TryGetValue(DerivateStabilitaVspAero.NomePuntoNeutro, out double ascissa) ? ascissa : null;
 
     /// <summary>SM: margine statico (X_np - Xcg) / cref, in frazione di cref; null se manca.</summary>
-    public double? MargineStatico => Derivate.Valori.TryGetValue(DerivateStabilitaVspAero.NomeMargineStatico, out double sm) ? sm : null;
+    public double? MargineStatico => Derivate.Valori.TryGetValue(DerivateStabilitaVspAero.NomeMargineStatico, out double margine) ? margine : null;
 }
 
 /// <summary>
@@ -112,6 +112,8 @@ public sealed record PolareVspAero(
     IReadOnlyList<PuntoDerivateVspAero> Derivate,
     ResistenzaParassitaVsp? Parassita = null)
 {
+    #region Curve della polare per deflessione
+
     /// <summary>Deflessioni calcolate, in ordine crescente.</summary>
     public IReadOnlyList<double> Deflessioni => [.. Righe.Select(riga => riga.DeflessioneGradi).Distinct().Order()];
 
@@ -134,6 +136,10 @@ public sealed record PolareVspAero(
            && Deflessioni.All(deflessione => Curva(deflessione).Count == numeroIncidenze)
            && Parassita is { RigheScartate: 0 } parassita && (!conFusoliera || parassita.SoleSuperfici is not null);
 
+    #endregion
+
+    #region Lettura dell'uscita di VSPAERO
+
     /// <summary>
     /// Ricostruisce la polare dall'uscita di vspscript.
     /// </summary>
@@ -148,7 +154,7 @@ public sealed record PolareVspAero(
     {
         RiferimentiVspAero? riferimenti = null;
         List<RigaPolareVspAero> righe = [];
-        Dictionary<(double De, double Alfa), Dictionary<string, double>> derivate = [];
+        Dictionary<(double Deflessione, double Incidenza), Dictionary<string, double>> derivate = [];
         List<string> errori = [];
 
         foreach (string riga in (uscita ?? string.Empty).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
@@ -167,12 +173,12 @@ public sealed record PolareVspAero(
 
             switch (campi[1])
             {
-                case "REF" when campi.Length >= 8 && Numeri(campi, 2, 6) is double[] r:
-                    riferimenti = new RiferimentiVspAero(r[0], r[1], r[2], new Punto3D(r[3], r[4], r[5]));
+                case "REF" when campi.Length >= 8 && Numeri(campi, 2, 6) is double[] valoriRiferimenti:
+                    riferimenti = new RiferimentiVspAero(valoriRiferimenti[0], valoriRiferimenti[1], valoriRiferimenti[2], new Punto3D(valoriRiferimenti[3], valoriRiferimenti[4], valoriRiferimenti[5]));
                     break;
 
-                case "POLAR" when campi.Length >= 9 && Numeri(campi, 2, 7) is double[] p:
-                    righe.Add(new RigaPolareVspAero(p[0], p[1], p[2], p[3], p[4], p[5], p[6]));
+                case "POLAR" when campi.Length >= 9 && Numeri(campi, 2, 7) is double[] valoriPolare:
+                    righe.Add(new RigaPolareVspAero(valoriPolare[0], valoriPolare[1], valoriPolare[2], valoriPolare[3], valoriPolare[4], valoriPolare[5], valoriPolare[6]));
                     break;
 
                 case "DERIV" when campi.Length >= 6 && Numeri(campi, 2, 2) is double[] punto && Numero(campi[5], out double valore):
@@ -196,10 +202,14 @@ public sealed record PolareVspAero(
         return new PolareVspAero(
             riferimenti!,
             [.. righe.OrderBy(riga => riga.DeflessioneGradi).ThenBy(riga => riga.IncidenzaGradi)],
-            [.. derivate.OrderBy(d => d.Key.De).ThenBy(d => d.Key.Alfa)
-                .Select(d => new PuntoDerivateVspAero(d.Key.De, d.Key.Alfa, new DerivateStabilitaVspAero(d.Value)))],
+            [.. derivate.OrderBy(gruppo => gruppo.Key.Deflessione).ThenBy(gruppo => gruppo.Key.Incidenza)
+                .Select(gruppo => new PuntoDerivateVspAero(gruppo.Key.Deflessione, gruppo.Key.Incidenza, new DerivateStabilitaVspAero(gruppo.Value)))],
             ResistenzaParassitaVsp.Leggi(uscita!));
     }
+
+    #endregion
+
+    #region Resistenza dei corpi e attrito nascosto nella fusoliera
 
     /// <summary>
     /// Attrito contato da VSPAERO sulle parti di superficie dentro la fusoliera, dove l'aria non passa.
@@ -215,6 +225,10 @@ public sealed record PolareVspAero(
     /// CD0 da aggiungere alla polare di VSPAERO: i corpi, meno l'attrito contato dentro di loro.
     /// </summary>
     public double CD0Aggiunto => (Parassita?.CDCorpi ?? 0.0) - CDNascosto;
+
+    #endregion
+
+    #region Tabella aerodinamica per il solutore della planata
 
     /// <summary>
     /// Tabella aerodinamica del velivolo per il solutore della planata.
@@ -240,6 +254,10 @@ public sealed record PolareVspAero(
     private RigaAerodinamica[] RigheAerodinamiche()
         => [.. Righe.Select(riga => new RigaAerodinamica(riga.IncidenzaGradi, riga.DeflessioneGradi, riga.CL, riga.CD, riga.CMy))];
 
+    #endregion
+
+    #region Lettura dei numeri nei campi di una riga
+
     /// <summary>Legge <paramref name="quanti"/> numeri a partire dal campo <paramref name="primo"/>; null se uno non e un numero finito.</summary>
     private static double[]? Numeri(string[] campi, int primo, int quanti)
     {
@@ -253,6 +271,8 @@ public sealed record PolareVspAero(
     /// <summary>Legge un numero con il punto decimale (AngelScript); false se non e un numero finito.</summary>
     private static bool Numero(string testo, out double valore)
         => double.TryParse(testo.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out valore) && double.IsFinite(valore);
+
+    #endregion
 
     /// <summary>Riassunto leggibile, mostrato da Grasshopper.</summary>
     public override string ToString()

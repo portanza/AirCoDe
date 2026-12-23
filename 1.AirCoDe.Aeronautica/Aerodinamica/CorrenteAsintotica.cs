@@ -23,6 +23,8 @@ public sealed record CorrenteAsintotica(
     /* Quota ISA [m] da cui vengono a e mu (e Rho, se non data a mano); null = nessuna quota. */
     double? Quota = null)
 {
+    #region Aria ISA al livello del mare
+
     /// <summary>Densita ISA al livello del mare [kg/m^3], usata quando Rho non e dato.</summary>
     public const double RhoLivelloMare = 1.225;
 
@@ -31,6 +33,10 @@ public sealed record CorrenteAsintotica(
 
     /// <summary>Viscosita dinamica dell'aria ISA al livello del mare [Pa s] (15 gradi C).</summary>
     public const double ViscositaLivelloMare = 1.7894e-5;
+
+    #endregion
+
+    #region Pressione dinamica, Mach e Reynolds
 
     /// <summary>Pressione dinamica q = 1/2 Rho Vinf^2 [Pa].</summary>
     public double PressioneDinamica => 0.5 * Rho * Vinf * Vinf;
@@ -43,6 +49,10 @@ public sealed record CorrenteAsintotica(
     /// </summary>
     /// <remarks>Input: lunghezza di riferimento in metri (per VSPAERO la cref). Output: Re.</remarks>
     public double Reynolds(double lunghezza) => Rho * Vinf * lunghezza / Viscosita;
+
+    #endregion
+
+    #region Controllo e riassunto della corrente
 
     /// <summary>
     /// Controlla che la corrente sia usabile.
@@ -62,4 +72,6 @@ public sealed record CorrenteAsintotica(
     public override string ToString()
         => $"Freestream: Vinf {Vinf:0.##} m/s, Rho {Rho:0.#####} kg/m3, a {VelocitaSuono:0.##} m/s, mu {Viscosita:0.####e+0} Pa s, Mach {Mach:0.####}"
            + (Quota is double quota ? $", ISA h {quota:0.#} m" : "");
+
+    #endregion
 }

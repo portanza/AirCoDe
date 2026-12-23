@@ -44,7 +44,7 @@ namespace AirCoDe.Componenti;
 [IoId("5e8b2a47-93c1-4f0d-a6e2-7b14c9d03f58")]
 public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
 {
-    #region Calcoli e memoria
+    #region Calcoli in secondo piano e memoria dei casi
 
     /// <summary>Un caso calcolato: carico, coefficienti del .polar, derivate, diario; Errore se non e riuscito.</summary>
     private sealed record CasoCalcolato(RisultatoCaricoApertura? Risultato, CoefficientiVspAero? Coefficienti,
@@ -64,6 +64,8 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
 
     #endregion
 
+    #region Nome, icona e costruttori del componente
+
     public VspAeroSpanLoad_Component()
         : base(
             "VSPAERO Span Load",
@@ -72,10 +74,14 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
     {
     }
 
-    public VspAeroSpanLoad_Component(IReader reader) : base(reader) { }
+    public VspAeroSpanLoad_Component(IReader lettore) : base(lettore) { }
 
     /// <inheritdoc />
     protected override string NomeIcona => "ala.png";
+
+    #endregion
+
+    #region Ingressi e uscite del componente
 
     /// <summary>Quante volte si ingrandiscono carico e forze di coda e deriva se Tail Scale non e collegato.</summary>
     private const double IngrandimentoPredefinito = 10.0;
@@ -122,7 +128,7 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
     /// <inheritdoc />
     protected override void AddOutputs(OutputAdder outputs)
     {
-        #region Disegno
+        #region Disegno del carico in apertura
 
         /* 0 */ outputs.AddLine("Load Vectors", "Vec",
             "One line per VSPAERO strip, from the section quarter chord. First the wing: upwards, length Scale * cl*c/cref. Then Other Surfaces: length Scale * Tail Scale * cl*c/cref, sideways on a fin.\n(Una linea per striscia, dal quarto di corda. Prima l'ala: verso l'alto, lunga Scale * cl*c/cref. Poi Other Surfaces: lunga Scale * Tail Scale * cl*c/cref, di lato sulla deriva.)", Access.Twig);
@@ -135,7 +141,7 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
 
         #endregion
 
-        #region Numeri
+        #region Coefficienti, dati per striscia, sintesi e diario
 
         /* 4 */ outputs.AddNumber("CL", "CL",
             "Wing lift coefficient from VSPAERO (CLtot), referred to the wing area.\n(Coefficiente di portanza dell'ala calcolato da VSPAERO, riferito alla superficie alare.)");
@@ -196,10 +202,14 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
         #endregion
     }
 
+    #endregion
+
+    #region Calcolo con VSPAERO, disegno del carico e delle forze
+
     /// <inheritdoc />
     protected override void Esegui(IDataAccess accesso, IDiagnostica diagnostica, CancellationToken annullamento)
     {
-        #region Ingressi
+        #region Lettura e controllo degli ingressi
 
         if (!accesso.GetItem(0, out object dato)) return;
         if (!AlaConProfili.Prova(dato, out AlaConProfili alaConProfili))
@@ -354,7 +364,7 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
 
         #endregion
 
-        #region Disegno e uscite
+        #region Disegno del carico, delle forze e scrittura delle uscite
 
         IReadOnlyList<SezioneAla> sezioni = CalcolatoreSezioniAla.Calcola(ala);
         CaratteristicheAla caratteristiche = CaratteristicheAla.Calcola(ala);
@@ -399,14 +409,14 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
         /* Direzioni nella terna OpenVSP (x verso coda, z in alto): D lungo la corrente relativa,
            L perpendicolare nel piano di simmetria. */
         double alfa = condizione.IncidenzaGradi * Math.PI / 180.0, beta = condizione.DerapataGradi * Math.PI / 180.0;
-        Vector3d direzioneD = CostruttoreAla.PuntoRhino(new Aeronautica.Geometria.Punto3D(Math.Cos(alfa) * Math.Cos(beta), -Math.Sin(beta), Math.Sin(alfa) * Math.Cos(beta)))
+        Vector3d direzioneResistenza = CostruttoreAla.PuntoRhino(new Aeronautica.Geometria.Punto3D(Math.Cos(alfa) * Math.Cos(beta), -Math.Sin(beta), Math.Sin(alfa) * Math.Cos(beta)))
                               - CostruttoreAla.PuntoRhino(new Aeronautica.Geometria.Punto3D(0, 0, 0));
-        Vector3d direzioneL = CostruttoreAla.PuntoRhino(new Aeronautica.Geometria.Punto3D(-Math.Sin(alfa), 0.0, Math.Cos(alfa)))
+        Vector3d direzionePortanza = CostruttoreAla.PuntoRhino(new Aeronautica.Geometria.Punto3D(-Math.Sin(alfa), 0.0, Math.Cos(alfa)))
                               - CostruttoreAla.PuntoRhino(new Aeronautica.Geometria.Punto3D(0, 0, 0));
         /* Portanza della deriva: laterale, perpendicolare alla corrente, positiva a destra. */
         Aeronautica.Geometria.Vettore3D lateraleVsp = new(Math.Cos(alfa) * Math.Sin(beta), Math.Cos(beta), Math.Sin(alfa) * Math.Sin(beta));
-        double sRiferimento = CaratteristicheAla.Calcola(ala).Superficie;
-        double lunghezzaUnitaria = scala * 4.0 / (pressioneDinamica * sRiferimento) * UnitaDocumento.UnMetro();
+        double superficieRiferimento = CaratteristicheAla.Calcola(ala).Superficie;
+        double lunghezzaUnitaria = scala * 4.0 / (pressioneDinamica * superficieRiferimento) * UnitaDocumento.UnMetro();
 
         static string Volte(double fattore) => fattore == 1.0 ? "" : $" (x{fattore:0.##})";
 
@@ -428,34 +438,35 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
             sommaPortanza += forze.Portanza;
             sommaResistenza += forze.Resistenza;
             sommaClArea += forze.Portanza / pressioneDinamica;
-            CaratteristicheAla car = CaratteristicheAla.Calcola(superficie);
-            double cl = forze.Portanza / (pressioneDinamica * car.Superficie);
-            righeForze.Add($"  {NomeDi(pedice),-6}: L {forze.Portanza,8:F1} N   D {forze.Resistenza,7:F2} N (Di {forze.ResistenzaIndotta:F2})   CL_s {cl:F4} on S {car.Superficie:F3} m2");
+            CaratteristicheAla caratteristicheSuperficie = CaratteristicheAla.Calcola(superficie);
+            double cl = forze.Portanza / (pressioneDinamica * caratteristicheSuperficie.Superficie);
+            righeForze.Add($"  {NomeDi(pedice),-6}: L {forze.Portanza,8:F1} N   D {forze.Resistenza,7:F2} N (Di {forze.ResistenzaIndotta:F2})   CL_s {cl:F4} on S {caratteristicheSuperficie.Superficie:F3} m2");
 
             Point3d fuoco = CostruttoreAla.PuntoRhino(CordaMediaAerodinamica.Calcola(CalcolatoreSezioniAla.Calcola(superficie), superficie.AsseApertura).CentroAerodinamico(superficie.Simmetrica));
             fuoco.Transform(daMetri);
             /* Coda e deriva portano molto meno dell'ala: a pari scala non si vedrebbero. La resistenza
                dell'ala e sempre ingrandita 10 volte. */
-            double ingrandimento = pedice == "W" ? 1.0 : ingrandimentoCoda, ingrandimentoD = pedice == "W" ? 10.0 : ingrandimentoCoda;
+            double ingrandimento = pedice == "W" ? 1.0 : ingrandimentoCoda, ingrandimentoResistenza = pedice == "W" ? 10.0 : ingrandimentoCoda;
+            /* Componente di una forza lungo un asse. */
             static double Lungo(Aeronautica.Geometria.Vettore3D asse, Aeronautica.Geometria.Vettore3D forza) => forza.X * asse.X + forza.Y * asse.Y + forza.Z * asse.Z;
 
             /* Sulla deriva la portanza e laterale: VSPAERO la mette nella forza (cx, cy, cz), non nel cl della striscia. */
             double portanza = forze.Portanza;
-            Vector3d frecciaL = direzioneL * (ingrandimento * portanza * lunghezzaUnitaria);
+            Vector3d frecciaPortanza = direzionePortanza * (ingrandimento * portanza * lunghezzaUnitaria);
             if (pedice == "V" && carico.Risultante(pressioneDinamica) is { } forzaDeriva)
             {
                 portanza = Lungo(lateraleVsp, forzaDeriva);
-                frecciaL = TerneVelivolo.DaVspARhino(lateraleVsp).AlVettore3d() * (ingrandimento * portanza * lunghezzaUnitaria);
+                frecciaPortanza = TerneVelivolo.DaVspARhino(lateraleVsp).AlVettore3d() * (ingrandimento * portanza * lunghezzaUnitaria);
                 righeForze.Add($"     L lateral / laterale {portanza:F1} N   (+ right / a destra)");
             }
-            Vector3d frecciaD = direzioneD * (ingrandimentoD * forze.Resistenza * lunghezzaUnitaria);
-            Point3d puntaL = fuoco + frecciaL, puntaD = fuoco + frecciaD;
-            vettoriForze.Add(new Line(fuoco, puntaL));
-            vettoriForze.Add(new Line(fuoco, puntaD));
-            Punta(puntaL, frecciaL, 0.10);
-            Punta(puntaD, frecciaD, 0.10);
-            etichetteForze.Add(new TextDot($"L {NomeDi(pedice)} = {portanza:F0} N{Volte(ingrandimento)}", puntaL));
-            etichetteForze.Add(new TextDot($"D {NomeDi(pedice)} = {forze.Resistenza:F1} N{Volte(ingrandimentoD)}", puntaD));
+            Vector3d frecciaResistenza = direzioneResistenza * (ingrandimentoResistenza * forze.Resistenza * lunghezzaUnitaria);
+            Point3d puntaPortanza = fuoco + frecciaPortanza, puntaResistenza = fuoco + frecciaResistenza;
+            vettoriForze.Add(new Line(fuoco, puntaPortanza));
+            vettoriForze.Add(new Line(fuoco, puntaResistenza));
+            Punta(puntaPortanza, frecciaPortanza, 0.10);
+            Punta(puntaResistenza, frecciaResistenza, 0.10);
+            etichetteForze.Add(new TextDot($"L {NomeDi(pedice)} = {portanza:F0} N{Volte(ingrandimento)}", puntaPortanza));
+            etichetteForze.Add(new TextDot($"D {NomeDi(pedice)} = {forze.Resistenza:F1} N{Volte(ingrandimentoResistenza)}", puntaResistenza));
 
             if (carico.Risultante(pressioneDinamica) is not { } risultante)
                 return;
@@ -467,10 +478,10 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
             if (freccia.Length <= 0.001 * UnitaDocumento.UnMetro())
                 return;
 
-            Point3d puntaR = fuoco + freccia;
-            risultanti.Add(new Line(fuoco, puntaR));
-            Punta(puntaR, freccia, 0.15);
-            etichetteForze.Add(new TextDot($"R {NomeDi(pedice)} = {risultante.Modulo:F0} N{Volte(ingrandimento)}", puntaR));
+            Point3d puntaRisultante = fuoco + freccia;
+            risultanti.Add(new Line(fuoco, puntaRisultante));
+            Punta(puntaRisultante, freccia, 0.15);
+            etichetteForze.Add(new TextDot($"R {NomeDi(pedice)} = {risultante.Modulo:F0} N{Volte(ingrandimento)}", puntaRisultante));
         }
 
         Forze("W", ala, risultato);
@@ -514,11 +525,11 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
         /* Carico in apertura di una superficie in piano, portato al suo posto. */
         void DisegnaAltra(string pedice, DefinizioneAla daDisegnare, RisultatoCaricoApertura caricoDisegnato, Transform inPosizione)
         {
-            CaratteristicheAla carAltra = CaratteristicheAla.Calcola(daDisegnare);
-            double clAltra = (caricoDisegnato.Forze(pressioneDinamica)?.Portanza ?? 0.0) / (pressioneDinamica * carAltra.Superficie);
+            CaratteristicheAla caratteristicheAltra = CaratteristicheAla.Calcola(daDisegnare);
+            double clAltra = (caricoDisegnato.Forze(pressioneDinamica)?.Portanza ?? 0.0) / (pressioneDinamica * caratteristicheAltra.Superficie);
             DisegnoCaricoApertura disegnoAltra = GeometriaCaricoApertura.Costruisci(
                 CalcolatoreSezioniAla.Calcola(daDisegnare), caricoDisegnato with { CL = clAltra },
-                carAltra.CordaMediaAerodinamica, carAltra.Superficie, carAltra.Apertura, daDisegnare.Simmetrica, scala * ingrandimentoCoda);
+                caratteristicheAltra.CordaMediaAerodinamica, caratteristicheAltra.Superficie, caratteristicheAltra.Apertura, daDisegnare.Simmetrica, scala * ingrandimentoCoda);
 
             vettoriTutti.AddRange(disegnoAltra.Vettori.Select(linea => { linea.Transform(inPosizione); return linea; }));
             Curve curva = disegnoAltra.Distribuzione.DuplicateCurve();
@@ -530,7 +541,7 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
             nastro.Append(nastroAltra);
         }
 
-        righeForze.Add($"  Total / totale: L {sommaPortanza:F1} N   D {sommaResistenza:F2} N   CL = sum(cl dA)/Sref = {sommaClArea / sRiferimento:F4} (VSPAERO CLtot {risultatoTotale.CL:F4})");
+        righeForze.Add($"  Total / totale: L {sommaPortanza:F1} N   D {sommaResistenza:F2} N   CL = sum(cl dA)/Sref = {sommaClArea / superficieRiferimento:F4} (VSPAERO CLtot {risultatoTotale.CL:F4})");
         vettori = [.. vettoriTutti];
 
         #endregion
@@ -546,30 +557,31 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
         accesso.SetTwig(7, [.. risultato.Stazioni.Select(stazione => stazione.Cl)], null, null);
         accesso.SetTwig(8, [.. risultato.Stazioni.Select(stazione => stazione.Cdi)], null, null);
         accesso.SetTwig(9, [.. disegno.CaricoNormalizzato], null, null);
+
         #region Centro di pressione e fuoco
 
         /* Polo dei momenti di VSPAERO (Xcg, Ycg, Zcg): l'origine del Wind Frame, di solito il
            baricentro; senza, l'origine del modello. Il Cm e attorno a questo punto. */
-        double XRiferimento = condizione.PoloMomenti.X;
+        double ascissaRiferimento = condizione.PoloMomenti.X;
 
         Aeronautica.Geometria.Punto3D fuocoVsp = CordaMediaAerodinamica.Calcola(sezioni, ala.AsseApertura).CentroAerodinamico(ala.Simmetrica);
 
-        double? xCentroPressione = caso.Coefficienti is not null && risultato.CordaRiferimento is double cref
-            ? CaricoApertura.AscissaCentroPressione(XRiferimento, caso.Coefficienti.Cm, caso.Coefficienti.CL, cref)
+        double? xCentroPressione = caso.Coefficienti is not null && risultato.CordaRiferimento is double cordaRiferimento
+            ? CaricoApertura.AscissaCentroPressione(ascissaRiferimento, caso.Coefficienti.Cm, caso.Coefficienti.CL, cordaRiferimento)
             : null;
         double? yCentroPressione = CaricoApertura.AperturaCentroPressione(carichiStrisce, sezioni[0].BordoEntrata.Y);
 
         List<Point3d> centriPressione = [];
-        if (xCentroPressione is double xCp)
+        if (xCentroPressione is double xCentro)
         {
             /* Quota: quella della linea dei fuochi alla stazione del punto (diedro). */
-            centriPressione.Add(PuntoDocumento(xCp, ala.Simmetrica ? 0.0 : yCentroPressione ?? 0.0, sezioni, daMetri));
+            centriPressione.Add(PuntoDocumento(xCentro, ala.Simmetrica ? 0.0 : yCentroPressione ?? 0.0, sezioni, daMetri));
             /* Con coda e deriva x_CP e di tutte le superfici insieme: non vale per la singola semiala. */
-            if (altre.Count == 0 && yCentroPressione is double yCp)
+            if (altre.Count == 0 && yCentroPressione is double yCentro)
             {
-                centriPressione.Add(PuntoDocumento(xCp, yCp, sezioni, daMetri));
+                centriPressione.Add(PuntoDocumento(xCentro, yCentro, sezioni, daMetri));
                 if (ala.Simmetrica)
-                    centriPressione.Add(PuntoDocumento(xCp, -yCp, sezioni, daMetri));
+                    centriPressione.Add(PuntoDocumento(xCentro, -yCentro, sezioni, daMetri));
             }
         }
 
@@ -579,8 +591,8 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
         List<TextDot> etichette = [new TextDot("AC", fuoco)];
         if (centriPressione.Count > 0)
             etichette.Add(new TextDot("CP", centriPressione[0]));
-        Point3d puntoCL = (centriPressione.Count > 0 ? centriPressione[0] : fuoco) + Vector3d.ZAxis * (0.25 * scala * UnitaDocumento.UnMetro());
-        etichette.Add(new TextDot($"CL = {risultato.CL:F3}", puntoCL));
+        Point3d puntoEtichettaCL = (centriPressione.Count > 0 ? centriPressione[0] : fuoco) + Vector3d.ZAxis * (0.25 * scala * UnitaDocumento.UnMetro());
+        etichette.Add(new TextDot($"CL = {risultato.CL:F3}", puntoEtichettaCL));
 
         /* Etichette delle due distribuzioni, sulla semiala destra (le polilinee vanno da -y a +y):
            a 3/4 della lunghezza per la curva di VSPAERO, a 2/3 per l'ellisse, cosi non si sovrappongono. */
@@ -592,7 +604,7 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
 
         DatiSintesi dati = new(risultato, caso.Coefficienti, caratteristiche, condizione, fuocoVsp.X, xCentroPressione, yCentroPressione, [.. superfici.Select(superficie => superficie.Nome)]);
         double cordaMomenti = risultato.CordaRiferimento ?? caratteristiche.Superficie / caratteristiche.Apertura;
-        double qSuperficie = pressioneDinamica * caratteristiche.Superficie;
+        double pressionePerSuperficie = pressioneDinamica * caratteristiche.Superficie;
 
         /* In virata: quanto cambiano forza e momento per p, q, r. bref = apertura dell'ala, cref = quella passata a VSPAERO
            (RefFlag = 0, RiferimentiVspAero.Da) e riletta dal diario ("Setting Cref to: ..."). */
@@ -619,18 +631,18 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
                 momenti = inVirata.Momenti(pressioneDinamica, caratteristiche.Superficie, caratteristiche.Apertura, cordaMomenti, ternaCorpo)!.Value;
             }
             accesso.SetTwig(22, new[] { momenti.X, momenti.Y, momenti.Z }, null, null);
-            sintesiMomenti = SintesiMomenti(momenti, incrementi is null ? null : momentiBase, qSuperficie, caratteristiche.Apertura, cordaMomenti, condizione);
+            sintesiMomenti = SintesiMomenti(momenti, incrementi is null ? null : momentiBase, pressionePerSuperficie, caratteristiche.Apertura, cordaMomenti, condizione);
         }
 
         #region Risultante e peso
 
         string sintesiPeso = string.Empty;
-        if (verticale is { } giu && massa is double m)
+        if (verticale is { } giu && massa is double massaVelivolo)
         {
             /* Tutte le strisce di VSPAERO, prima delle correzioni del disegno: la somma e la sua CFxtot, CFytot, CFztot. */
             if (risultatoTotale.Risultante(pressioneDinamica) is { } senzaRotazione
-                && (senzaRotazione + (incrementi?.Forza ?? default) * qSuperficie) is var totale
-                && BilancioForze.Calcola(TerneVelivolo.DaVspARhino(totale), giu, m, condizione) is { } bilancio)
+                && (senzaRotazione + (incrementi?.Forza ?? default) * pressionePerSuperficie) is var totale
+                && BilancioForze.Calcola(TerneVelivolo.DaVspARhino(totale), giu, massaVelivolo, condizione) is { } bilancio)
             {
                 Point3d baricentro = CostruttoreAla.PuntoRhino(condizione.PoloMomenti);
                 baricentro.Transform(daMetri);
@@ -655,7 +667,7 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
                 accesso.SetTwig(25, [.. linee], null, null);
                 accesso.SetTwig(26, [.. punte], null, null);
                 accesso.SetTwig(27, new[] { bilancio.Residuo.X, bilancio.Residuo.Y, bilancio.Residuo.Z }, null, null);
-                sintesiPeso = SintesiPeso(bilancio, m, condizione, incrementi is not null);
+                sintesiPeso = SintesiPeso(bilancio, massaVelivolo, condizione, incrementi is not null);
             }
             else
                 diagnostica.Avviso("Earth Frame", "Risultante di VSPAERO non disponibile: niente confronto con il peso. Vedi Log.");
@@ -680,7 +692,9 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
         #endregion
     }
 
-    #region Bordi delle superfici mobili
+    #endregion
+
+    #region Correzione del carico ai bordi delle superfici mobili
 
     /// <summary>
     /// Carico corretto di una superficie (<see cref="RisultatoCaricoApertura.Corretto"/>), con un avviso se
@@ -734,7 +748,7 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
 
     #endregion
 
-    #region Virata
+    #region Velocita locali e coefficienti in virata
 
     /// <summary>
     /// Uscite della virata: coefficienti in virata, velocita e incidenze locali; restituisce il testo per la sintesi.
@@ -817,12 +831,12 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
         double[] coefficienti = [.. DerivateStabilitaVspAero.CoefficientiVirata.Select(nome => derivate.InVirata(nome, adimensionali)!.Value)];
         accesso.SetTwig(15, coefficienti, null, null);
 
-        double qS = condizione.Corrente.PressioneDinamica * caratteristiche.Superficie;
+        double pressionePerSuperficie = condizione.Corrente.PressioneDinamica * caratteristiche.Superficie;
         double baseCL = derivate.Valore("CL", "Total")!.Value;
         double baseCD = derivate.Valore("CD", "Total")!.Value;
         testo.AppendLine($"  p^ = pb/2V {adimensionali.X:F5}   q^ = qc/2V {adimensionali.Y:F5}   r^ = rb/2V {adimensionali.Z:F5}");
-        testo.AppendLine($"  CL  {baseCL:F4} -> {coefficienti[0]:F4}    L {qS * coefficienti[0]:F0} N");
-        testo.AppendLine($"  CD  {baseCD:F5} -> {coefficienti[1]:F5}    D {qS * coefficienti[1]:F1} N");
+        testo.AppendLine($"  CL  {baseCL:F4} -> {coefficienti[0]:F4}    L {pressionePerSuperficie * coefficienti[0]:F0} N");
+        testo.AppendLine($"  CD  {baseCD:F5} -> {coefficienti[1]:F5}    D {pressionePerSuperficie * coefficienti[1]:F1} N");
         testo.AppendLine($"  CS  {coefficienti[2]:F5}   Cl {coefficienti[3]:F5}   Cm {coefficienti[4]:F5}   Cn {coefficienti[5]:F5}");
         testo.Append($"  Cl_p {derivate.Valore("CMl", "p"):F4}  Cn_r {derivate.Valore("CMn", "r"):F4}  Cm_q {derivate.Valore("CMm", "q"):F4}  (damping / smorzamento)");
 
@@ -833,7 +847,7 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
 
     #endregion
 
-    #region Sintesi
+    #region Testo di sintesi del calcolo
 
     /// <summary>
     /// Righe di sintesi delle derivate di stabilita longitudinali (ingresso Stability).
@@ -856,11 +870,11 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
             return testo.ToString();
         }
 
-        double cref = risultato.CordaRiferimento ?? caratteristiche.Superficie / caratteristiche.Apertura;
+        double cordaRiferimento = risultato.CordaRiferimento ?? caratteristiche.Superficie / caratteristiche.Apertura;
         testo.AppendLine($"  CL_alpha {derivate.Valore("CL", "Alpha"):F4} /rad   Cm_alpha {derivate.Valore("CMm", "Alpha"):F4} /rad   Cm_q {derivate.Valore("CMm", "q"):F4}");
         derivate.Valori.TryGetValue(DerivateStabilitaVspAero.NomePuntoNeutro, out double xNeutro);
         derivate.Valori.TryGetValue(DerivateStabilitaVspAero.NomeMargineStatico, out double margine);
-        testo.Append($"  X_np {xNeutro:F4} m (VSP axes)   SM {margine:F4} cref ({margine:0.0%})   x_CG {condizione.PoloMomenti.X:F4} m   cref {cref:F4} m");
+        testo.Append($"  X_np {xNeutro:F4} m (VSP axes)   SM {margine:F4} cref ({margine:0.0%})   x_CG {condizione.PoloMomenti.X:F4} m   cref {cordaRiferimento:F4} m");
         return testo.ToString();
     }
 
@@ -919,15 +933,15 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
     /// In virata, quando le derivate ci sono, i momenti comprendono p, q, r e si dice quanto viene dalla rotazione. Non c'e la
     /// coppia d'inerzia omega x (I omega), che chiede i momenti d'inerzia del velivolo.
     /// </remarks>
-    private static string SintesiMomenti(Aeronautica.Geometria.Vettore3D momenti, Aeronautica.Geometria.Vettore3D? senzaRotazione, double qS, double apertura, double corda, CondizioneVolo condizione)
+    private static string SintesiMomenti(Aeronautica.Geometria.Vettore3D momenti, Aeronautica.Geometria.Vettore3D? senzaRotazione, double pressionePerSuperficie, double apertura, double corda, CondizioneVolo condizione)
     {
         System.Text.StringBuilder testo = new();
         testo.AppendLine();
         testo.AppendLine();
         testo.AppendLine($"MOMENTS, BODY AXES / MOMENTI IN ASSI CORPO (about / attorno: {NomePolo(condizione)}{(!condizione.InVirata ? "" : senzaRotazione is null ? "; without p, q, r / senza p, q, r" : "; with p, q, r / con p, q, r")})");
-        testo.AppendLine($"  Roll  / rollio      {momenti.X,9:F1} N m   Cl {momenti.X / (qS * apertura):F5}  (+ right wing down / ala destra in basso)");
-        testo.AppendLine($"  Pitch / beccheggio  {momenti.Y,9:F1} N m   Cm {momenti.Y / (qS * corda):F5}  (+ nose up / cabra)");
-        testo.Append($"  Yaw   / imbardata   {momenti.Z,9:F1} N m   Cn {momenti.Z / (qS * apertura):F5}  (+ nose right / muso a destra)");
+        testo.AppendLine($"  Roll  / rollio      {momenti.X,9:F1} N m   Cl {momenti.X / (pressionePerSuperficie * apertura):F5}  (+ right wing down / ala destra in basso)");
+        testo.AppendLine($"  Pitch / beccheggio  {momenti.Y,9:F1} N m   Cm {momenti.Y / (pressionePerSuperficie * corda):F5}  (+ nose up / cabra)");
+        testo.Append($"  Yaw   / imbardata   {momenti.Z,9:F1} N m   Cn {momenti.Z / (pressionePerSuperficie * apertura):F5}  (+ nose right / muso a destra)");
         if (senzaRotazione is { } ferma)
         {
             Aeronautica.Geometria.Vettore3D rotazione = momenti - ferma;
@@ -970,10 +984,10 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
             testo.AppendLine($"  AoA {coefficienti.IncidenzaGradi:F2} deg   Beta {dati.Condizione.DerapataGradi:F2} deg   Mach {coefficienti.Mach:F3}");
             testo.AppendLine($"  Vinf {dati.Condizione.Corrente.Vinf:F2} m/s   Rho {dati.Condizione.Corrente.Rho:F4} kg/m3   q {dati.Condizione.Corrente.PressioneDinamica:F1} Pa");
             /* Forze dimensionali di tutte le superfici calcolate: L = q S CL, D = q S CD, con la stessa S dei coefficienti. */
-            double qS = dati.Condizione.Corrente.PressioneDinamica * ala.Superficie;
-            testo.AppendLine($"  CL  {coefficienti.CL,9:F4}    L {qS * coefficienti.CL:F0} N ({qS * coefficienti.CL / 9.80665:F1} kgf)");
+            double pressionePerSuperficie = dati.Condizione.Corrente.PressioneDinamica * ala.Superficie;
+            testo.AppendLine($"  CL  {coefficienti.CL,9:F4}    L {pressionePerSuperficie * coefficienti.CL:F0} N ({pressionePerSuperficie * coefficienti.CL / 9.80665:F1} kgf)");
             testo.AppendLine($"  CDi {coefficienti.CDi,9:F5}    CDo {coefficienti.CDo:F5}    CD {coefficienti.CD:F5}");
-            testo.AppendLine($"  L/D {coefficienti.Efficienza,9:F1}    e   {coefficienti.FattoreOswald:F3}    D {qS * coefficienti.CD:F1} N");
+            testo.AppendLine($"  L/D {coefficienti.Efficienza,9:F1}    e   {coefficienti.FattoreOswald:F3}    D {pressionePerSuperficie * coefficienti.CD:F1} N");
             testo.AppendLine($"  Cm  {coefficienti.Cm,9:F4}    (about {NomePolo(dati.Condizione)}, cref {dati.Carico.CordaRiferimento:F4} m)");
         }
         else
@@ -982,12 +996,12 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
         }
 
         testo.AppendLine($"  x_CP {(dati.XCentroPressione is double x ? $"{x:F4} m" : "n/a")}    y_CP {(dati.YCentroPressione is double y ? $"{y:F3} m ({y / (0.5 * ala.Apertura):F3} b/2)" : "n/a")}");
-        if (dati.XCentroPressione is double xCp)
+        if (dati.XCentroPressione is double xCentro)
         {
-            testo.AppendLine($"  x_CP - x_AC {xCp - dati.XFuoco:+0.0000;-0.0000} m ({(xCp - dati.XFuoco) / ala.CordaMediaAerodinamica:+0.0%;-0.0%;0.0%} MAC)");
+            testo.AppendLine($"  x_CP - x_AC {xCentro - dati.XFuoco:+0.0000;-0.0000} m ({(xCentro - dati.XFuoco) / ala.CordaMediaAerodinamica:+0.0%;-0.0%;0.0%} MAC)");
             /* Positivo: il CP e dietro al polo, la portanza da un momento picchiante. */
             if (!dati.Condizione.PoloNelDatum)
-                testo.AppendLine($"  x_CP - x_CG {xCp - polo.X:+0.0000;-0.0000} m ({(xCp - polo.X) / ala.CordaMediaAerodinamica:+0.0%;-0.0%;0.0%} MAC)");
+                testo.AppendLine($"  x_CP - x_CG {xCentro - polo.X:+0.0000;-0.0000} m ({(xCentro - polo.X) / ala.CordaMediaAerodinamica:+0.0%;-0.0%;0.0%} MAC)");
         }
         testo.Append($"  Strips / strisce: {dati.Carico.Stazioni.Count}");
         return testo.ToString();
@@ -996,6 +1010,10 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
     /// <summary>Nome del polo dei momenti per la sintesi: baricentro (origine del Wind Frame) o datum.</summary>
     private static string NomePolo(CondizioneVolo condizione)
         => condizione.PoloNelDatum ? "datum (origin / origine)" : "CG (Wind Frame origin / baricentro)";
+
+    #endregion
+
+    #region Punti dell'ala nel documento Rhino
 
     /// <summary>
     /// Punto nel documento Rhino da coordinate OpenVSP (x, y), alla quota della linea dei fuochi.

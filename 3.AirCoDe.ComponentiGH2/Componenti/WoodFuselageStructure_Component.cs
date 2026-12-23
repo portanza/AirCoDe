@@ -23,6 +23,8 @@ namespace AirCoDe.Componenti;
 [IoId("b1c6a0f7-3d52-4c1e-9a47-6e0f2d8b5c93")]
 public sealed class WoodFuselageStructure_Component : ComponenteAirCoDe
 {
+    #region Identita del componente
+
     public WoodFuselageStructure_Component()
         : base(
             "Wood Fuselage Structure",
@@ -31,10 +33,14 @@ public sealed class WoodFuselageStructure_Component : ComponenteAirCoDe
     {
     }
 
-    public WoodFuselageStructure_Component(IReader reader) : base(reader) { }
+    public WoodFuselageStructure_Component(IReader lettore) : base(lettore) { }
 
     /// <inheritdoc />
     protected override string NomeIcona => "fusoliera.png";
+
+    #endregion
+
+    #region Ingressi e uscite del componente
 
     /// <inheritdoc />
     protected override void AddInputs(InputAdder inputs)
@@ -60,12 +66,16 @@ public sealed class WoodFuselageStructure_Component : ComponenteAirCoDe
             "One line per frame: distance of its CG from the nose, mass; then the total mass.\n(Una riga per ordinata: distanza del baricentro dal naso, massa; poi la massa totale.)", Access.Twig);
     }
 
+    #endregion
+
+    #region Costruzione delle ordinate
+
     /// <inheritdoc />
     protected override void Esegui(IDataAccess accesso, IDiagnostica diagnostica, CancellationToken annullamento)
     {
         #region Ingressi
 
-        object? datoCorpo = accesso.GetIPear(0, out IPear perCorpo) ? perCorpo?.Item : null;
+        object? datoCorpo = accesso.GetIPear(0, out IPear ingressoCorpo) ? ingressoCorpo?.Item : null;
         if (datoCorpo is null) return;
         if (!accesso.GetItem(1, out int numero)) return;
         if (!accesso.GetItem(2, out double spessore)) return;
@@ -115,4 +125,6 @@ public sealed class WoodFuselageStructure_Component : ComponenteAirCoDe
             .. ordinate.Select(pezzo => $"{pezzo.Dati.Nome}: {pezzo.Dati.Baricentro.X - yNaso:0.000} m from the nose, {pezzo.Dati.Massa:0.000} kg"),
             $"Total / totale: {ordinate.Count} frames, {ordinate.Sum(pezzo => pezzo.Dati.Massa):0.000} kg"]);
     }
+
+    #endregion
 }

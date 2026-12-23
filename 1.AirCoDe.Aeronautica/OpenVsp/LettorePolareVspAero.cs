@@ -43,8 +43,8 @@ public sealed record CoefficientiVspAero(
         if (CmX is not double cmX || CmZ is not double cmZ)
             return null;
 
-        double qS = pressioneDinamica * superficie;
-        Vettore3D momento = TerneVelivolo.DaVspARhino(new Vettore3D(qS * apertura * cmX, qS * corda * Cm, qS * apertura * cmZ));
+        double pressionePerSuperficie = pressioneDinamica * superficie;
+        Vettore3D momento = TerneVelivolo.DaVspARhino(new Vettore3D(pressionePerSuperficie * apertura * cmX, pressionePerSuperficie * corda * Cm, pressionePerSuperficie * apertura * cmZ));
         double Lungo(Vettore3D asse) => momento.X * asse.X + momento.Y * asse.Y + momento.Z * asse.Z;
         return new Vettore3D(Lungo(terna.AsseX), Lungo(terna.AsseY), Lungo(terna.AsseZ));
     }
@@ -62,6 +62,8 @@ public sealed record CoefficientiVspAero(
 /// </remarks>
 public static class LettorePolareVspAero
 {
+    #region Lettura dell'ultimo caso dal file .polar
+
     /// <summary>
     /// Legge l'ultimo caso del file.
     /// </summary>
@@ -88,8 +90,8 @@ public static class LettorePolareVspAero
             if (double.TryParse(valori[i], NumberStyles.Float, CultureInfo.InvariantCulture, out double valore))
                 colonne[nomi[i]] = valore;
 
-        string[] servono = ["AoA", "Mach", "CLtot", "CDo", "CDi", "CDtot", "L/D", "E", "CMytot"];
-        if (servono.Any(nome => !colonne.ContainsKey(nome)))
+        string[] colonneNecessarie = ["AoA", "Mach", "CLtot", "CDo", "CDi", "CDtot", "L/D", "E", "CMytot"];
+        if (colonneNecessarie.Any(nome => !colonne.ContainsKey(nome)))
             return null;
 
         return new CoefficientiVspAero(
@@ -98,6 +100,8 @@ public static class LettorePolareVspAero
             colonne.TryGetValue("CMxtot", out double cmX) ? cmX : null,
             colonne.TryGetValue("CMztot", out double cmZ) ? cmZ : null);
     }
+
+    #endregion
 
     /// <summary>Divide una riga in campi separati da spazi (anche multipli).</summary>
     private static string[] Campi(string riga) => riga.Split(' ', StringSplitOptions.RemoveEmptyEntries);

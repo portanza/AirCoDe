@@ -32,12 +32,16 @@ namespace AirCoDe.Componenti;
 /// </remarks>
 public abstract class ComponenteTerna : ComponenteAirCoDe
 {
+    #region Nome della terna e posto dei suoi angoli fra gli ingressi
+
     /// <summary>Indice del primo ingresso riservato agli angoli della terna.</summary>
     protected const int PrimoIngressoAngoli = 3;
 
     protected ComponenteTerna(string nome, string descrizione) : base(nome, descrizione, "Frames") { }
 
-    protected ComponenteTerna(IReader reader) : base(reader) { }
+    protected ComponenteTerna(IReader lettore) : base(lettore) { }
+
+    #endregion
 
     #region Caratteristiche della singola terna
 
@@ -60,6 +64,8 @@ public abstract class ComponenteTerna : ComponenteAirCoDe
     protected abstract TernaRiferimento CreaTerna(IDataAccess accesso);
 
     #endregion
+
+    #region Ingressi e uscite comuni alle tre terne
 
     /// <inheritdoc />
     protected sealed override void AddInputs(InputAdder inputs)
@@ -95,6 +101,10 @@ public abstract class ComponenteTerna : ComponenteAirCoDe
     /// <summary>Uscite proprie della terna, dopo le quattro comuni (indice 4 in poi). Di base nessuna.</summary>
     protected virtual void AggiungiUscite(OutputAdder outputs) { }
 
+    #endregion
+
+    #region Costruzione della terna e scrittura delle uscite
+
     /// <summary>
     /// Calcola le uscite proprie della terna, dopo quelle comuni. Di base non fa nulla.
     /// </summary>
@@ -123,7 +133,7 @@ public abstract class ComponenteTerna : ComponenteAirCoDe
         double lunghezza = FrazioneScala * scala;
 
         // Metadato "colore di anteprima": GH2 lo legge e disegna l'elemento con quel colore.
-        MetaData meta = MetaData.Empty.Add(StandardNames.Display.Colour, Colore);
+        MetaData metadati = MetaData.Empty.Add(StandardNames.Display.Colour, Colore);
 
         double lunghezzaPunta = LeggiLunghezzaPunta(accesso, diagnostica, lunghezza);
 
@@ -133,12 +143,16 @@ public abstract class ComponenteTerna : ComponenteAirCoDe
         int altezzaEtichette = Etichette.LeggiAltezza(accesso, Parameters.InputCount - 1, diagnostica);
 
         accesso.SetItem(0, terna.AlPiano(origine));
-        accesso.SetTwig(1, assi, DatiAggiuntivi.Ripeti(assi.Length, meta), null);
-        accesso.SetTwig(2, punte, DatiAggiuntivi.Ripeti(punte.Length, meta), null);
-        Etichette.Scrivi(accesso, 3, etichette, DatiAggiuntivi.Ripeti(etichette.Length, meta), altezzaEtichette);
+        accesso.SetTwig(1, assi, DatiAggiuntivi.Ripeti(assi.Length, metadati), null);
+        accesso.SetTwig(2, punte, DatiAggiuntivi.Ripeti(punte.Length, metadati), null);
+        Etichette.Scrivi(accesso, 3, etichette, DatiAggiuntivi.Ripeti(etichette.Length, metadati), altezzaEtichette);
 
         CompletaUscite(accesso, diagnostica, terna, origine, lunghezza, lunghezzaPunta, altezzaEtichette);
     }
+
+    #endregion
+
+    #region Lettura dell'origine e della lunghezza delle punte
 
     /// <summary>
     /// Origine della terna nelle unita del documento: il baricentro della condizione di volo, se
@@ -195,4 +209,6 @@ public abstract class ComponenteTerna : ComponenteAirCoDe
 
         return punta;
     }
+
+    #endregion
 }

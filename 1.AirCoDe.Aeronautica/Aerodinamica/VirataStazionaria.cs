@@ -29,7 +29,7 @@ public sealed record VirataStazionaria(double VelocitaAngolare, double RollioRad
     /// <summary>Accelerazione di gravita standard [m/s^2] (ISO 80000-3).</summary>
     public const double Gravita = 9.80665;
 
-    #region Dall'assetto
+    #region Virata coordinata ricavata dall'assetto
 
     /// <summary>Sotto questo rollio, in gradi, il volo e considerato rettilineo.</summary>
     public const double RollioMinimoGradi = 0.05;
@@ -65,7 +65,7 @@ public sealed record VirataStazionaria(double VelocitaAngolare, double RollioRad
 
     #endregion
 
-    #region Cinematica
+    #region Velocita angolari, accelerazione e raggio della virata
 
     /// <summary>
     /// Velocita angolare del velivolo in assi corpo (p, q, r) [rad/s].

@@ -71,7 +71,7 @@ public sealed record Longherone(
     /// <summary>Parte massima dell'altezza lasciata alle solette dove il profilo e sottile (verso l'estremita).</summary>
     private const double FrazioneMassimaSolette = 0.8;
 
-    #region Lettura
+    #region Posizione in corda, forma e altezza della sezione
 
     /// <summary>Posizione in frazione di corda alla sezione indicata (0 = radice).</summary>
     public double PosizioneCorda(int indiceSezione)
@@ -83,11 +83,12 @@ public sealed record Longherone(
     /// <summary>Vero se l'altezza segue lo spessore del profilo.</summary>
     public bool AltezzaDalProfilo => Sezione != SezioneLongherone.Tube && Altezza == 0.0;
 
+    /// <summary>Quante solette ha la sezione: una sola per la T, due per le altre forme.</summary>
     private int NumeroSolette => Sezione == SezioneLongherone.T ? 1 : 2;
 
     #endregion
 
-    #region Sezione
+    #region Rettangoli e contorno della sezione
 
     /// <summary>
     /// Spessore delle solette dove il longherone e alto cosi.
@@ -144,19 +145,20 @@ public sealed record Longherone(
             return [(-x, -alto), (x, -alto), (x, alto), (-x, alto)];
 
         double sopra = 0.5 * altezza - soletta, sotto = -sopra;
-        double a0 = Sezione switch { SezioneLongherone.C => -x, SezioneLongherone.CAft => x - SpessoreAnima, _ => -0.5 * SpessoreAnima }, a1 = a0 + SpessoreAnima;
+        // Lati dell'anima lungo la corda: verso il bordo d'entrata e verso il bordo d'uscita.
+        double inizioAnima = Sezione switch { SezioneLongherone.C => -x, SezioneLongherone.CAft => x - SpessoreAnima, _ => -0.5 * SpessoreAnima }, fineAnima = inizioAnima + SpessoreAnima;
         return Sezione switch
         {
-            SezioneLongherone.C => [(-x, -alto), (x, -alto), (x, sotto), (a1, sotto), (a1, sopra), (x, sopra), (x, alto), (-x, alto)],
-            SezioneLongherone.CAft => [(-x, -alto), (x, -alto), (x, alto), (-x, alto), (-x, sopra), (a0, sopra), (a0, sotto), (-x, sotto)],
-            SezioneLongherone.T => [(a0, -alto), (a1, -alto), (a1, sopra), (x, sopra), (x, alto), (-x, alto), (-x, sopra), (a0, sopra)],
-            _ => [(-x, -alto), (x, -alto), (x, sotto), (a1, sotto), (a1, sopra), (x, sopra), (x, alto), (-x, alto), (-x, sopra), (a0, sopra), (a0, sotto), (-x, sotto)],
+            SezioneLongherone.C => [(-x, -alto), (x, -alto), (x, sotto), (fineAnima, sotto), (fineAnima, sopra), (x, sopra), (x, alto), (-x, alto)],
+            SezioneLongherone.CAft => [(-x, -alto), (x, -alto), (x, alto), (-x, alto), (-x, sopra), (inizioAnima, sopra), (inizioAnima, sotto), (-x, sotto)],
+            SezioneLongherone.T => [(inizioAnima, -alto), (fineAnima, -alto), (fineAnima, sopra), (x, sopra), (x, alto), (-x, alto), (-x, sopra), (inizioAnima, sopra)],
+            _ => [(-x, -alto), (x, -alto), (x, sotto), (fineAnima, sotto), (fineAnima, sopra), (x, sopra), (x, alto), (-x, alto), (-x, sopra), (inizioAnima, sopra), (inizioAnima, sotto), (-x, sotto)],
         };
     }
 
     #endregion
 
-    #region Controlli
+    #region Controllo dei dati del longherone
 
     /// <summary>
     /// Elenca i problemi del longherone per un'ala con il numero di sezioni dato.
@@ -198,12 +200,12 @@ public sealed record Longherone(
     /// <inheritdoc />
     public override string ToString()
     {
-        static string Mm(double metri) => (metri * 1000.0).ToString("0.##");
+        static string Millimetri(double metri) => (metri * 1000.0).ToString("0.##");
         if (Sezione == SezioneLongherone.Tube)
-            return $"Spar {Nome}: tube D {Mm(Larghezza)} mm, wall {Mm(SpessoreParete)} mm, {Materiale.Nome}";
+            return $"Spar {Nome}: tube D {Millimetri(Larghezza)} mm, wall {Millimetri(SpessoreParete)} mm, {Materiale.Nome}";
 
-        string misure = $"{Mm(Larghezza)} x {(AltezzaDalProfilo ? "airfoil height" : Mm(Altezza))} mm";
+        string misure = $"{Millimetri(Larghezza)} x {(AltezzaDalProfilo ? "airfoil height" : Millimetri(Altezza))} mm";
         return !Composto ? $"Spar {Nome}: {misure}, {Materiale.Nome}"
-            : $"Spar {Nome}: {Sezione} {misure}, web {Mm(SpessoreAnima)} mm {(MaterialeAnima ?? Materiale).Nome}, caps {Mm(SpessoreSoletta)} mm {Materiale.Nome}";
+            : $"Spar {Nome}: {Sezione} {misure}, web {Millimetri(SpessoreAnima)} mm {(MaterialeAnima ?? Materiale).Nome}, caps {Millimetri(SpessoreSoletta)} mm {Materiale.Nome}";
     }
 }

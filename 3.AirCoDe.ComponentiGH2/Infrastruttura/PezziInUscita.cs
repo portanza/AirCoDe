@@ -32,9 +32,9 @@ internal static class PezziInUscita
                 ("cg z m", pezzo.Dati.Baricentro.Z),
                 ("superficie mobile", pezzo.SuperficieMobile)).ConColore(pezzo.Materiale?.Colore);
 
-            foreach (Brep brep in pezzo.Geometria)
+            foreach (Brep solido in pezzo.Geometria)
             {
-                Brep copia = brep.DuplicateBrep();
+                Brep copia = solido.DuplicateBrep();
                 copia.Transform(daMetri);
                 geometrie.Add(copia);
                 metadati.Add(dati);

@@ -31,7 +31,7 @@ namespace AirCoDe.Aeronautica.Equilibrio;
 /// </remarks>
 public sealed class SolutorePlanata
 {
-    #region Configurazione
+    #region Modello, limiti e gravita del solutore
 
     /// <summary>Modello aerodinamico del velivolo.</summary>
     public IModelloAerodinamico Modello { get; }
@@ -68,7 +68,7 @@ public sealed class SolutorePlanata
 
     #endregion
 
-    #region Planata singola
+    #region Planata equilibrata a una velocita
 
     /// <summary>
     /// Risolve la planata equilibrata alla massa, velocita vera e densita date.
@@ -87,23 +87,23 @@ public sealed class SolutorePlanata
 
         double peso = massa * Gravita;
         double portanzaUnitaria = 0.5 * densita * velocitaVera * velocitaVera * Modello.SuperficieRiferimento / peso;
-        var (alfa0, deflessione0, gamma0) = partenza ?? PartenzaAppunti;
-        double[] x = [alfa0, deflessione0, gamma0];
+        var (alfaPartenza, deflessionePartenza, gammaPartenza) = partenza ?? PartenzaAppunti;
+        double[] incognite = [alfaPartenza, deflessionePartenza, gammaPartenza];
 
-        double[] Residui(double[] z)
+        double[] Residui(double[] stato)
         {
-            CoefficientiAerodinamici c = Modello.Coefficienti(z[0], z[1]);
-            return [portanzaUnitaria * c.CL - Math.Cos(z[2]), portanzaUnitaria * c.CD - Math.Sin(z[2]), c.Cm];
+            CoefficientiAerodinamici coefficienti = Modello.Coefficienti(stato[0], stato[1]);
+            return [portanzaUnitaria * coefficienti.CL - Math.Cos(stato[2]), portanzaUnitaria * coefficienti.CD - Math.Sin(stato[2]), coefficienti.Cm];
         }
 
-        double[] f = Residui(x);
-        double norma = Norma(f);
+        double[] residui = Residui(incognite);
+        double norma = Norma(residui);
         int iterazioni = 0;
         while (iterazioni < IterazioniMassime && norma > TolleranzaNewton)
         {
             iterazioni++;
-            double[,] jacobiano = Jacobiano(Residui, x);
-            double[]? passo = RisolviLineare(jacobiano, [-f[0], -f[1], -f[2]]);
+            double[,] jacobiano = Jacobiano(Residui, incognite);
+            double[]? passo = RisolviLineare(jacobiano, [-residui[0], -residui[1], -residui[2]]);
             if (passo is null) break; /* jacobiano singolare: ci si ferma, il punto non converge */
 
             /* Passo limitato: niente salti oltre 5 gradi, 10 gradi di delta_e, 0.2 rad di gamma. */
@@ -112,60 +112,60 @@ public sealed class SolutorePlanata
             for (int k = 0; k < 3; k++) passo[k] *= riduzione;
 
             /* Smorzamento: si dimezza il passo finche la norma non cala abbastanza (Armijo). */
-            double lambda = 1.0;
+            double smorzamento = 1.0;
             double[] prova = new double[3];
-            double[] fProva;
+            double[] residuiProva;
             double normaProva;
             while (true)
             {
-                for (int k = 0; k < 3; k++) prova[k] = x[k] + lambda * passo[k];
-                fProva = Residui(prova);
-                normaProva = Norma(fProva);
-                if (normaProva <= (1.0 - 1e-4 * lambda) * norma || lambda < LambdaMinimo) break;
-                lambda *= 0.5;
+                for (int k = 0; k < 3; k++) prova[k] = incognite[k] + smorzamento * passo[k];
+                residuiProva = Residui(prova);
+                normaProva = Norma(residuiProva);
+                if (normaProva <= (1.0 - 1e-4 * smorzamento) * norma || smorzamento < SmorzamentoMinimo) break;
+                smorzamento *= 0.5;
             }
             if (!(normaProva < norma)) break; /* nessun progresso: stallo */
 
-            double spostamento = Math.Abs(prova[0] - x[0]) + Math.Abs(prova[1] - x[1]) + Math.Abs(prova[2] - x[2]);
-            x = [prova[0], prova[1], prova[2]];
-            f = fProva;
+            double spostamento = Math.Abs(prova[0] - incognite[0]) + Math.Abs(prova[1] - incognite[1]) + Math.Abs(prova[2] - incognite[2]);
+            incognite = [prova[0], prova[1], prova[2]];
+            residui = residuiProva;
             norma = normaProva;
             if (spostamento < 1e-13) break;
         }
 
-        return Punto(massa, velocitaVera, densita, peso, x, f, norma, iterazioni);
+        return Punto(massa, velocitaVera, densita, peso, incognite, residui, norma, iterazioni);
     }
 
     /// <summary>Costruisce il punto: grandezze, residui fisici, ammissibilita e motivi.</summary>
     private PuntoPlanata Punto(double massa, double velocitaVera, double densita, double peso,
-        double[] x, double[] f, double norma, int iterazioni)
+        double[] incognite, double[] residui, double norma, int iterazioni)
     {
-        CoefficientiAerodinamici c = Modello.Coefficienti(x[0], x[1]);
-        double qS = 0.5 * densita * velocitaVera * velocitaVera * Modello.SuperficieRiferimento;
+        CoefficientiAerodinamici coefficienti = Modello.Coefficienti(incognite[0], incognite[1]);
+        double pressionePerSuperficie = 0.5 * densita * velocitaVera * velocitaVera * Modello.SuperficieRiferimento;
         bool convergente = double.IsFinite(norma) && norma < Limiti.TolleranzaResidui;
 
         List<string> motivi = [];
         if (!convergente)
             motivi.Add($"Il solutore non converge (norma dei residui {norma:0.###e+0} dopo {iterazioni} iterazioni).");
-        if (x[1] < Limiti.DeflessioneMinimaGradi || x[1] > Limiti.DeflessioneMassimaGradi)
-            motivi.Add($"delta_e = {x[1]:0.##} gradi fuori da [{Limiti.DeflessioneMinimaGradi:0.##}, {Limiti.DeflessioneMassimaGradi:0.##}].");
-        if (x[0] < Limiti.AlfaMinimaGradi || x[0] > Limiti.AlfaMassimaGradi)
-            motivi.Add($"alfa_B = {x[0]:0.##} gradi fuori da [{Limiti.AlfaMinimaGradi:0.##}, {Limiti.AlfaMassimaGradi:0.##}].");
-        if (!(x[2] >= 0.0 && x[2] < 0.5 * Math.PI))
-            motivi.Add($"gamma = {x[2] * 180.0 / Math.PI:0.##} gradi fuori da [0, 90): non e una planata.");
-        if (!(c.CL > 0.0 && c.CL <= Limiti.CLmax))
-            motivi.Add($"CL = {c.CL:0.###} fuori da (0, CLmax = {Limiti.CLmax:0.###}].");
-        if (!c.NelCampo)
+        if (incognite[1] < Limiti.DeflessioneMinimaGradi || incognite[1] > Limiti.DeflessioneMassimaGradi)
+            motivi.Add($"delta_e = {incognite[1]:0.##} gradi fuori da [{Limiti.DeflessioneMinimaGradi:0.##}, {Limiti.DeflessioneMassimaGradi:0.##}].");
+        if (incognite[0] < Limiti.AlfaMinimaGradi || incognite[0] > Limiti.AlfaMassimaGradi)
+            motivi.Add($"alfa_B = {incognite[0]:0.##} gradi fuori da [{Limiti.AlfaMinimaGradi:0.##}, {Limiti.AlfaMassimaGradi:0.##}].");
+        if (!(incognite[2] >= 0.0 && incognite[2] < 0.5 * Math.PI))
+            motivi.Add($"gamma = {incognite[2] * 180.0 / Math.PI:0.##} gradi fuori da [0, 90): non e una planata.");
+        if (!(coefficienti.CL > 0.0 && coefficienti.CL <= Limiti.CLmax))
+            motivi.Add($"CL = {coefficienti.CL:0.###} fuori da (0, CLmax = {Limiti.CLmax:0.###}].");
+        if (!coefficienti.NelCampo)
             motivi.Add("Il punto cade fuori dai dati della tabella aerodinamica (valori estrapolati).");
 
-        return new PuntoPlanata(velocitaVera, massa, densita, x[0], x[1], x[2], c.CL, c.CD, c.Cm,
-            f[0] * peso, f[1] * peso, f[2] * qS * Modello.CordaRiferimento,
+        return new PuntoPlanata(velocitaVera, massa, densita, incognite[0], incognite[1], incognite[2], coefficienti.CL, coefficienti.CD, coefficienti.Cm,
+            residui[0] * peso, residui[1] * peso, residui[2] * pressionePerSuperficie * Modello.CordaRiferimento,
             iterazioni, convergente, motivi.Count == 0, motivi);
     }
 
     #endregion
 
-    #region Curva e punti notevoli
+    #region Curva in trim, efficienza massima e discesa minima
 
     /// <summary>
     /// Planate equilibrate per una lista di velocita vere (curva in trim).
@@ -179,12 +179,12 @@ public sealed class SolutorePlanata
     {
         List<PuntoPlanata> punti = [];
         PuntoPlanata? ultimoConvergente = null;
-        foreach (double v in velocita)
+        foreach (double velocitaVera in velocita)
         {
-            PuntoPlanata punto = Risolvi(massa, v, densita);
+            PuntoPlanata punto = Risolvi(massa, velocitaVera, densita);
             if (!punto.Convergente && ultimoConvergente is not null)
             {
-                PuntoPlanata ripresa = Risolvi(massa, v, densita, Partenza(ultimoConvergente));
+                PuntoPlanata ripresa = Risolvi(massa, velocitaVera, densita, Partenza(ultimoConvergente));
                 if (ripresa.Convergente) punto = ripresa;
             }
             if (punto.Convergente) ultimoConvergente = punto;
@@ -203,7 +203,7 @@ public sealed class SolutorePlanata
     /// della griglia e ammissibile.
     /// </remarks>
     public PuntoPlanata? EfficienzaMassima(double massa, double densita, double velocitaMinima, double velocitaMassima, int numeroPunti = 71)
-        => Ottimo(massa, densita, velocitaMinima, velocitaMassima, numeroPunti, p => -p.Efficienza);
+        => Ottimo(massa, densita, velocitaMinima, velocitaMassima, numeroPunti, punto => -punto.Efficienza);
 
     /// <summary>
     /// Planata equilibrata di velocita di discesa minima fra due velocita.
@@ -212,7 +212,7 @@ public sealed class SolutorePlanata
     /// Input e output come <see cref="EfficienzaMassima"/>, con obiettivo Vz = V sin(gamma) minima.
     /// </remarks>
     public PuntoPlanata? DiscesaMinima(double massa, double densita, double velocitaMinima, double velocitaMassima, int numeroPunti = 71)
-        => Ottimo(massa, densita, velocitaMinima, velocitaMassima, numeroPunti, p => p.VelocitaDiscesa);
+        => Ottimo(massa, densita, velocitaMinima, velocitaMassima, numeroPunti, punto => punto.VelocitaDiscesa);
 
     /// <summary>Minimo dell'obiettivo sulla curva: griglia, poi sezione aurea nell'intorno del migliore.</summary>
     private PuntoPlanata? Ottimo(double massa, double densita, double velocitaMinima, double velocitaMassima,
@@ -230,35 +230,35 @@ public sealed class SolutorePlanata
                 migliore = i;
         if (migliore < 0) return null;
 
-        double a = griglia[Math.Max(0, migliore - 1)], b = griglia[Math.Min(conteggio - 1, migliore + 1)];
+        double estremoInferiore = griglia[Math.Max(0, migliore - 1)], estremoSuperiore = griglia[Math.Min(conteggio - 1, migliore + 1)];
         PuntoPlanata ottimo = punti[migliore];
 
-        double Valuta(double v, out PuntoPlanata punto)
+        double Valuta(double velocitaVera, out PuntoPlanata punto)
         {
-            punto = Risolvi(massa, v, densita, Partenza(ottimo));
+            punto = Risolvi(massa, velocitaVera, densita, Partenza(ottimo));
             return punto.Ammissibile ? obiettivo(punto) : double.PositiveInfinity;
         }
 
         double rapportoAureo = (Math.Sqrt(5.0) - 1.0) / 2.0;
-        double c = b - rapportoAureo * (b - a), d = a + rapportoAureo * (b - a);
-        double fc = Valuta(c, out PuntoPlanata pc), fd = Valuta(d, out PuntoPlanata pd);
-        for (int iterazione = 0; iterazione < 60 && b - a > 1e-6; iterazione++)
+        double sondaInferiore = estremoSuperiore - rapportoAureo * (estremoSuperiore - estremoInferiore), sondaSuperiore = estremoInferiore + rapportoAureo * (estremoSuperiore - estremoInferiore);
+        double obiettivoInferiore = Valuta(sondaInferiore, out PuntoPlanata puntoInferiore), obiettivoSuperiore = Valuta(sondaSuperiore, out PuntoPlanata puntoSuperiore);
+        for (int iterazione = 0; iterazione < 60 && estremoSuperiore - estremoInferiore > 1e-6; iterazione++)
         {
-            if (fc < fd)
+            if (obiettivoInferiore < obiettivoSuperiore)
             {
-                b = d; d = c; fd = fc; pd = pc;
-                c = b - rapportoAureo * (b - a);
-                fc = Valuta(c, out pc);
+                estremoSuperiore = sondaSuperiore; sondaSuperiore = sondaInferiore; obiettivoSuperiore = obiettivoInferiore; puntoSuperiore = puntoInferiore;
+                sondaInferiore = estremoSuperiore - rapportoAureo * (estremoSuperiore - estremoInferiore);
+                obiettivoInferiore = Valuta(sondaInferiore, out puntoInferiore);
             }
             else
             {
-                a = c; c = d; fc = fd; pc = pd;
-                d = a + rapportoAureo * (b - a);
-                fd = Valuta(d, out pd);
+                estremoInferiore = sondaInferiore; sondaInferiore = sondaSuperiore; obiettivoInferiore = obiettivoSuperiore; puntoInferiore = puntoSuperiore;
+                sondaSuperiore = estremoInferiore + rapportoAureo * (estremoSuperiore - estremoInferiore);
+                obiettivoSuperiore = Valuta(sondaSuperiore, out puntoSuperiore);
             }
         }
 
-        PuntoPlanata candidato = fc < fd ? pc : pd;
+        PuntoPlanata candidato = obiettivoInferiore < obiettivoSuperiore ? puntoInferiore : puntoSuperiore;
         return candidato.Ammissibile && obiettivo(candidato) <= obiettivo(ottimo) ? candidato : ottimo;
     }
 
@@ -267,7 +267,7 @@ public sealed class SolutorePlanata
 
     #endregion
 
-    #region Algebra
+    #region Newton: tolleranze, jacobiano e sistema lineare 3x3
 
     /// <summary>Iterazioni massime di Newton.</summary>
     private const int IterazioniMassime = 60;
@@ -276,7 +276,7 @@ public sealed class SolutorePlanata
     private const double TolleranzaNewton = 1e-13;
 
     /// <summary>Fattore di smorzamento minimo della ricerca lineare.</summary>
-    private const double LambdaMinimo = 1.0 / 1024.0;
+    private const double SmorzamentoMinimo = 1.0 / 1024.0;
 
     /// <summary>Passo massimo di Newton: alfa_B [gradi], delta_e [gradi], gamma [rad].</summary>
     private static readonly double[] PassoMassimo = [5.0, 10.0, 0.2];
@@ -285,58 +285,58 @@ public sealed class SolutorePlanata
     private static readonly double[] IncrementoDerivata = [1e-6, 1e-6, 1e-7];
 
     /// <summary>Norma euclidea.</summary>
-    private static double Norma(double[] v) => Math.Sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+    private static double Norma(double[] vettore) => Math.Sqrt(vettore[0] * vettore[0] + vettore[1] * vettore[1] + vettore[2] * vettore[2]);
 
     /// <summary>Jacobiano 3x3 alle differenze finite centrate: J[i, k] = d f_i / d x_k.</summary>
-    private static double[,] Jacobiano(Func<double[], double[]> residui, double[] x)
+    private static double[,] Jacobiano(Func<double[], double[]> residui, double[] incognite)
     {
         var jacobiano = new double[3, 3];
         for (int k = 0; k < 3; k++)
         {
-            double h = IncrementoDerivata[k];
-            double[] avanti = [x[0], x[1], x[2]], indietro = [x[0], x[1], x[2]];
-            avanti[k] += h;
-            indietro[k] -= h;
-            double[] fa = residui(avanti), fi = residui(indietro);
-            for (int i = 0; i < 3; i++) jacobiano[i, k] = (fa[i] - fi[i]) / (2.0 * h);
+            double incremento = IncrementoDerivata[k];
+            double[] avanti = [incognite[0], incognite[1], incognite[2]], indietro = [incognite[0], incognite[1], incognite[2]];
+            avanti[k] += incremento;
+            indietro[k] -= incremento;
+            double[] residuiAvanti = residui(avanti), residuiIndietro = residui(indietro);
+            for (int i = 0; i < 3; i++) jacobiano[i, k] = (residuiAvanti[i] - residuiIndietro[i]) / (2.0 * incremento);
         }
         return jacobiano;
     }
 
-    /// <summary>Risolve A x = b (3x3) con l'eliminazione di Gauss a pivot parziale; null se A e singolare.</summary>
-    private static double[]? RisolviLineare(double[,] a, double[] b)
+    /// <summary>Risolve A x = b (3x3, A = matrice, b = terminiNoti) con l'eliminazione di Gauss a pivot parziale; null se A e singolare.</summary>
+    private static double[]? RisolviLineare(double[,] matrice, double[] terminiNoti)
     {
-        var m = (double[,])a.Clone();
-        double[] v = [b[0], b[1], b[2]];
+        var ridotta = (double[,])matrice.Clone();
+        double[] terminiRidotti = [terminiNoti[0], terminiNoti[1], terminiNoti[2]];
         double scala = 0.0;
-        foreach (double valore in m) scala = Math.Max(scala, Math.Abs(valore));
+        foreach (double valore in ridotta) scala = Math.Max(scala, Math.Abs(valore));
         if (!(scala > 0.0) || !double.IsFinite(scala)) return null;
 
         for (int colonna = 0; colonna < 3; colonna++)
         {
             int pivot = colonna;
             for (int riga = colonna + 1; riga < 3; riga++)
-                if (Math.Abs(m[riga, colonna]) > Math.Abs(m[pivot, colonna])) pivot = riga;
-            if (Math.Abs(m[pivot, colonna]) < 1e-14 * scala) return null;
+                if (Math.Abs(ridotta[riga, colonna]) > Math.Abs(ridotta[pivot, colonna])) pivot = riga;
+            if (Math.Abs(ridotta[pivot, colonna]) < 1e-14 * scala) return null;
             if (pivot != colonna)
             {
-                for (int k = 0; k < 3; k++) (m[colonna, k], m[pivot, k]) = (m[pivot, k], m[colonna, k]);
-                (v[colonna], v[pivot]) = (v[pivot], v[colonna]);
+                for (int k = 0; k < 3; k++) (ridotta[colonna, k], ridotta[pivot, k]) = (ridotta[pivot, k], ridotta[colonna, k]);
+                (terminiRidotti[colonna], terminiRidotti[pivot]) = (terminiRidotti[pivot], terminiRidotti[colonna]);
             }
             for (int riga = colonna + 1; riga < 3; riga++)
             {
-                double fattore = m[riga, colonna] / m[colonna, colonna];
-                for (int k = colonna; k < 3; k++) m[riga, k] -= fattore * m[colonna, k];
-                v[riga] -= fattore * v[colonna];
+                double fattore = ridotta[riga, colonna] / ridotta[colonna, colonna];
+                for (int k = colonna; k < 3; k++) ridotta[riga, k] -= fattore * ridotta[colonna, k];
+                terminiRidotti[riga] -= fattore * terminiRidotti[colonna];
             }
         }
 
         double[] soluzione = new double[3];
         for (int riga = 2; riga >= 0; riga--)
         {
-            double somma = v[riga];
-            for (int k = riga + 1; k < 3; k++) somma -= m[riga, k] * soluzione[k];
-            soluzione[riga] = somma / m[riga, riga];
+            double somma = terminiRidotti[riga];
+            for (int k = riga + 1; k < 3; k++) somma -= ridotta[riga, k] * soluzione[k];
+            soluzione[riga] = somma / ridotta[riga, riga];
         }
         return soluzione;
     }

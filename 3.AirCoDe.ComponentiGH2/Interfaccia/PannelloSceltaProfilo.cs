@@ -16,7 +16,7 @@ namespace AirCoDe.Interfaccia;
 /// </remarks>
 public sealed class PannelloSceltaProfilo : Panel
 {
-    #region Campi
+    #region Elementi grafici e stato della lista
 
     private readonly IReadOnlyList<string> _nomi;
     private readonly SearchBox _ricerca = new() { PlaceholderText = "Search (e.g. naca64)" };
@@ -30,6 +30,8 @@ public sealed class PannelloSceltaProfilo : Panel
     private bool _aggiornando;
 
     #endregion
+
+    #region Costruzione e blocco del pannello
 
     /// <summary>L'utente ha cliccato un profilo: indice nella cartella.</summary>
     public event Action<int>? ProfiloScelto;
@@ -63,7 +65,9 @@ public sealed class PannelloSceltaProfilo : Panel
         _lista.Enabled = !bloccato;
     }
 
-    #region Comportamento
+    #endregion
+
+    #region Filtro della lista e scelta del profilo
 
     /// <summary>Rifa la lista con i nomi che passano il filtro, senza cambiare il profilo scelto.</summary>
     private void AggiornaLista()

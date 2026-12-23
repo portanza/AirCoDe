@@ -36,6 +36,8 @@ public sealed record LetturaAlaVsp(
 /// </remarks>
 public static class LettoreVsp3
 {
+    #region Lettura dell'ala dal modello
+
     /// <summary>
     /// Legge l'ala con il nome indicato, oppure la prima ala del modello.
     /// </summary>
@@ -162,7 +164,9 @@ public static class LettoreVsp3
         return new LetturaAlaVsp(ala, nomiProfili, avvisi);
     }
 
-    #region Appoggio
+    #endregion
+
+    #region Nomi, profili e parametri letti dall'XML
 
     /// <summary>Lettura fallita: nessuna ala e un solo avviso che spiega perche.</summary>
     private static LetturaAlaVsp Fallita(string motivo) => new(null, [], [motivo]);

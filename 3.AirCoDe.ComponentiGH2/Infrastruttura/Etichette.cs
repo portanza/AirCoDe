@@ -16,14 +16,21 @@ namespace AirCoDe.Infrastruttura;
 /// </remarks>
 internal static class Etichette
 {
+    #region Limiti dell'altezza del testo
+
     /// <summary>Altezza con cui Grasshopper 2 disegna le etichette se non si dice altro.</summary>
     private const int Predefinita = 12;
 
+    /// <summary>Altezze ammesse, in punti sullo schermo.</summary>
     private const int Minima = 4, Massima = 200;
 
+    #endregion
+
+    #region Ingresso Label Size
+
     /// <summary>Aggiunge l'ingresso facoltativo Label Size, dopo quelli gia presenti nel componente.</summary>
-    internal static void AggiungiIngresso(InputAdder inputs)
-        => inputs.AddNumber("Label Size", "LblS",
+    internal static void AggiungiIngresso(InputAdder ingressi)
+        => ingressi.AddNumber("Label Size", "LblS",
             $"Optional: height of the label text, in points on the screen. If empty, {Predefinita}.\n(Facoltativa: altezza del testo delle etichette, in punti sullo schermo. Se vuota, {Predefinita}.)",
             Access.Item, Requirement.MayBeMissing);
 
@@ -37,6 +44,10 @@ internal static class Etichette
         diagnostica.Avviso("Label Size", $"L'altezza delle etichette va da {Minima} a {Massima}: uso {usata}.");
         return usata;
     }
+
+    #endregion
+
+    #region Scrittura delle etichette con la loro altezza
 
     /// <summary>Metadati con l'altezza del testo aggiunta.</summary>
     internal static MetaData ConAltezza(this MetaData dati, int altezza) => dati.Add(StandardNames.Display.FontSize, altezza);
@@ -53,4 +64,6 @@ internal static class Etichette
         accesso.SetTwig(uscita, etichette,
             [.. etichette.Select((_, i) => (dati is null ? MetaData.Empty : dati[i]).ConAltezza(Altezza(i)))], null);
     }
+
+    #endregion
 }

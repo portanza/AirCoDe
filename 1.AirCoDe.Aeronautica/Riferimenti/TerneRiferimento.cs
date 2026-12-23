@@ -82,7 +82,7 @@ public static class TerneVelivolo
 
     #endregion
 
-    #region Terne
+    #region Terne di Rhino, corpo, terra e vento
 
     /// <summary>Terna di Rhino: nella terna di Rhino e l'identita.</summary>
     public static TernaRiferimento Rhino() => new(
@@ -106,13 +106,13 @@ public static class TerneVelivolo
     /// </remarks>
     public static TernaRiferimento Corpo(double angoloDatumRadianti)
     {
-        double c = Math.Cos(angoloDatumRadianti), s = Math.Sin(angoloDatumRadianti);
+        double coseno = Math.Cos(angoloDatumRadianti), seno = Math.Sin(angoloDatumRadianti);
 
         return DaAssiCorpo(
             "Body",
-            new Vettore3D(c, 0.0, -s),
+            new Vettore3D(coseno, 0.0, -seno),
             new Vettore3D(0.0, 1.0, 0.0),
-            new Vettore3D(s, 0.0, c));
+            new Vettore3D(seno, 0.0, coseno));
     }
 
     /// <summary>
@@ -127,13 +127,14 @@ public static class TerneVelivolo
     /// </remarks>
     public static TernaRiferimento Terra(double rollioRadianti, double beccheggioRadianti, double imbardataRadianti)
     {
-        double cf = Math.Cos(rollioRadianti), sf = Math.Sin(rollioRadianti);
-        double ct = Math.Cos(beccheggioRadianti), st = Math.Sin(beccheggioRadianti);
-        double cp = Math.Cos(imbardataRadianti), sp = Math.Sin(imbardataRadianti);
+        double cosenoRollio = Math.Cos(rollioRadianti), senoRollio = Math.Sin(rollioRadianti);
+        double cosenoBeccheggio = Math.Cos(beccheggioRadianti), senoBeccheggio = Math.Sin(beccheggioRadianti);
+        double cosenoImbardata = Math.Cos(imbardataRadianti), senoImbardata = Math.Sin(imbardataRadianti);
 
-        Vettore3D nord = new(ct * cp, sf * st * cp - cf * sp, cf * st * cp + sf * sp);
-        Vettore3D est = new(ct * sp, sf * st * sp + cf * cp, cf * st * sp - sf * cp);
-        Vettore3D basso = new(-st, sf * ct, cf * ct);
+        // Colonne della matrice C da terra a corpo: gli assi terra in assi corpo.
+        Vettore3D nord = new(cosenoBeccheggio * cosenoImbardata, senoRollio * senoBeccheggio * cosenoImbardata - cosenoRollio * senoImbardata, cosenoRollio * senoBeccheggio * cosenoImbardata + senoRollio * senoImbardata);
+        Vettore3D est = new(cosenoBeccheggio * senoImbardata, senoRollio * senoBeccheggio * senoImbardata + cosenoRollio * cosenoImbardata, cosenoRollio * senoBeccheggio * senoImbardata - senoRollio * cosenoImbardata);
+        Vettore3D basso = new(-senoBeccheggio, senoRollio * cosenoBeccheggio, cosenoRollio * cosenoBeccheggio);
 
         return DaAssiCorpo("Earth", nord, est, basso);
     }
@@ -150,19 +151,19 @@ public static class TerneVelivolo
     /// </remarks>
     public static TernaRiferimento Vento(double incidenzaRadianti, double derapataRadianti)
     {
-        double ca = Math.Cos(incidenzaRadianti), sa = Math.Sin(incidenzaRadianti);
-        double cb = Math.Cos(derapataRadianti), sb = Math.Sin(derapataRadianti);
+        double cosenoIncidenza = Math.Cos(incidenzaRadianti), senoIncidenza = Math.Sin(incidenzaRadianti);
+        double cosenoDerapata = Math.Cos(derapataRadianti), senoDerapata = Math.Sin(derapataRadianti);
 
-        Vettore3D asseX = new(ca * cb, sb, sa * cb);
-        Vettore3D asseY = new(-ca * sb, cb, -sa * sb);
-        Vettore3D asseZ = new(-sa, 0.0, ca);
+        Vettore3D asseX = new(cosenoIncidenza * cosenoDerapata, senoDerapata, senoIncidenza * cosenoDerapata);
+        Vettore3D asseY = new(-cosenoIncidenza * senoDerapata, cosenoDerapata, -senoIncidenza * senoDerapata);
+        Vettore3D asseZ = new(-senoIncidenza, 0.0, cosenoIncidenza);
 
         return DaAssiCorpo("Wind", asseX, asseY, asseZ);
     }
 
     #endregion
 
-    #region Appoggio
+    #region Terna da versori scritti in assi corpo
 
     /// <summary>Costruisce una terna da versori scritti in assi corpo, riscrivendoli nella terna di Rhino.</summary>
     private static TernaRiferimento DaAssiCorpo(string nome, Vettore3D asseX, Vettore3D asseY, Vettore3D asseZ)

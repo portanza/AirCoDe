@@ -8,6 +8,8 @@ namespace AirCoDe.Aeronautica.Geometria;
 /// </remarks>
 public readonly record struct Vettore3D(double X, double Y, double Z)
 {
+    #region Versori degli assi di riferimento
+
     /// <summary>
     /// Versore dell'asse longitudinale positivo del velivolo.
     /// </summary>
@@ -17,6 +19,10 @@ public readonly record struct Vettore3D(double X, double Y, double Z)
     /// Versore dell'asse verticale positivo.
     /// </summary>
     public static Vettore3D AsseZ => new(0.0, 0.0, 1.0);
+
+    #endregion
+
+    #region Modulo, versore e rotazione
 
     /// <summary>
     /// Calcola il modulo del vettore.
@@ -46,27 +52,30 @@ public readonly record struct Vettore3D(double X, double Y, double Z)
     /// </summary>
     /// <remarks>
     /// Input: angolo in radianti e asse di rotazione. Output: vettore ruotato attorno all'asse normalizzato.
+    /// Formula: v cos(angolo) + (k x v) sin(angolo) + k (k . v) (1 - cos(angolo)), con k versore dell'asse.
     /// </remarks>
     public Vettore3D RuotaAttorno(Vettore3D asse, double angoloRadianti)
     {
-        Vettore3D k = asse.Normalizza();
+        Vettore3D versore = asse.Normalizza();
         double coseno = Math.Cos(angoloRadianti);
         double seno = Math.Sin(angoloRadianti);
-        double prodottoScalare = X * k.X + Y * k.Y + Z * k.Z;
+        double prodottoScalare = X * versore.X + Y * versore.Y + Z * versore.Z;
 
         return new Vettore3D(
-            X * coseno + (k.Y * Z - k.Z * Y) * seno + k.X * prodottoScalare * (1.0 - coseno),
-            Y * coseno + (k.Z * X - k.X * Z) * seno + k.Y * prodottoScalare * (1.0 - coseno),
-            Z * coseno + (k.X * Y - k.Y * X) * seno + k.Z * prodottoScalare * (1.0 - coseno));
+            X * coseno + (versore.Y * Z - versore.Z * Y) * seno + versore.X * prodottoScalare * (1.0 - coseno),
+            Y * coseno + (versore.Z * X - versore.X * Z) * seno + versore.Y * prodottoScalare * (1.0 - coseno),
+            Z * coseno + (versore.X * Y - versore.Y * X) * seno + versore.Z * prodottoScalare * (1.0 - coseno));
     }
 
-    #region Operazioni vettoriali
+    #endregion
+
+    #region Somma, differenza e prodotti fra vettori
 
     /// <summary>Somma componente per componente.</summary>
-    public static Vettore3D operator +(Vettore3D a, Vettore3D b) => new(a.X + b.X, a.Y + b.Y, a.Z + b.Z);
+    public static Vettore3D operator +(Vettore3D primo, Vettore3D secondo) => new(primo.X + secondo.X, primo.Y + secondo.Y, primo.Z + secondo.Z);
 
     /// <summary>Differenza componente per componente.</summary>
-    public static Vettore3D operator -(Vettore3D a, Vettore3D b) => new(a.X - b.X, a.Y - b.Y, a.Z - b.Z);
+    public static Vettore3D operator -(Vettore3D primo, Vettore3D secondo) => new(primo.X - secondo.X, primo.Y - secondo.Y, primo.Z - secondo.Z);
 
     /// <summary>Prodotto per uno scalare.</summary>
     public static Vettore3D operator *(Vettore3D vettore, double scalare) => new(vettore.X * scalare, vettore.Y * scalare, vettore.Z * scalare);
@@ -75,7 +84,7 @@ public readonly record struct Vettore3D(double X, double Y, double Z)
     /// Prodotto vettoriale this x altro (regola della mano destra).
     /// </summary>
     /// <remarks>
-    /// Input: secondo vettore. Output: vettore perpendicolare a entrambi, di modulo |a| |b| sin(angolo).
+    /// Input: secondo vettore. Output: vettore perpendicolare a entrambi, di modulo |this| |altro| sin(angolo).
     /// Serve per esempio per la velocita di un punto di un corpo rigido che ruota: omega x r.
     /// </remarks>
     public Vettore3D Vettoriale(Vettore3D altro) => new(

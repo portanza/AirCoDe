@@ -18,6 +18,8 @@ namespace AirCoDe.Geometria.Ali;
 /// </remarks>
 public sealed record AlaConProfili(DefinizioneAla Definizione, IReadOnlyList<ProfiloAla?> Profili)
 {
+    #region Riconoscimento dei dati d'ala
+
     /// <summary>
     /// Riconosce i dati d'ala che arrivano su un ingresso generico.
     /// </summary>
@@ -41,6 +43,10 @@ public sealed record AlaConProfili(DefinizioneAla Definizione, IReadOnlyList<Pro
                 return false;
         }
     }
+
+    #endregion
+
+    #region Scelta del profilo di ogni sezione
 
     /// <summary>
     /// Sceglie il profilo di ogni sezione: quelli della definizione, oppure quelli sostitutivi.
@@ -93,6 +99,8 @@ public sealed record AlaConProfili(DefinizioneAla Definizione, IReadOnlyList<Pro
 
         return true;
     }
+
+    #endregion
 
     /// <inheritdoc />
     public override string ToString() => Definizione.ToString();

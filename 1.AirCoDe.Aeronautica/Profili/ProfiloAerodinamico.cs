@@ -11,6 +11,8 @@ namespace AirCoDe.Aeronautica.Profili;
 /// </remarks>
 public sealed class ProfiloAerodinamico
 {
+    #region Costruzione del profilo
+
     public ProfiloAerodinamico(
         string codice,
         string? descrizione,
@@ -37,6 +39,10 @@ public sealed class ProfiloAerodinamico
         Metadati = metadati;
     }
 
+    #endregion
+
+    #region Punti, superfici e misure del profilo
+
     public string Codice { get; }
 
     public string? Descrizione { get; }
@@ -58,4 +64,6 @@ public sealed class ProfiloAerodinamico
     public double GapBordoUscita { get; }
 
     public MetadatiProfilo Metadati { get; }
+
+    #endregion
 }

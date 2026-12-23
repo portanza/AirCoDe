@@ -33,6 +33,8 @@ public static class LibreriaMateriali
 {
     private const string Compositi = "performance-composites.com, Mechanical Properties of Carbon Fibre Composite Materials (indicative)";
 
+    #region Dati pubblicati di legni, compensato e compositi
+
     /// <summary>Il materiale della libreria, o null per Custom.</summary>
     public static Materiale? Leggi(MaterialeLibreria quale) => quale switch
     {
@@ -50,6 +52,9 @@ public static class LibreriaMateriali
         _ => null,
     };
 
-    private static Materiale Legno(string nome, double densita, double young, double flessione, double compressione, ColoreMateriale colore, string pagina)
-        => new(nome, densita, $"wood-database.com/{pagina} (average)", young, null, flessione, null, compressione, null, colore);
+    /// <summary>Un legno di wood-database.com: densita in kg/m3, modulo di Young in GPa, resistenze in MPa.</summary>
+    private static Materiale Legno(string nome, double densita, double moduloYoung, double flessione, double compressione, ColoreMateriale colore, string pagina)
+        => new(nome, densita, $"wood-database.com/{pagina} (average)", moduloYoung, null, flessione, null, compressione, null, colore);
+
+    #endregion
 }

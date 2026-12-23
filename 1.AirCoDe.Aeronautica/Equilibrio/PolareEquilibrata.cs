@@ -36,6 +36,8 @@ public sealed record PolareEquilibrata(
     /* CL massimo dei punti interpolati. */
     double CLMassimo)
 {
+    #region Grandezze della polare parabolica
+
     /// <summary>Coefficiente di resistenza indotta (e di equilibramento) k = c2.</summary>
     public double K => C2;
 
@@ -48,6 +50,10 @@ public sealed record PolareEquilibrata(
     /// <summary>CD del fit al CL dato.</summary>
     public double CD(double cl) => C0 + C1 * cl + C2 * cl * cl;
 
+    #endregion
+
+    #region Fit ai minimi quadrati sui punti in trim
+
     /// <summary>
     /// Interpola la parabola sulle coppie (CL, CD).
     /// </summary>
@@ -59,11 +65,12 @@ public sealed record PolareEquilibrata(
     public static PolareEquilibrata Interpola(IEnumerable<(double CL, double CD)> punti)
     {
         ArgumentNullException.ThrowIfNull(punti);
-        (double CL, double CD)[] elenco = [.. punti.Where(p => double.IsFinite(p.CL) && double.IsFinite(p.CD))];
+        (double CL, double CD)[] elenco = [.. punti.Where(punto => double.IsFinite(punto.CL) && double.IsFinite(punto.CD))];
         if (elenco.Length < 3)
             throw new ArgumentException($"Servono almeno 3 punti in trim per la polare equilibrata (ce ne sono {elenco.Length}).", nameof(punti));
 
-        double media = elenco.Average(p => p.CL);
+        double media = elenco.Average(punto => punto.CL);
+        /* Somme delle equazioni normali: s_n = somma di x^n, t_n = somma di x^n CD, con x = CL - media, x2 = x^2. */
         double s0 = elenco.Length, s1 = 0, s2 = 0, s3 = 0, s4 = 0, t0 = 0, t1 = 0, t2 = 0;
         foreach (var (cl, cd) in elenco)
         {
@@ -72,25 +79,26 @@ public sealed record PolareEquilibrata(
             t0 += cd; t1 += x * cd; t2 += x2 * cd;
         }
 
-        /* Equazioni normali [s0 s1 s2; s1 s2 s3; s2 s3 s4] d = [t0 t1 t2], regola di Cramer. */
+        /* Equazioni normali [s0 s1 s2; s1 s2 s3; s2 s3 s4] d = [t0 t1 t2], regola di Cramer.
+           Determinante della matrice 3x3 [a b c; d e f; g h i]. */
         double Determinante(double a, double b, double c, double d, double e, double f, double g, double h, double i)
             => a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g);
-        double det = Determinante(s0, s1, s2, s1, s2, s3, s2, s3, s4);
+        double determinante = Determinante(s0, s1, s2, s1, s2, s3, s2, s3, s4);
         double scala = s0 * s2 * s4;
-        if (!(Math.Abs(det) > 1e-12 * scala) || !double.IsFinite(det))
+        if (!(Math.Abs(determinante) > 1e-12 * scala) || !double.IsFinite(determinante))
             throw new ArgumentException("I CL dei punti in trim non bastano a definire una parabola (servono almeno 3 CL diversi).", nameof(punti));
 
-        double d0 = Determinante(t0, s1, s2, t1, s2, s3, t2, s3, s4) / det;
-        double d1 = Determinante(s0, t0, s2, s1, t1, s3, s2, t2, s4) / det;
-        double d2 = Determinante(s0, s1, t0, s1, s2, t1, s2, s3, t2) / det;
+        double d0 = Determinante(t0, s1, s2, t1, s2, s3, t2, s3, s4) / determinante;
+        double d1 = Determinante(s0, t0, s2, s1, t1, s3, s2, t2, s4) / determinante;
+        double d2 = Determinante(s0, s1, t0, s1, s2, t1, s2, s3, t2) / determinante;
 
         double c2 = d2, c1 = d1 - 2.0 * d2 * media, c0 = d0 - d1 * media + d2 * media * media;
-        double scarto = Math.Sqrt(elenco.Average(p =>
+        double scarto = Math.Sqrt(elenco.Average(punto =>
         {
-            double r = p.CD - (c0 + c1 * p.CL + c2 * p.CL * p.CL);
-            return r * r;
+            double residuo = punto.CD - (c0 + c1 * punto.CL + c2 * punto.CL * punto.CL);
+            return residuo * residuo;
         }));
-        return new PolareEquilibrata(c0, c1, c2, elenco.Length, scarto, elenco.Min(p => p.CL), elenco.Max(p => p.CL));
+        return new PolareEquilibrata(c0, c1, c2, elenco.Length, scarto, elenco.Min(punto => punto.CL), elenco.Max(punto => punto.CL));
     }
 
     /// <summary>
@@ -100,8 +108,12 @@ public sealed record PolareEquilibrata(
     public static PolareEquilibrata DaPlanate(IEnumerable<PuntoPlanata> punti)
     {
         ArgumentNullException.ThrowIfNull(punti);
-        return Interpola(punti.Where(p => p.Ammissibile).Select(p => (p.CL, p.CD)));
+        return Interpola(punti.Where(punto => punto.Ammissibile).Select(punto => (punto.CL, punto.CD)));
     }
+
+    #endregion
+
+    #region Controllo del fit e polare parabolica equivalente
 
     /// <summary>Controlla il senso fisico del fit. Output: problemi in italiano, vuoto se la polare e usabile.</summary>
     public IReadOnlyList<string> Valida()
@@ -129,6 +141,8 @@ public sealed record PolareEquilibrata(
         if (problemi.Count > 0) throw new ArgumentException("Polare equilibrata non valida: " + string.Join(" ", problemi));
         return PolareParabolica.DaCoefficienti(CDmin, K, clMax, CLResistenzaMinima, caricoAlare, densita, allungamento);
     }
+
+    #endregion
 
     /// <summary>Riassunto leggibile, mostrato da Grasshopper.</summary>
     public override string ToString()

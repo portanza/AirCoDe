@@ -51,11 +51,15 @@ public sealed record ScriptPolareVspAero(string Testo, string PercorsoScript, st
 /// </remarks>
 public static class ScrittoreScriptVspAero
 {
+    #region Prefisso delle righe e strisce predefinite
+
     /// <summary>Prefisso delle righe di risultato: le distingue dal resto della stampa di OpenVSP.</summary>
     public const string Prefisso = "AIRCODE";
 
     /// <summary>Strisce per semiala predefinite della polare.</summary>
     public const int StrisceSemialaPolare = 20;
+
+    #endregion
 
     #region Carico in apertura (una superficie, un punto)
 
@@ -232,8 +236,8 @@ public static class ScrittoreScriptVspAero
         /* Il gruppo mosso riceve i valori dello sweep: la sua deflessione di partenza non conta. Scritta 0, lo script
            resta uguale quando si muove l'equilibratore e la polare gia calcolata resta valida. */
         if (muovi)
-            superfici = [.. superfici.Select(superficie => superficie.Mobili.Any(m => m.Nome == gruppo!.Nome)
-                ? superficie with { SuperficiMobili = [.. superficie.Mobili.Select(m => m.Nome == gruppo!.Nome ? m with { DeflessioneGradi = 0.0 } : m)] }
+            superfici = [.. superfici.Select(superficie => superficie.Mobili.Any(mobile => mobile.Nome == gruppo!.Nome)
+                ? superficie with { SuperficiMobili = [.. superficie.Mobili.Select(mobile => mobile.Nome == gruppo!.Nome ? mobile with { DeflessioneGradi = 0.0 } : mobile)] }
                 : superficie)];
 
         StringBuilder script = new();
@@ -265,13 +269,13 @@ public static class ScrittoreScriptVspAero
 
         foreach (double deflessioneGradi in deflessioni)
         {
-            string de = ScrittoreScriptVsp.Numero(deflessioneGradi);
+            string testoDeflessione = ScrittoreScriptVsp.Numero(deflessioneGradi);
 
             /* Blocco { } per deflessione: le variabili del calcolo rinascono a ogni giro. */
             script.AppendLine("    {");
             if (muovi)
             {
-                script.AppendLine($"    SetParmVal( deflessione, {de} );");
+                script.AppendLine($"    SetParmVal( deflessione, {testoDeflessione} );");
                 script.AppendLine("    Update();");
             }
 
@@ -284,7 +288,7 @@ public static class ScrittoreScriptVspAero
             script.AppendLine("    array<double> cdPolare = GetDoubleResults( polare, \"CDtot\" );");
             script.AppendLine("    array<double> cmyPolare = GetDoubleResults( polare, \"CMytot\" );");
             script.AppendLine("    for ( uint i = 0; i < alfaPolare.length(); i++ )");
-            script.AppendLine($"        Print( \"{Prefisso};POLAR;{de};\" + {Cifre("alfaPolare[i]")} + \";\" + {Cifre("clPolare[i]")} + \";\" + {Cifre("cdoPolare[i]")} + \";\" + {Cifre("cdiPolare[i]")} + \";\" + {Cifre("cdPolare[i]")} + \";\" + {Cifre("cmyPolare[i]")} );");
+            script.AppendLine($"        Print( \"{Prefisso};POLAR;{testoDeflessione};\" + {Cifre("alfaPolare[i]")} + \";\" + {Cifre("clPolare[i]")} + \";\" + {Cifre("cdoPolare[i]")} + \";\" + {Cifre("cdiPolare[i]")} + \";\" + {Cifre("cdPolare[i]")} + \";\" + {Cifre("cmyPolare[i]")} );");
             script.AppendLine("    }");
 
             if (calcolaDerivate)
@@ -303,7 +307,7 @@ public static class ScrittoreScriptVspAero
                 script.AppendLine("        {");
                 script.AppendLine("            if ( GetResultsType( stab, nomiStab[i] ) != DOUBLE_DATA ) continue;");
                 script.AppendLine("            array<double> valore = GetDoubleResults( stab, nomiStab[i] );");
-                script.AppendLine($"            if ( valore.length() > 0 && alfaStab.length() > 0 ) Print( \"{Prefisso};DERIV;{de};\" + {Cifre("alfaStab[0]")} + \";\" + nomiStab[i] + \";\" + {Cifre("valore[0]")} );");
+                script.AppendLine($"            if ( valore.length() > 0 && alfaStab.length() > 0 ) Print( \"{Prefisso};DERIV;{testoDeflessione};\" + {Cifre("alfaStab[0]")} + \";\" + nomiStab[i] + \";\" + {Cifre("valore[0]")} );");
                 script.AppendLine("        }");
                 script.AppendLine("    }");
                 script.AppendLine("    }");
@@ -344,12 +348,12 @@ public static class ScrittoreScriptVspAero
             problemi.AddRange(superficie.Valida().Select(problema => $"{superficie.Nome}: {problema}"));
 
         /* Il nome del Geom entra nei nomi delle superfici mobili ("<Geom>_Surf0_<nome>"): deve essere unico. */
-        foreach (IGrouping<string, DefinizioneAla> doppio in superfici.GroupBy(s => s.Nome, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1))
+        foreach (IGrouping<string, DefinizioneAla> doppio in superfici.GroupBy(superficie => superficie.Nome, StringComparer.OrdinalIgnoreCase).Where(omonime => omonime.Count() > 1))
             problemi.Add($"Due superfici si chiamano \"{doppio.Key}\": i nomi devono essere diversi.");
 
         problemi.AddRange(incidenze.Valida());
 
-        if (deflessioni.Any(d => !double.IsFinite(d) || Math.Abs(d) >= 60.0))
+        if (deflessioni.Any(deflessione => !double.IsFinite(deflessione) || Math.Abs(deflessione) >= 60.0))
             problemi.Add("Le deflessioni devono essere numeri finiti con |d| < 60 gradi.");
 
         if (strisceSemiala < 2)
@@ -358,8 +362,8 @@ public static class ScrittoreScriptVspAero
         if (string.IsNullOrWhiteSpace(cartellaLavoro))
             problemi.Add("Serve la cartella di lavoro.");
 
-        List<SuperficieMobile> mobili = [.. superfici.SelectMany(s => s.Mobili)];
-        string? nomeGruppo = gruppoComando ?? mobili.FirstOrDefault(m => m.Tipo == TipoSuperficieMobile.Elevator)?.Nome;
+        List<SuperficieMobile> mobili = [.. superfici.SelectMany(superficie => superficie.Mobili)];
+        string? nomeGruppo = gruppoComando ?? mobili.FirstOrDefault(mobile => mobile.Tipo == TipoSuperficieMobile.Elevator)?.Nome;
         if (nomeGruppo is null)
         {
             if (deflessioni.Count > 0)
@@ -368,7 +372,7 @@ public static class ScrittoreScriptVspAero
         }
 
         /* Il gruppo si ritrova nello script per nome esatto: deve esserci una volta sola. */
-        List<SuperficieMobile> trovati = [.. mobili.Where(m => string.Equals(m.Nome, nomeGruppo, StringComparison.Ordinal))];
+        List<SuperficieMobile> trovati = [.. mobili.Where(mobile => string.Equals(mobile.Nome, nomeGruppo, StringComparison.Ordinal))];
         if (trovati.Count == 0)
             problemi.Add($"Nessuna superficie mobile si chiama \"{nomeGruppo}\".");
         else if (trovati.Count > 1)
@@ -392,14 +396,14 @@ public static class ScrittoreScriptVspAero
             return problemi;
 
         problemi.AddRange(fusoliera.Valida().Select(problema => $"Fusoliera {fusoliera.Nome}: {problema}"));
-        if (superfici is not null && superfici.Any(s => string.Equals(s.Nome, fusoliera.Nome, StringComparison.OrdinalIgnoreCase)))
+        if (superfici is not null && superfici.Any(superficie => string.Equals(superficie.Nome, fusoliera.Nome, StringComparison.OrdinalIgnoreCase)))
             problemi.Add($"La fusoliera e una superficie si chiamano entrambe \"{fusoliera.Nome}\": i nomi devono essere diversi.");
         return problemi;
     }
 
     #endregion
 
-    #region Parti comuni dello script
+    #region Modello, geometria e calcolo comuni ai due script
 
     /// <summary>
     /// Costruisce le superfici, le salva e le rilegge, e prepara la geometria VLM di VSPAERO.
@@ -456,10 +460,10 @@ public static class ScrittoreScriptVspAero
             });
         }
 
-        string vsp3 = ScrittoreScriptVsp.Testo(percorsoVsp3);
-        script.AppendLine($"    WriteVSPFile( {vsp3}, SET_ALL );");
+        string testoPercorsoVsp3 = ScrittoreScriptVsp.Testo(percorsoVsp3);
+        script.AppendLine($"    WriteVSPFile( {testoPercorsoVsp3}, SET_ALL );");
         script.AppendLine("    ClearVSPModel();");
-        script.AppendLine($"    ReadVSPFile( {vsp3} );");
+        script.AppendLine($"    ReadVSPFile( {testoPercorsoVsp3} );");
         script.AppendLine("    Update();");
 
         #endregion
@@ -619,7 +623,7 @@ public static class ScrittoreScriptVspAero
 
     #endregion
 
-    #region Ingressi e righe
+    #region Scrittura degli ingressi numerici e delle righe di risultato
 
     /// <summary>Imposta un ingresso numerico di VSPAERO con un solo valore.</summary>
     private static void AggiungiNumero(StringBuilder script, string nome, double valore)
@@ -645,7 +649,7 @@ public static class ScrittoreScriptVspAero
 
     #endregion
 
-    #region Strisce in apertura
+    #region Ripartizione delle strisce in apertura fra i tratti
 
     /// <summary>
     /// Ripartisce le strisce della semiala fra i tratti, in proporzione all'apertura di ciascuno.

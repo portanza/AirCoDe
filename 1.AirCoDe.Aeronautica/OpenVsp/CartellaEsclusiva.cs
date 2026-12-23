@@ -14,11 +14,17 @@ namespace AirCoDe.Aeronautica.OpenVsp;
 /// </remarks>
 public static class CartellaEsclusiva
 {
+    #region Attesa di un file usato da un altro programma
+
     /// <summary>Codice di Windows "il file e usato da un altro processo".</summary>
     private const int FileInUso = unchecked((int)0x80070020);
 
     /// <summary>Intervallo fra due tentativi [ms].</summary>
     private const int PassoControllo = 100;
+
+    #endregion
+
+    #region Riserva dei file del modello
 
     /// <summary>
     /// Aspetta che nessun altro usi i file del modello e li riserva.
@@ -49,6 +55,10 @@ public static class CartellaEsclusiva
         }
     }
 
+    #endregion
+
+    #region Cancellazione di un file ancora aperto
+
     /// <summary>
     /// Cancella un file, aspettando fino a 3 s se un programma appena chiuso lo tiene ancora aperto.
     /// </summary>
@@ -67,4 +77,6 @@ public static class CartellaEsclusiva
             }
         }
     }
+
+    #endregion
 }

@@ -33,12 +33,19 @@ public enum StatoCalcolo
 /// <param name="secondiPulsante">Vedi <see cref="SecondiPulsante"/>.</param>
 public sealed class GestoreCalcoli<T>(Func<T, bool> riuscito, bool ripeti = false, double secondiPulsante = 3.0) where T : class
 {
+    #region Limiti della memoria e del pulsante
+
     /// <summary>Casi ricordati al massimo, o il doppio di quelli di un giro se sono di piu.</summary>
     private const int Capienza = 64;
 
     /// <summary>Run spento entro questo tempo da quando si e acceso = pulsante rilasciato; dopo = interruttore spento.</summary>
     public double SecondiPulsante => secondiPulsante;
 
+    #endregion
+
+    #region Giro in corso, richiesta di Run e casi in memoria
+
+    /// <summary>Un giro: gettone della soluzione, numero di casi e chiavi dei casi gia chiesti.</summary>
     private sealed class Giro(CancellationToken gettone, int casi)
     {
         public CancellationToken Gettone { get; } = gettone;
@@ -61,23 +68,27 @@ public sealed class GestoreCalcoli<T>(Func<T, bool> riuscito, bool ripeti = fals
         public HashSet<string> Fatte { get; } = [];
     }
 
-    private readonly object serratura = new();
-    private readonly CalcoloInCorso<T> calcolo = new();
-    private readonly Dictionary<string, T> memoria = [];
-    private readonly List<string> ordine = [];
-    private Giro? giroAttuale;
-    private Richiesta? richiesta;
+    private readonly object _serratura = new();
+    private readonly CalcoloInCorso<T> _calcolo = new();
+    private readonly Dictionary<string, T> _memoria = [];
+    private readonly List<string> _ordine = [];
+    private Giro? _giroAttuale;
+    private Richiesta? _richiesta;
 
     /// <summary>Quando Run e passato da spento ad acceso; null se e spento.</summary>
-    private DateTime? accesoDa;
+    private DateTime? _accesoDa;
+
+    #endregion
+
+    #region Apertura e chiusura del giro
 
     /// <summary>Comincia un giro. Input: gettone della soluzione, numero di casi.</summary>
     /// <remarks>Una soluzione gia annullata puo arrivare dopo quella nuova: non prende il suo posto.</remarks>
     public void ApriGiro(CancellationToken gettone, int casi)
     {
-        lock (serratura)
+        lock (_serratura)
             if (!gettone.IsCancellationRequested)
-                giroAttuale = new Giro(gettone, casi);
+                _giroAttuale = new Giro(gettone, casi);
     }
 
     /// <summary>
@@ -86,43 +97,51 @@ public sealed class GestoreCalcoli<T>(Func<T, bool> riuscito, bool ripeti = fals
     /// </summary>
     public void ChiudiGiro(CancellationToken gettone)
     {
-        lock (serratura)
+        lock (_serratura)
         {
-            if (gettone.IsCancellationRequested || giroAttuale is null || giroAttuale.Gettone != gettone)
+            if (gettone.IsCancellationRequested || _giroAttuale is null || _giroAttuale.Gettone != gettone)
                 return;
-            if (!giroAttuale.Chiavi.Any(calcolo.Contiene))
-                calcolo.Ferma();
-            richiesta = null;
+            if (!_giroAttuale.Chiavi.Any(_calcolo.Contiene))
+                _calcolo.Ferma();
+            _richiesta = null;
         }
     }
+
+    #endregion
+
+    #region Memoria dei casi calcolati
 
     /// <summary>Vero se il caso e in memoria, riuscito o no.</summary>
     public bool Conosce(string chiave)
     {
-        lock (serratura)
-            return memoria.ContainsKey(chiave);
+        lock (_serratura)
+            return _memoria.ContainsKey(chiave);
     }
 
     /// <summary>Mette in memoria un caso calcolato altrove (per esempio riletto da un file); se c'e gia non lo cambia.</summary>
     public void Ricorda(string chiave, T valore)
     {
-        lock (serratura)
-            if (!memoria.ContainsKey(chiave))
+        lock (_serratura)
+            if (!_memoria.ContainsKey(chiave))
                 Memorizza(chiave, valore);
     }
 
     /// <summary>Scrive in memoria e toglie il caso piu vecchio se sono troppi. Va chiamato con la serratura presa.</summary>
     private void Memorizza(string chiave, T valore)
     {
-        if (!memoria.ContainsKey(chiave))
-            ordine.Add(chiave);
-        memoria[chiave] = valore;
-        if (ordine.Count > Math.Max(Capienza, 2 * (giroAttuale?.Casi ?? 0)))
+        if (!_memoria.ContainsKey(chiave))
+            _ordine.Add(chiave);
+        _memoria[chiave] = valore;
+        if (_ordine.Count > Math.Max(Capienza, 2 * (_giroAttuale?.Casi ?? 0)))
         {
-            memoria.Remove(ordine[0]);
-            ordine.RemoveAt(0);
+            _memoria.Remove(_ordine[0]);
+            _ordine.RemoveAt(0);
         }
     }
+
+    #endregion
+
+    #region Risultato di un caso
 
     /// <summary>
     /// Il risultato di un caso: dalla memoria, dal calcolo in corso o da uno nuovo.
@@ -135,79 +154,85 @@ public sealed class GestoreCalcoli<T>(Func<T, bool> riuscito, bool ripeti = fals
     public (StatoCalcolo Stato, T? Valore) Chiedi(string chiave, bool esegui, Func<CancellationToken, T> lavoro, CancellationToken gettone)
     {
         Giro giro;
-        lock (serratura)
+        lock (_serratura)
         {
             gettone.ThrowIfCancellationRequested();
-            if (giroAttuale is null || giroAttuale.Gettone != gettone)
-                giroAttuale = new Giro(gettone, 1);
+            if (_giroAttuale is null || _giroAttuale.Gettone != gettone)
+                _giroAttuale = new Giro(gettone, 1);
 
-            giro = giroAttuale;
+            giro = _giroAttuale;
             if (giro.Chiuso)
                 throw new OperationCanceledException();
 
-            bool primo = giro.Chiavi.Count == 0;
+            bool primoCaso = giro.Chiavi.Count == 0;
             giro.Chiavi.Add(chiave);
 
-            if (primo)
+            if (primoCaso)
             {
-                double secondiAcceso = accesoDa is DateTime inizio ? (DateTime.UtcNow - inizio).TotalSeconds : 0.0;
-                accesoDa = esegui ? accesoDa ?? DateTime.UtcNow : null;
+                double secondiAcceso = _accesoDa is DateTime inizio ? (DateTime.UtcNow - inizio).TotalSeconds : 0.0;
+                _accesoDa = esegui ? _accesoDa ?? DateTime.UtcNow : null;
 
                 if (esegui)
                 {
-                    if (richiesta is null || richiesta.Pulsante || richiesta.PrimaChiave != chiave || richiesta.Casi != giro.Casi)
-                        richiesta = new Richiesta(chiave, giro.Casi);
+                    if (_richiesta is null || _richiesta.Pulsante || _richiesta.PrimaChiave != chiave || _richiesta.Casi != giro.Casi)
+                        _richiesta = new Richiesta(chiave, giro.Casi);
                 }
-                else if (richiesta is not null)
+                else if (_richiesta is not null)
                 {
-                    if (richiesta.PrimaChiave != chiave || richiesta.Casi != giro.Casi)
-                        richiesta = null;
-                    else if (!richiesta.Pulsante)
+                    if (_richiesta.PrimaChiave != chiave || _richiesta.Casi != giro.Casi)
+                        _richiesta = null;
+                    else if (!_richiesta.Pulsante)
                     {
                         if (secondiAcceso <= secondiPulsante)
-                            richiesta.Pulsante = true;
+                            _richiesta.Pulsante = true;
                         else
                         {
-                            richiesta = null;
-                            calcolo.Ferma();
+                            _richiesta = null;
+                            _calcolo.Ferma();
                             giro.Spento = true;
                         }
                     }
                 }
             }
 
-            bool inMemoria = memoria.TryGetValue(chiave, out T? ricordato);
-            bool giaFatta = inMemoria && richiesta is not null && richiesta.Fatte.Contains(chiave);
-            bool chiesta = (esegui || richiesta is not null) && !giaFatta;
-            bool serve = calcolo.Contiene(chiave) || (chiesta && (!inMemoria || ripeti || !riuscito(ricordato!)));
+            bool inMemoria = _memoria.TryGetValue(chiave, out T? ricordato);
+            bool giaFatta = inMemoria && _richiesta is not null && _richiesta.Fatte.Contains(chiave);
+            bool chiesta = (esegui || _richiesta is not null) && !giaFatta;
+            bool serve = _calcolo.Contiene(chiave) || (chiesta && (!inMemoria || ripeti || !riuscito(ricordato!)));
             if (!serve)
                 return inMemoria ? (StatoCalcolo.Pronto, ricordato) : (giro.Spento ? StatoCalcolo.Fermato : StatoCalcolo.DaAvviare, null);
         }
 
         /* Se il componente viene tolto proprio ora, il lavoro non comincia. */
-        T valore = calcolo.Attendi(chiave, arresto => giro.Chiuso ? throw new OperationCanceledException() : lavoro(arresto), gettone);
+        T valore = _calcolo.Attendi(chiave, arresto => giro.Chiuso ? throw new OperationCanceledException() : lavoro(arresto), gettone);
 
-        lock (serratura)
+        lock (_serratura)
         {
             Memorizza(chiave, valore);
-            richiesta?.Fatte.Add(chiave);
+            _richiesta?.Fatte.Add(chiave);
         }
 
         return (StatoCalcolo.Pronto, valore);
     }
+
+    #endregion
+
+    #region Arresto dei calcoli
 
     /// <summary>
     /// Ferma il calcolo in corso e gli altri casi del giro, e dimentica la richiesta; la memoria resta.
     /// </summary>
     public void Ferma()
     {
-        lock (serratura)
+        lock (_serratura)
         {
-            richiesta = null;
-            accesoDa = null;
-            if (giroAttuale is not null)
-                giroAttuale.Chiuso = true;
-            calcolo.Ferma();
+            _richiesta = null;
+            _accesoDa = null;
+            if (_giroAttuale is not null)
+                _giroAttuale.Chiuso = true;
+            _calcolo.Ferma();
         }
     }
+
+    #endregion
 }

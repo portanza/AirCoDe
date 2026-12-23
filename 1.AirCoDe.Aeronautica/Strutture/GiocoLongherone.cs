@@ -28,6 +28,7 @@ public enum EsitoGioco
 public sealed record GiocoLongherone(
     /* Nome della centina in cui si misura, es. "Rib 03". */
     string Stazione,
+    /* Nome del longherone. */
     string Longherone,
     /* Distanza minima fra il bordo alto del longherone e il dorso, in metri. */
     double GiocoSopra,

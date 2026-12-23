@@ -16,6 +16,8 @@ namespace AirCoDe.Prove;
 /// </remarks>
 internal static class ProveCaricoApertura
 {
+    #region Dati del calcolo vero di VSPAERO
+
     private const double Superficie = 15.7378, CLtot = 0.471766, CDtot = 0.0194795;
 
     /// <summary>Corda dell'ala del calcolo: 6.75 m da 1.72 a 0.58, poi 0.28 m da 0.58 a 0.18.</summary>
@@ -56,11 +58,16 @@ internal static class ProveCaricoApertura
         new(6.96000, 0.51183, -0.00253, 1, 3.1044, -0.0098, 0.14000, 0.03920, 0.01465),
     ];
 
+    #endregion
+
+    #region Prove di fusione ai bordi, forze e lettura dell'uscita
+
+    /// <summary>Esegue le prove del carico in apertura.</summary>
     public static void Esegui(Esito esito)
     {
         Esito.Titolo("Carico in apertura: bordi delle superfici mobili e forze");
 
-        StazioneCarico[] intera = [.. SemialaDestra.Select(s => s with { Y = -s.Y }).Reverse(), .. SemialaDestra];
+        StazioneCarico[] intera = [.. SemialaDestra.Select(striscia => striscia with { Y = -striscia.Y }).Reverse(), .. SemialaDestra];
         RisultatoCaricoApertura vero = new(CLtot, intera, 0.8815);
         double[] bordi = [0.60 * 7.03, -0.60 * 7.03, 0.95 * 7.03, -0.95 * 7.03];
 
@@ -84,10 +91,10 @@ internal static class ProveCaricoApertura
 
         double ultimo = double.PositiveInfinity;
         bool decrescente = true;
-        foreach (StazioneCarico s in fusa.Stazioni.Where(s => s.Y > 0))
+        foreach (StazioneCarico striscia in fusa.Stazioni.Where(stazione => stazione.Y > 0))
         {
-            decrescente &= s.Cl * Corda(s.Y) < ultimo;
-            ultimo = s.Cl * Corda(s.Y);
+            decrescente &= striscia.Cl * Corda(striscia.Y) < ultimo;
+            ultimo = striscia.Cl * Corda(striscia.Y);
         }
         esito.Verifica("alettone a zero: il carico scende dalla radice all'estremita senza salti", decrescente, "monotono");
 
@@ -98,7 +105,7 @@ internal static class ProveCaricoApertura
             Math.Abs(dopo.Portanza / (737.5 * Superficie) - CLtot) < 1e-4 && Math.Abs(dopo.Resistenza / (737.5 * Superficie) - CDtot) < 1e-5,
             $"CL {dopo.Portanza / (737.5 * Superficie):0.00000}, CD {dopo.Resistenza / (737.5 * Superficie):0.000000}");
 
-        double integrato = CaricoApertura.CoefficienteIntegrato([.. fusa.Stazioni.Select(s => (s.Y, s.Cl * Corda(s.Y)))], 0.0, Superficie);
+        double integrato = CaricoApertura.CoefficienteIntegrato([.. fusa.Stazioni.Select(striscia => (striscia.Y, striscia.Cl * Corda(striscia.Y)))], 0.0, Superficie);
         esito.Verifica("integrale della curva disegnata = CLtot", Math.Abs(integrato / CLtot - 1) < 2e-3, $"{integrato:0.00000}");
 
         #endregion
@@ -148,13 +155,17 @@ internal static class ProveCaricoApertura
 
         RisultatoCaricoApertura? letto = LettoreUscitaVspAero.Leggi("AIRCODE;CL;0.493\nAIRCODE;LOAD;4.163;0.115;0.001;1;3.6;-0.01;0.109;0.0231;0.012\nAIRCODE;LOAD;1.0;0.45;0.002\n");
         esito.Verifica("il lettore accetta la riga estesa e la vecchia",
-            letto is not null && letto.Stazioni.Count == 2 && letto.Stazioni.Any(s => s.Foglio == 1 && Math.Abs(s.Area - 0.0231) < 1e-12),
+            letto is not null && letto.Stazioni.Count == 2 && letto.Stazioni.Any(striscia => striscia.Foglio == 1 && Math.Abs(striscia.Area - 0.0231) < 1e-12),
             $"{letto?.Stazioni.Count} stazioni");
 
         #endregion
 
         ProvaRisultante(esito);
     }
+
+    #endregion
+
+    #region Prova della risultante delle forze
 
     /// <summary>Risultante di una superficie dalle forze cx, cy, cz delle strisce.</summary>
     /// <remarks>Tre strisce vere dell'equilibratore a -5 gradi, calcolo del 22 dic 2026, file .lod, foglio 2.</remarks>
@@ -165,13 +176,13 @@ internal static class ProveCaricoApertura
             + "AIRCODE;LOAD;1.30306;-0.07282;-0.00198;2;7.82822;1.51021;0.05792;0.02760;0.01244;0.01761;0.00078;-0.07174\n"
             + "AIRCODE;LOAD;1.36098;-0.06206;-0.00149;2;7.81479;1.50983;0.05792;0.02656;0.01302;0.01742;0.00489;-0.06097\n";
         RisultatoCaricoApertura letto = LettoreUscitaVspAero.Leggi(righe)!;
-        Vettore3D r = letto.Risultante(737.5)!.Value;
+        Vettore3D risultante = letto.Risultante(737.5)!.Value;
         (double portanza, _, double resistenza) = letto.Forze(737.5)!.Value;
 
         /* L e D sono la stessa forza sugli assi vento, qui a 4.1 gradi di incidenza. */
-        double c = Math.Cos(4.1 * Math.PI / 180.0), s = Math.Sin(4.1 * Math.PI / 180.0);
-        esito.Verifica("risultante: le sue proiezioni sugli assi vento sono L e D", Math.Abs(r.Z * c - r.X * s - portanza) < 0.01 && Math.Abs(r.X * c + r.Z * s - resistenza) < 0.01,
-            $"L {portanza:0.00} N, D {resistenza:0.00} N, R {r.Modulo:0.00} N");
+        double coseno = Math.Cos(4.1 * Math.PI / 180.0), seno = Math.Sin(4.1 * Math.PI / 180.0);
+        esito.Verifica("risultante: le sue proiezioni sugli assi vento sono L e D", Math.Abs(risultante.Z * coseno - risultante.X * seno - portanza) < 0.01 && Math.Abs(risultante.X * coseno + risultante.Z * seno - resistenza) < 0.01,
+            $"L {portanza:0.00} N, D {resistenza:0.00} N, R {risultante.Modulo:0.00} N");
 
         /* Superficie verticale: la portanza e nulla, la forza e laterale e si vede solo nella risultante. */
         RisultatoCaricoApertura deriva = new(0.0, [new(0.0, 0.0, 0.0, 3, 6.5, 1.0, 1.3, 1.2, 0.01, new Vettore3D(0.01, 0.2, 0.0))], null);
@@ -192,8 +203,12 @@ internal static class ProveCaricoApertura
         esito.Verifica("larghezze vere: risultante conservata", vera.Stazioni[0].Larghezza < 0.301 && (vera.Risultante(700)!.Value - larga.Risultante(700)!.Value).Modulo < 1e-9, "uguale");
 
         esito.Verifica("uscita senza cx, cy, cz: niente risultante, L e D restano",
-            LettoreUscitaVspAero.Leggi("AIRCODE;CL;0.5\nAIRCODE;LOAD;4.163;0.115;0.001;1;3.6;-0.01;0.109;0.0231;0.012")! is var senza && senza.Risultante(700) is null && senza.Forze(700) is not null, "null");
+            LettoreUscitaVspAero.Leggi("AIRCODE;CL;0.5\nAIRCODE;LOAD;4.163;0.115;0.001;1;3.6;-0.01;0.109;0.0231;0.012")! is var senzaForze && senzaForze.Risultante(700) is null && senzaForze.Forze(700) is not null, "null");
     }
+
+    #endregion
+
+    #region Prova delle larghezze vere alle estremita
 
     /// <summary>Estremita di una superficie deflessa: VSPAERO stampa una larghezza maggiore di quella vera.</summary>
     /// <remarks>Strisce vere dell'equilibratore a -5 gradi, calcolo del 21 dic 2026, file .lod, foglio 2.</remarks>
@@ -207,36 +222,36 @@ internal static class ProveCaricoApertura
             new(0.24312, -0.33941, 0.01245, 2, 7.4225, 1.5243, 0.06950, 0.05588, 0.02704),
             new(0.31262, -0.34547, 0.01240, 2, 7.4064, 1.5236, 0.06950, 0.05439, 0.02708),
         ];
-        RisultatoCaricoApertura stampato = new(0.0, [.. destra.Select(s => s with { Y = -s.Y }).Reverse(), .. destra], 0.8);
+        RisultatoCaricoApertura stampato = new(0.0, [.. destra.Select(striscia => striscia with { Y = -striscia.Y }).Reverse(), .. destra], 0.8);
         RisultatoCaricoApertura corretto = stampato.ConLarghezzeVere(0.0, true, _ => 1.0);
 
         static double CordaCoda(double y) => 0.8794 - 0.3072 * Math.Abs(y);
-        StazioneCarico radice = corretto.Stazioni.First(s => s.Y > 0), vicina = corretto.Stazioni.Where(s => s.Y > 0).ElementAt(1);
+        StazioneCarico radice = corretto.Stazioni.First(striscia => striscia.Y > 0), vicina = corretto.Stazioni.Where(striscia => striscia.Y > 0).ElementAt(1);
         double prima = destra[0].Cl * CordaCoda(destra[0].Y), dopo = radice.Cl * CordaCoda(radice.Y);
         esito.Verifica("equilibratore vero a -5 gradi: larghezza della striscia di radice dai centri",
             Math.Abs(radice.Larghezza - 0.06936) < 1e-9 && corretto.Stazioni.Count == 10, $"{destra[0].Larghezza:0.00000} -> {radice.Larghezza:0.00000} m");
         esito.Verifica("equilibratore vero: cl*c alla radice sale verso la striscia vicina", Math.Abs(prima + 0.2500) < 1e-3 && Math.Abs(dopo + 0.2670) < 1e-3,
             $"{prima:0.0000} -> {dopo:0.0000}, vicina {vicina.Cl * CordaCoda(vicina.Y):0.0000}");
-        esito.Verifica("equilibratore vero: le altre strisce restano com'erano", corretto.Stazioni.Where(s => s.Y > 0).Skip(1).SequenceEqual(destra.Skip(1)), "4 per parte");
+        esito.Verifica("equilibratore vero: le altre strisce restano com'erano", corretto.Stazioni.Where(striscia => striscia.Y > 0).Skip(1).SequenceEqual(destra.Skip(1)), "4 per parte");
         esito.Verifica("equilibratore vero: semiali uguali", corretto.Stazioni[0].Cl == corretto.Stazioni[^1].Cl && corretto.Stazioni[4].Cl == radice.Cl, "simmetrico");
         esito.Verifica("equilibratore vero: portanza e resistenze conservate",
-            corretto.Forze(700)!.Value is var b && stampato.Forze(700)!.Value is var a && Math.Abs(a.Portanza - b.Portanza) < 1e-9
-            && Math.Abs(a.ResistenzaIndotta - b.ResistenzaIndotta) < 1e-9 && Math.Abs(a.Resistenza - b.Resistenza) < 1e-9, $"L {corretto.Forze(700)!.Value.Portanza:0.00} N");
+            corretto.Forze(700)!.Value is var forzeCorrette && stampato.Forze(700)!.Value is var forzeStampate && Math.Abs(forzeStampate.Portanza - forzeCorrette.Portanza) < 1e-9
+            && Math.Abs(forzeStampate.ResistenzaIndotta - forzeCorrette.ResistenzaIndotta) < 1e-9 && Math.Abs(forzeStampate.Resistenza - forzeCorrette.Resistenza) < 1e-9, $"L {corretto.Forze(700)!.Value.Portanza:0.00} N");
 
         StazioneCarico[] ala = [.. SemialaDestra];
         RisultatoCaricoApertura intatta = new RisultatoCaricoApertura(CLtot, ala, null).ConLarghezzeVere(0.0, true, _ => 1.0);
         /* Fuori dalla striscia spezzata le larghezze stampate sono giuste. In quella (da 14 a 15 passi) i due
            pezzi stampati sommano 0.29483 invece di 0.29348: corretti, finiscono sul bordo vero. */
         const double passo = 0.293478;
-        double PezziInteri(RisultatoCaricoApertura carico) => carico.Stazioni.Where(s => s.Y > 14 * passo && s.Y < 15 * passo).Sum(s => s.Larghezza);
-        bool altre = ala.Zip(intatta.Stazioni).Where(c => c.First.Y < 14 * passo || c.First.Y > 15 * passo).All(c => c.First == c.Second);
+        double PezziInteri(RisultatoCaricoApertura carico) => carico.Stazioni.Where(striscia => striscia.Y > 14 * passo && striscia.Y < 15 * passo).Sum(striscia => striscia.Larghezza);
+        bool altre = ala.Zip(intatta.Stazioni).Where(coppia => coppia.First.Y < 14 * passo || coppia.First.Y > 15 * passo).All(coppia => coppia.First == coppia.Second);
         esito.Verifica("ala vera non deflessa: cambia solo il pezzo stampato troppo largo", altre && Math.Abs(PezziInteri(intatta) - passo) < 5e-5,
             $"{SemialaDestra[14].Larghezza + SemialaDestra[15].Larghezza:0.00000} -> {PezziInteri(intatta):0.00000} m, vero {passo:0.00000}");
 
         RisultatoCaricoApertura catena = intatta.ConBordiUniti([0.60 * 7.03, 0.95 * 7.03], ProveCaricoApertura.Corda);
-        double[] carichi = [.. catena.Stazioni.Select(s => s.Cl * ProveCaricoApertura.Corda(s.Y))];
+        double[] carichi = [.. catena.Stazioni.Select(striscia => striscia.Cl * ProveCaricoApertura.Corda(striscia.Y))];
         esito.Verifica("ala vera, larghezze e poi bordi: carico senza salti e portanza conservata",
-            catena.Stazioni.Count == ala.Length - 2 && carichi.Zip(carichi.Skip(1)).All(c => c.Second < c.First)
+            catena.Stazioni.Count == ala.Length - 2 && carichi.Zip(carichi.Skip(1)).All(coppia => coppia.Second < coppia.First)
             && Math.Abs(catena.Forze(700)!.Value.Portanza - new RisultatoCaricoApertura(CLtot, ala, null).Forze(700)!.Value.Portanza) < 1e-9, "monotono");
 
         /* Diedro 10 gradi: dSpan e lungo l'apertura, Y in pianta. */
@@ -249,6 +264,10 @@ internal static class ProveCaricoApertura
             Math.Abs(CaricoApertura.CosenoDiedro(sezioni, 1.0) - coseno) < 1e-9 && Math.Abs(CaricoApertura.CosenoDiedro(sezioni, -1.0) - coseno) < 1e-9, $"{coseno:0.0000}");
     }
 
+    #endregion
+
+    #region Prove delle strisce spezzate: tre pezzi, cambio di tratto, scheggia
+
     /// <summary>Flap e alettone vicini: due bordi nella stessa striscia la spezzano in tre.</summary>
     private static void ProvaTrePezzi(Esito esito)
     {
@@ -258,7 +277,7 @@ internal static class ProveCaricoApertura
         for (int intero = 0; intero < 3; intero++)
         {
             /* Un pezzo ha la corda intera e la portanza di tutti, gli altri un quarto di corda. */
-            double forzaAltri = pezzi.Where((_, k) => k != intero).Sum(p => 0.1 * 0.25 * (p.A - p.Da));
+            double forzaAltri = pezzi.Where((_, k) => k != intero).Sum(pezzo => 0.1 * 0.25 * (pezzo.A - pezzo.Da));
             List<StazioneCarico> strisce = [];
             for (int i = 0; i < 24; i++)
             {
@@ -278,7 +297,7 @@ internal static class ProveCaricoApertura
 
             RisultatoCaricoApertura spezzato = new(0.0, strisce, null);
             RisultatoCaricoApertura unito = spezzato.ConBordiUniti([flap, alettone], _ => 1.0), inverso = spezzato.ConBordiUniti([alettone, flap], _ => 1.0);
-            double peggiore = unito.Stazioni.Max(s => Math.Abs(s.Cl - carico));
+            double peggiore = unito.Stazioni.Max(striscia => Math.Abs(striscia.Cl - carico));
             esito.Verifica($"striscia in tre pezzi, corda intera al {intero + 1}o: il carico torna quello vero",
                 unito.Stazioni.Count == 24 && peggiore < 1e-9 && Math.Abs(unito.Stazioni[14].Y - 14.5 * passo) < 1e-9, $"scarto {peggiore:0.0e+0}");
             esito.Verifica("  stesso risultato in qualunque ordine siano le superfici mobili", unito.Stazioni.SequenceEqual(inverso.Stazioni), "uguale");
@@ -289,17 +308,17 @@ internal static class ProveCaricoApertura
     private static void ProvaCambioTratto(Esito esito)
     {
         const double carico = 0.5, passo = 6.75 / 23, inizio = 22 * passo, flap = 6.55, alettone = 6.62, cambio = 6.75;
-        double w1 = flap - inizio, w2 = alettone - flap, w3 = cambio - alettone;
+        double larghezza1 = flap - inizio, larghezza2 = alettone - flap, larghezza3 = cambio - alettone;
         List<StazioneCarico> destra = [.. Enumerable.Range(0, 22).Select(i => new StazioneCarico((i + 0.5) * passo, carico, 0.01, 1, 0, 0, passo, passo, 0.02))];
-        destra.Add(new(inizio + 0.5 * w1, 0.1, 0.01, 1, 0, 0, w1, 0.25 * w1, 0.02));
-        destra.Add(new(flap + 0.5 * w2, 0.1, 0.01, 1, 0, 0, w2, 0.25 * w2, 0.02));
-        destra.Add(new(alettone + 0.5 * w3, (carico * passo - 0.025 * (w1 + w2)) / w3, 0.01, 1, 0, 0, w3, w3, 0.02));
+        destra.Add(new(inizio + 0.5 * larghezza1, 0.1, 0.01, 1, 0, 0, larghezza1, 0.25 * larghezza1, 0.02));
+        destra.Add(new(flap + 0.5 * larghezza2, 0.1, 0.01, 1, 0, 0, larghezza2, 0.25 * larghezza2, 0.02));
+        destra.Add(new(alettone + 0.5 * larghezza3, (carico * passo - 0.025 * (larghezza1 + larghezza2)) / larghezza3, 0.01, 1, 0, 0, larghezza3, larghezza3, 0.02));
         destra.Add(new(6.82, carico, 0.01, 1, 0, 0, 0.14, 0.14, 0.02));
         destra.Add(new(6.96, carico, 0.01, 1, 0, 0, 0.14, 0.14, 0.02));
-        RisultatoCaricoApertura ala = new(0.0, [.. destra.Select(s => s with { Y = -s.Y }).Reverse(), .. destra], null);
+        RisultatoCaricoApertura ala = new(0.0, [.. destra.Select(striscia => striscia with { Y = -striscia.Y }).Reverse(), .. destra], null);
 
         RisultatoCaricoApertura unito = ala.ConBordiUniti([flap, -flap, alettone, -alettone], _ => 1.0, [cambio, -cambio]);
-        double peggiore = unito.Stazioni.Max(s => Math.Abs(s.Cl - carico));
+        double peggiore = unito.Stazioni.Max(striscia => Math.Abs(striscia.Cl - carico));
         esito.Verifica("tre pezzi accanto a un cambio di tratto: carico vero su tutte e due le semiali", unito.Stazioni.Count == 50 && peggiore < 1e-9, $"scarto {peggiore:0.0e+0}");
 
         /* Bordo dell'alettone proprio sul cambio di tratto: li le strisce sono intere e restano due. */
@@ -330,11 +349,15 @@ internal static class ProveCaricoApertura
 
             RisultatoCaricoApertura stampato = new(0.0, strisce, null);
             RisultatoCaricoApertura corretto = stampato.ConLarghezzeVere(0.0, false, _ => 1.0).ConBordiUniti([inizio], _ => 1.0);
-            double peggiore = corretto.Stazioni.Max(s => Math.Abs(s.Cl - carico));
+            double peggiore = corretto.Stazioni.Max(striscia => Math.Abs(striscia.Cl - carico));
             esito.Verifica($"scheggia di {scheggia * 1000:0.00} mm: nessun picco nelle strisce vicine, forza conservata",
                 peggiore < 0.02 * carico && Math.Abs(corretto.Forze(1)!.Value.Portanza - stampato.Forze(1)!.Value.Portanza) < 1e-12, $"scarto massimo {peggiore / carico * 100:0.0}%, {corretto.Stazioni.Count} strisce");
         }
     }
+
+    #endregion
+
+    #region Prova delle strisce di ogni superficie
 
     /// <summary>A quale superficie appartengono i fogli di VSPAERO.</summary>
     private static void ProvaSuperfici(Esito esito, RisultatoCaricoApertura deflesso)
@@ -350,7 +373,7 @@ internal static class ProveCaricoApertura
         ], null);
         IReadOnlyList<RisultatoCaricoApertura>? parti = quattro.PerSuperficie([staccata, coda, deriva]);
         esito.Verifica("ala staccata, coda, deriva: ognuna ha le sue strisce",
-            parti is { Count: 3 } && parti[0].Stazioni.Select(s => s.Cl).SequenceEqual([0.52, 0.51]) && parti[1].Stazioni.Select(s => s.Cl).SequenceEqual([-0.32, -0.31])
+            parti is { Count: 3 } && parti[0].Stazioni.Select(striscia => striscia.Cl).SequenceEqual([0.52, 0.51]) && parti[1].Stazioni.Select(striscia => striscia.Cl).SequenceEqual([-0.32, -0.31])
             && parti[2].Stazioni.Single().Cl == 0.04, "2, 2, 1 strisce");
         esito.Verifica("numero di fogli inatteso: rifiutato, non attribuito a caso", quattro.PerSuperficie([intera, coda, deriva]) is null, "4 invece di 3");
         esito.Verifica("una superficie sola: tutte le strisce sono sue", quattro.PerSuperficie([intera])![0].Stazioni.Count == 5, "5");
@@ -360,4 +383,6 @@ internal static class ProveCaricoApertura
     /// <summary>Superficie semplice per le prove: un tratto da 2 m, corda da 1 a 0.6 m.</summary>
     private static DefinizioneAla DiProva(string nome, double radiceY, bool simmetrica, double diedro = 0.0, string? profilo = null)
         => new(nome, 1.0, 0.0, profilo, 0.25, [new TrattoAla(2.0, 0.6, 0.0, 0.25, diedro, 0.0, profilo)], new Punto3D(0, radiceY, 0), 0.0, simmetrica);
+
+    #endregion
 }

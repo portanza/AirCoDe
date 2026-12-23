@@ -22,10 +22,12 @@ namespace AirCoDe.Componenti;
 [IoId("967d90a7-aaac-48b7-b209-44471721abfa")]
 public sealed class EarthFrame_Component : ComponenteTerna
 {
+    #region Creazione, lettura da file e aspetto della terna
+
     public EarthFrame_Component()
         : base("Earth Frame", "Earth frame, North-East-Down, from the attitude Euler angles (3-2-1).\n(Terna terra NED, dagli angoli di Eulero dell'assetto.)") { }
 
-    public EarthFrame_Component(IReader reader) : base(reader) { }
+    public EarthFrame_Component(IReader lettore) : base(lettore) { }
 
     /// <inheritdoc />
     /// <remarks>Assi nel colore della terna, con la lettera iniziale.</remarks>
@@ -41,6 +43,10 @@ public sealed class EarthFrame_Component : ComponenteTerna
     /// <remarks>Marrone, come il suolo.</remarks>
     protected override Eto.Drawing.Color Colore => Eto.Drawing.Color.FromArgb(139, 69, 19);
 
+    #endregion
+
+    #region Angoli di Eulero in ingresso
+
     /// <inheritdoc />
     protected override void AggiungiAngoli(InputAdder inputs)
     {
@@ -52,7 +58,9 @@ public sealed class EarthFrame_Component : ComponenteTerna
             "Heading angle psi, positive nose right.\n(Imbardata, positiva muso a destra.)").Set(Angle.Zero);
     }
 
-    #region Colori del diagramma
+    #endregion
+
+    #region Colori del diagramma degli angoli di Eulero
 
     /// <summary>Colori di psi (arancio), theta (blu) e phi (verde), per linee ed etichette.</summary>
     private static readonly Eto.Drawing.Color[] ColoriAngoli =
@@ -67,6 +75,8 @@ public sealed class EarthFrame_Component : ComponenteTerna
 
     #endregion
 
+    #region Uscite del diagramma degli angoli di Eulero
+
     /// <inheritdoc />
     protected override void AggiungiUscite(OutputAdder outputs)
     {
@@ -77,6 +87,10 @@ public sealed class EarthFrame_Component : ComponenteTerna
         /* 6 */ outputs.AddDot("Euler Labels", "ELbl",
             "Labels of the intermediate axes and of the angles.\n(Etichette degli assi intermedi e degli angoli.)", Access.Twig);
     }
+
+    #endregion
+
+    #region Calcolo della terna terra e del diagramma 3-2-1
 
     /// <inheritdoc />
     protected override TernaRiferimento CreaTerna(IDataAccess accesso)
@@ -97,11 +111,11 @@ public sealed class EarthFrame_Component : ComponenteTerna
         DiagrammaEulero diagramma = GeometriaTerne.DiagrammaAngoliEulero(terna, phi, theta, psi, origine, lunghezza);
 
         accesso.SetTwig(4, [.. diagramma.Linee.Select(parte => parte.Curva)],
-            [.. diagramma.Linee.Select(parte => Meta(ColoriAngoli[parte.Angolo]))], null);
+            [.. diagramma.Linee.Select(parte => MetadatiColore(ColoriAngoli[parte.Angolo]))], null);
         accesso.SetTwig(5, [.. diagramma.Settori.Select(parte => parte.Settore)],
-            [.. diagramma.Settori.Select(parte => Meta(Trasparente(ColoriAngoli[parte.Angolo])))], null);
+            [.. diagramma.Settori.Select(parte => MetadatiColore(Trasparente(ColoriAngoli[parte.Angolo])))], null);
         Etichette.Scrivi(accesso, 6, [.. diagramma.Etichette.Select(parte => parte.Etichetta)],
-            [.. diagramma.Etichette.Select(parte => Meta(ColoriAngoli[parte.Angolo]))], altezzaEtichette);
+            [.. diagramma.Etichette.Select(parte => MetadatiColore(ColoriAngoli[parte.Angolo]))], altezzaEtichette);
     }
 
     /// <summary>Rollio, beccheggio e imbardata in radianti.</summary>
@@ -113,10 +127,16 @@ public sealed class EarthFrame_Component : ComponenteTerna
         return (rollio.Radians, beccheggio.Radians, imbardata.Radians);
     }
 
+    #endregion
+
+    #region Colore e trasparenza delle anteprime
+
     /// <summary>Stesso colore con l'opacita dei settori (Eto: rosso, verde, blu, alfa).</summary>
     private static Eto.Drawing.Color Trasparente(Eto.Drawing.Color colore)
         => Eto.Drawing.Color.FromArgb(colore.Rb, colore.Gb, colore.Bb, OpacitaSettori);
 
     /// <summary>Metadati con il solo colore di anteprima.</summary>
-    private static MetaData Meta(Eto.Drawing.Color colore) => MetaData.Empty.Add(StandardNames.Display.Colour, colore);
+    private static MetaData MetadatiColore(Eto.Drawing.Color colore) => MetaData.Empty.Add(StandardNames.Display.Colour, colore);
+
+    #endregion
 }

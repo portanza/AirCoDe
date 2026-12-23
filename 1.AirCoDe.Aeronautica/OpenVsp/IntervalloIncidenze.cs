@@ -1,7 +1,7 @@
 namespace AirCoDe.Aeronautica.OpenVsp;
 
 /// <summary>
-/// Incidenze di uno sweep VSPAERO: da, a, numero di punti (passo costante, estremi compresi).
+/// Incidenze di una scansione VSPAERO: da, a, numero di punti (passo costante, estremi compresi).
 /// </summary>
 /// <remarks>
 /// Input: AlphaStart e AlphaEnd in gradi, AlphaNpts (ingressi di VSPAEROSweep, OpenVSP 3.57.1).

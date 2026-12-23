@@ -7,7 +7,7 @@ using Rhino.Geometry;
 
 namespace AirCoDe.Geometria.Profili;
 
-#region Dati in ingresso e in uscita
+#region Opzioni e risultato della ricostruzione del profilo
 
 /// <summary>
 /// Parametri di ricostruzione di un profilo aerodinamico a partire da un file DAT o AF.
@@ -94,7 +94,7 @@ public sealed record RisultatoProfilo(
 /// </remarks>
 public static partial class RicostruttoreProfilo
 {
-    #region Costanti
+    #region Limiti e tolleranze della ricostruzione
 
     /// <summary>Tagli provati al bordo d'entrata quando l'utente sceglie 0 (automatico).</summary>
     private const int TaglioBordoEntrataMassimoAutomatico = 5;
@@ -107,7 +107,7 @@ public static partial class RicostruttoreProfilo
 
     #endregion
 
-    #region Orchestrazione
+    #region Sequenza della ricostruzione, dal file alla curva finale
 
     /// <summary>
     /// Importa il profilo selezionato e ne ricostruisce curve, punti notevoli e misure.
@@ -360,7 +360,7 @@ public static partial class RicostruttoreProfilo
 
     #endregion
 
-    #region Validazione
+    #region Correzione delle opzioni fuori scala
 
     /// <summary>
     /// Corregge i valori fuori scala e avvisa l'utente di ogni correzione.

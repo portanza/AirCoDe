@@ -25,6 +25,8 @@ namespace AirCoDe.Componenti;
 [IoId("b7c0a4d2-5e0f-4c1b-9a3e-2f6d81c97e45")]
 public sealed class KarmanFairing_Component : ComponenteAirCoDe
 {
+    #region Identita del componente
+
     public KarmanFairing_Component()
         : base(
             "Karman Fairing",
@@ -35,13 +37,17 @@ public sealed class KarmanFairing_Component : ComponenteAirCoDe
         Threading = ThreadingState.MultiThreaded;
     }
 
-    public KarmanFairing_Component(IReader reader) : base(reader)
+    public KarmanFairing_Component(IReader lettore) : base(lettore)
     {
         Threading = ThreadingState.MultiThreaded;
     }
 
     /// <inheritdoc />
     protected override string NomeIcona => "raccordo-karman.png";
+
+    #endregion
+
+    #region Ingressi e uscite del componente
 
     /// <inheritdoc />
     protected override void AddInputs(InputAdder inputs)
@@ -73,17 +79,21 @@ public sealed class KarmanFairing_Component : ComponenteAirCoDe
             "Radius, tail length and largest gap of each fairing.\n(Raggio, coda e scarto massimo di ogni raccordo.)", Access.Twig);
     }
 
+    #endregion
+
+    #region Costruzione dei raccordi
+
     /// <inheritdoc />
     protected override void Esegui(IDataAccess accesso, IDiagnostica diagnostica, CancellationToken annullamento)
     {
         #region Ingressi
 
-        if (!accesso.GetIPears(0, out IPear[] perAla) || perAla is null) return;
-        if (!accesso.GetIPear(1, out IPear perCorpo)) return;
+        if (!accesso.GetIPears(0, out IPear[] ingressiAla) || ingressiAla is null) return;
+        if (!accesso.GetIPear(1, out IPear ingressoCorpo)) return;
 
-        Brep?[] lette = [.. perAla.Select(dato => SuperficiInIngresso.ComeBrep(dato?.Item))];
-        Brep[] portanti = [.. lette.Where(brep => brep is not null).Select(brep => brep!)];
-        Brep? corpo = SuperficiInIngresso.ComeBrep(perCorpo?.Item);
+        Brep?[] lette = [.. ingressiAla.Select(dato => SuperficiInIngresso.ComeBrep(dato?.Item))];
+        Brep[] portanti = [.. lette.Where(superficie => superficie is not null).Select(superficie => superficie!)];
+        Brep? corpo = SuperficiInIngresso.ComeBrep(ingressoCorpo?.Item);
         if (portanti.Length == 0 || corpo is null)
         {
             diagnostica.Errore(corpo is null ? "Body" : "Wing", "Serve una superficie Brep: converti prima la SubD o la mesh con i componenti di Grasshopper.");
@@ -125,12 +135,12 @@ public sealed class KarmanFairing_Component : ComponenteAirCoDe
             return copia;
         }
 
-        MetaData[] perRaccordo = [.. risultato.Raccordi.Select(raccordo => DatiAggiuntivi.Da(
+        MetaData[] metadatiRaccordi = [.. risultato.Raccordi.Select(raccordo => DatiAggiuntivi.Da(
             ("raggio", raccordo.Raggio), ("coda", raccordo.Coda), ("corda", raccordo.Corda)))];
 
-        accesso.SetTwig(0, [.. risultato.Raccordi.Select(raccordo => NelDocumento(raccordo.Superficie))], perRaccordo, null);
+        accesso.SetTwig(0, [.. risultato.Raccordi.Select(raccordo => NelDocumento(raccordo.Superficie))], metadatiRaccordi, null);
         accesso.SetTwig(1, [.. risultato.Uniti.Select(NelDocumento)], null, null);
-        accesso.SetTwig(2, [.. risultato.Raccordi.Select(raccordo => NelDocumento(raccordo.Giunzione))], perRaccordo, null);
+        accesso.SetTwig(2, [.. risultato.Raccordi.Select(raccordo => NelDocumento(raccordo.Giunzione))], metadatiRaccordi, null);
         accesso.SetTwig(3, [.. risultato.Raccordi.SelectMany(raccordo => new[] { NelDocumento(raccordo.BordoAla), NelDocumento(raccordo.BordoCorpo) })], null, null);
         accesso.SetTwig(4, [.. risultato.Raccordi.Select((raccordo, i) =>
                 $"Fairing {i + 1}: chord {raccordo.Corda:0.000} m, radius {raccordo.Raggio:0.000} m, tail {raccordo.Coda:0.000} m, max gap wing {raccordo.ScartoAla * 1000.0:0.00} mm, body {raccordo.ScartoCorpo * 1000.0:0.00} mm"),
@@ -138,6 +148,10 @@ public sealed class KarmanFairing_Component : ComponenteAirCoDe
 
         #endregion
     }
+
+    #endregion
+
+    #region Lettura delle misure facoltative
 
     /// <summary>Misura facoltativa in metri: null se manca; falso, con errore, se non e positiva.</summary>
     private static bool LeggiMisura(IDataAccess accesso, int indice, string nome, IDiagnostica diagnostica, out double? misura)
@@ -147,4 +161,6 @@ public sealed class KarmanFairing_Component : ComponenteAirCoDe
         diagnostica.Errore(nome, "La misura deve essere positiva.");
         return false;
     }
+
+    #endregion
 }

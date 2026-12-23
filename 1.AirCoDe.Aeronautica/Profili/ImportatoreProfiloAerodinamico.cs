@@ -14,6 +14,8 @@ namespace AirCoDe.Aeronautica.Profili;
 /// </remarks>
 public sealed class ImportatoreProfiloAerodinamico
 {
+    #region Spazi nelle righe e scarto sulla corda unitaria
+
     private static readonly Regex SpaziMultipli = new(@"\s+", RegexOptions.Compiled);
 
     /// <summary>
@@ -23,6 +25,10 @@ public sealed class ImportatoreProfiloAerodinamico
     /// Tarato sulla cartella airfoils: con 0.002 risultano normalizzati 1547 file su 1554.
     /// </remarks>
     private const double TolleranzaCordaUnitaria = 2e-3;
+
+    #endregion
+
+    #region Importazione da file o da testo
 
     public ProfiloAerodinamico ImportaDaFile(string percorsoFile, string? codice = null, string? descrizione = null, int righeDaIgnorare = 0)
     {
@@ -89,14 +95,14 @@ public sealed class ImportatoreProfiloAerodinamico
             throw new InvalidDataException("Il file non contiene abbastanza coordinate valide per definire un profilo.");
 
         RiferimentiProfilo riferimenti = TrovaRiferimenti(puntiPuliti);
-        List<Punto2D> puntiNormalizzati = puntiPuliti.Select(p => Normalizza(p, riferimenti)).ToList();
+        List<Punto2D> puntiNormalizzati = puntiPuliti.Select(punto => Normalizza(punto, riferimenti)).ToList();
 
         (List<Punto2D> estradosso, List<Punto2D> intradosso) = SeparaSuperfici(puntiPuliti, puntiNormalizzati, riferimenti);
 
         /* File chiuso che parte dal bordo d'uscita (Selig, es. naca643418: primo e ultimo
            punto in (1, 0)): togliendo l'ultimo punto doppio l'intradosso restava senza il
            bordo d'uscita e finiva a x = 0.95. Il profilo sembrava aperto (gap 0.05 c) e la
-           chiusura al TE faceva uno spigolo. Si rimette il TE in fondo all'intradosso. */
+           chiusura al bordo d'uscita faceva uno spigolo. Si rimette quel punto in fondo all'intradosso. */
         bool iniziaDalBordoUscita = puntiPuliti.Count > 0 && Math.Abs(puntiPuliti[0].X - riferimenti.XMax) <= riferimenti.TolleranzaX;
         if (fileChiuso && iniziaDalBordoUscita && estradosso.Count > 0 && intradosso.Count > 0
             && intradosso[^1].DistanzaDa(estradosso[^1]) > CostantiNumeriche.TolleranzaGeometrica)
@@ -115,7 +121,7 @@ public sealed class ImportatoreProfiloAerodinamico
             RiferimentoDelFile = riferimenti.RiferimentoDelFile
         };
 
-        /* LE e TE si restituiscono come sono davvero dopo la normalizzazione, non come
+        /* I bordi d'entrata (LE) e d'uscita (TE) si restituiscono come sono davvero dopo la normalizzazione, non come
            (0,0) e (1,0) fissi: se il file e gia nel suo riferimento, il LE puo stare
            poco sopra o sotto l'asse x (es. e374: y = -0.00121) e un punto fittizio in
            (0,0) aggiungerebbe uno spigolo al naso del profilo. */
@@ -132,6 +138,10 @@ public sealed class ImportatoreProfiloAerodinamico
             gapBordoUscita,
             metadati);
     }
+
+    #endregion
+
+    #region Lettura delle righe di coordinate
 
     private static string NormalizzaRiga(string riga)
     {
@@ -154,24 +164,25 @@ public sealed class ImportatoreProfiloAerodinamico
         if (!char.IsDigit(primo) && primo != '-' && primo != '+' && primo != '.')
             return false;
 
-        string[] token = riga.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        if (token.Length < 2)
+        string[] campi = riga.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (campi.Length < 2)
             return false;
 
-        if (!double.TryParse(token[0], NumberStyles.Float, CultureInfo.InvariantCulture, out double x))
+        if (!double.TryParse(campi[0], NumberStyles.Float, CultureInfo.InvariantCulture, out double x))
             return false;
 
-        if (!double.TryParse(token[1], NumberStyles.Float, CultureInfo.InvariantCulture, out double y))
+        if (!double.TryParse(campi[1], NumberStyles.Float, CultureInfo.InvariantCulture, out double y))
             return false;
 
         punto = new Punto2D(x, y);
         return true;
     }
 
+    /// <summary>Riconosce la riga con il numero di punti delle due superfici, che non e una coordinata: due interi, almeno 2.</summary>
     private static bool SembraRigaConteggioPunti(string riga, Punto2D punto)
     {
-        string[] token = riga.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        if (token.Length != 2)
+        string[] campi = riga.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (campi.Length != 2)
             return false;
 
         return SembraInteroPositivo(punto.X)
@@ -200,23 +211,27 @@ public sealed class ImportatoreProfiloAerodinamico
         return risultato;
     }
 
+    #endregion
+
+    #region Corda di riferimento e normalizzazione
+
     private static RiferimentiProfilo TrovaRiferimenti(IReadOnlyList<Punto2D> punti)
     {
-        double xMin = punti.Min(p => p.X);
-        double xMax = punti.Max(p => p.X);
+        double xMin = punti.Min(punto => punto.X);
+        double xMax = punti.Max(punto => punto.X);
         double scala = Math.Max(Math.Abs(xMax - xMin), CostantiNumeriche.TolleranzaGeometrica);
         double tolleranzaX = Math.Max(CostantiNumeriche.TolleranzaBordi, scala * 1e-6);
 
-        List<Punto2D> candidatiLe = punti.Where(p => Math.Abs(p.X - xMin) <= tolleranzaX).ToList();
-        List<Punto2D> candidatiTe = punti.Where(p => Math.Abs(p.X - xMax) <= tolleranzaX).ToList();
+        List<Punto2D> candidatiBordoEntrata = punti.Where(punto => Math.Abs(punto.X - xMin) <= tolleranzaX).ToList();
+        List<Punto2D> candidatiBordoUscita = punti.Where(punto => Math.Abs(punto.X - xMax) <= tolleranzaX).ToList();
 
         Punto2D bordoEntrata = new(
-            candidatiLe.Average(p => p.X),
-            candidatiLe.Average(p => p.Y));
+            candidatiBordoEntrata.Average(punto => punto.X),
+            candidatiBordoEntrata.Average(punto => punto.Y));
 
         Punto2D bordoUscita = new(
-            candidatiTe.Average(p => p.X),
-            candidatiTe.Average(p => p.Y));
+            candidatiBordoUscita.Average(punto => punto.X),
+            candidatiBordoUscita.Average(punto => punto.Y));
 
         /* Caso 1: file gia normalizzato (x da 0 a 1). E il caso di 1547 profili su 1554
            della cartella airfoils. L'asse x del file E la corda di riferimento: e quella
@@ -238,16 +253,16 @@ public sealed class ImportatoreProfiloAerodinamico
         /* Caso 2: coordinate in un riferimento qualsiasi (scalate, ruotate, traslate).
            La corda si ricava come congiungente LE-TE e il profilo viene riportato con
            LE in (0,0) e TE in (1,0). */
-        double dx = bordoUscita.X - bordoEntrata.X;
-        double dy = bordoUscita.Y - bordoEntrata.Y;
-        double corda = Math.Sqrt(dx * dx + dy * dy);
+        double distanzaX = bordoUscita.X - bordoEntrata.X;
+        double distanzaY = bordoUscita.Y - bordoEntrata.Y;
+        double corda = Math.Sqrt(distanzaX * distanzaX + distanzaY * distanzaY);
         if (corda <= CostantiNumeriche.TolleranzaGeometrica)
             throw new InvalidDataException("Impossibile ricavare una corda valida dal profilo.");
 
         return new RiferimentiProfilo(
             bordoEntrata, bordoUscita,
             Origine: bordoEntrata,
-            DirezioneCordaX: dx / corda, DirezioneCordaY: dy / corda,
+            DirezioneCordaX: distanzaX / corda, DirezioneCordaY: distanzaY / corda,
             Corda: corda,
             xMin, xMax, tolleranzaX,
             RiferimentoDelFile: false);
@@ -269,54 +284,62 @@ public sealed class ImportatoreProfiloAerodinamico
         double nx = -uy;
         double ny = ux;
 
-        double dx = punto.X - riferimenti.Origine.X;
-        double dy = punto.Y - riferimenti.Origine.Y;
+        double distanzaX = punto.X - riferimenti.Origine.X;
+        double distanzaY = punto.Y - riferimenti.Origine.Y;
 
         return new Punto2D(
-            (dx * ux + dy * uy) / riferimenti.Corda,
-            (dx * nx + dy * ny) / riferimenti.Corda);
+            (distanzaX * ux + distanzaY * uy) / riferimenti.Corda,
+            (distanzaX * nx + distanzaY * ny) / riferimenti.Corda);
     }
 
+    #endregion
+
+    #region Separazione fra estradosso e intradosso
+
+    /// <summary>
+    /// Divide i punti nelle due superfici, tutte e due ordinate dal bordo d'entrata al bordo d'uscita.
+    /// </summary>
+    /// <remarks>Il file puo partire dal bordo d'entrata o da quello d'uscita: lo dice il primo punto.</remarks>
     private static (List<Punto2D> Estradosso, List<Punto2D> Intradosso) SeparaSuperfici(
         IReadOnlyList<Punto2D> puntiSorgente,
         IReadOnlyList<Punto2D> puntiNormalizzati,
         RiferimentiProfilo riferimenti)
     {
-        List<int> indiciLe = TrovaIndiciConX(puntiSorgente, riferimenti.XMin, riferimenti.TolleranzaX);
-        List<int> indiciTe = TrovaIndiciConX(puntiSorgente, riferimenti.XMax, riferimenti.TolleranzaX);
+        List<int> indiciBordoEntrata = TrovaIndiciConX(puntiSorgente, riferimenti.XMin, riferimenti.TolleranzaX);
+        List<int> indiciBordoUscita = TrovaIndiciConX(puntiSorgente, riferimenti.XMax, riferimenti.TolleranzaX);
 
         int primo = 0;
         int ultimo = puntiSorgente.Count - 1;
-        bool iniziaDaLe = indiciLe.Contains(primo);
-        bool iniziaDaTe = indiciTe.Contains(primo);
+        bool iniziaDalBordoEntrata = indiciBordoEntrata.Contains(primo);
+        bool iniziaDalBordoUscita = indiciBordoUscita.Contains(primo);
 
         List<Punto2D> estradosso;
         List<Punto2D> intradosso;
 
-        if (iniziaDaLe)
+        if (iniziaDalBordoEntrata)
         {
-            int fineEstradosso = indiciTe.FirstOrDefault(i => i > primo);
+            int fineEstradosso = indiciBordoUscita.FirstOrDefault(i => i > primo);
             if (fineEstradosso <= primo)
                 fineEstradosso = puntiSorgente.Count / 2;
 
-            int inizioIntradosso = indiciLe.FirstOrDefault(i => i > fineEstradosso);
+            int inizioIntradosso = indiciBordoEntrata.FirstOrDefault(i => i > fineEstradosso);
             if (inizioIntradosso <= fineEstradosso)
                 inizioIntradosso = fineEstradosso;
 
             estradosso = CopiaIntervallo(puntiNormalizzati, primo, fineEstradosso, inverti: false);
             intradosso = CopiaIntervallo(puntiNormalizzati, inizioIntradosso, ultimo, inverti: false);
         }
-        else if (iniziaDaTe)
+        else if (iniziaDalBordoUscita)
         {
-            int indiceLe = indiciLe.Count == 0 ? puntiSorgente.Count / 2 : indiciLe[0];
-            estradosso = CopiaIntervallo(puntiNormalizzati, primo, indiceLe, inverti: true);
-            intradosso = CopiaIntervallo(puntiNormalizzati, indiceLe, ultimo, inverti: false);
+            int indiceBordoEntrata = indiciBordoEntrata.Count == 0 ? puntiSorgente.Count / 2 : indiciBordoEntrata[0];
+            estradosso = CopiaIntervallo(puntiNormalizzati, primo, indiceBordoEntrata, inverti: true);
+            intradosso = CopiaIntervallo(puntiNormalizzati, indiceBordoEntrata, ultimo, inverti: false);
         }
         else
         {
-            int indiceLe = indiciLe.Count == 0 ? puntiSorgente.Count / 2 : indiciLe[0];
-            estradosso = CopiaIntervallo(puntiNormalizzati, primo, indiceLe, inverti: true);
-            intradosso = CopiaIntervallo(puntiNormalizzati, indiceLe, ultimo, inverti: false);
+            int indiceBordoEntrata = indiciBordoEntrata.Count == 0 ? puntiSorgente.Count / 2 : indiciBordoEntrata[0];
+            estradosso = CopiaIntervallo(puntiNormalizzati, primo, indiceBordoEntrata, inverti: true);
+            intradosso = CopiaIntervallo(puntiNormalizzati, indiceBordoEntrata, ultimo, inverti: false);
         }
 
         return (estradosso, intradosso);
@@ -360,6 +383,10 @@ public sealed class ImportatoreProfiloAerodinamico
         return estradosso[^1].DistanzaDa(intradosso[^1]);
     }
 
+    #endregion
+
+    #region Riferimenti del profilo sorgente
+
     /// <summary>
     /// Raggruppa i riferimenti geometrici ricavati dai punti sorgente per normalizzare il profilo.
     /// </summary>
@@ -371,7 +398,7 @@ public sealed class ImportatoreProfiloAerodinamico
     /// <param name="Corda">Lunghezza della corda di riferimento nel sistema sorgente.</param>
     /// <param name="XMin">Coordinata X minima dei punti sorgente.</param>
     /// <param name="XMax">Coordinata X massima dei punti sorgente.</param>
-    /// <param name="TolleranzaX">Tolleranza usata per riconoscere candidati LE/TE.</param>
+    /// <param name="TolleranzaX">Tolleranza usata per riconoscere i punti del bordo d'entrata e del bordo d'uscita.</param>
     /// <param name="RiferimentoDelFile">Vero se il file era gia a corda unitaria e il suo asse x e stato conservato.</param>
     /// <remarks>
     /// Input: punti sorgente del profilo. Output: riferimenti interni usati dall'importatore per normalizzazione e separazione delle superfici.
@@ -387,4 +414,6 @@ public sealed class ImportatoreProfiloAerodinamico
         double XMax,
         double TolleranzaX,
         bool RiferimentoDelFile);
+
+    #endregion
 }

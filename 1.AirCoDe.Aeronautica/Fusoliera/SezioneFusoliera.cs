@@ -21,18 +21,18 @@ public sealed record SezioneFusoliera(double Stazione, IReadOnlyList<Punto2D> Pu
     /// <summary>Sotto questa larghezza e altezza [m] la sezione e un punto (punta del naso o della coda).</summary>
     public const double DimensioneMinima = 1e-6;
 
-    #region Grandezze
+    #region Dimensioni, centro, area e perimetro
 
     /// <summary>Larghezza: estensione in Y [m].</summary>
-    public double Larghezza => Punti.Count == 0 ? 0.0 : Punti.Max(p => p.X) - Punti.Min(p => p.X);
+    public double Larghezza => Punti.Count == 0 ? 0.0 : Punti.Max(punto => punto.X) - Punti.Min(punto => punto.X);
 
     /// <summary>Altezza: estensione in Z [m].</summary>
-    public double Altezza => Punti.Count == 0 ? 0.0 : Punti.Max(p => p.Y) - Punti.Min(p => p.Y);
+    public double Altezza => Punti.Count == 0 ? 0.0 : Punti.Max(punto => punto.Y) - Punti.Min(punto => punto.Y);
 
     /// <summary>Centro del rettangolo che contiene la sezione, (Y, Z) dall'asse [m].</summary>
     public Punto2D Centro => Punti.Count == 0
         ? new Punto2D(0.0, 0.0)
-        : new Punto2D((Punti.Max(p => p.X) + Punti.Min(p => p.X)) / 2.0, (Punti.Max(p => p.Y) + Punti.Min(p => p.Y)) / 2.0);
+        : new Punto2D((Punti.Max(punto => punto.X) + Punti.Min(punto => punto.X)) / 2.0, (Punti.Max(punto => punto.Y) + Punti.Min(punto => punto.Y)) / 2.0);
 
     /// <summary>true se la sezione e un punto: larghezza e altezza sotto <see cref="DimensioneMinima"/>.</summary>
     public bool Degenere => Larghezza < DimensioneMinima && Altezza < DimensioneMinima;
@@ -70,20 +70,20 @@ public sealed record SezioneFusoliera(double Stazione, IReadOnlyList<Punto2D> Pu
     public IReadOnlyList<string> Valida()
     {
         List<string> problemi = [];
-        string quale = $"Sezione a x = {Stazione:0.###} m";
+        string nomeSezione = $"Sezione a x = {Stazione:0.###} m";
 
         if (!double.IsFinite(Stazione))
-            problemi.Add($"{quale}: la stazione non e un numero finito.");
+            problemi.Add($"{nomeSezione}: la stazione non e un numero finito.");
 
         if (Punti is null || Punti.Count == 0)
         {
-            problemi.Add($"{quale}: nessun punto.");
+            problemi.Add($"{nomeSezione}: nessun punto.");
             return problemi;
         }
 
-        if (Punti.Any(p => !double.IsFinite(p.X) || !double.IsFinite(p.Y)))
+        if (Punti.Any(punto => !double.IsFinite(punto.X) || !double.IsFinite(punto.Y)))
         {
-            problemi.Add($"{quale}: coordinate non finite.");
+            problemi.Add($"{nomeSezione}: coordinate non finite.");
             return problemi;
         }
 
@@ -91,12 +91,12 @@ public sealed record SezioneFusoliera(double Stazione, IReadOnlyList<Punto2D> Pu
             return problemi;
 
         if (Punti.Count < 4)
-            problemi.Add($"{quale}: servono almeno 4 punti (tre distinti e la chiusura).");
+            problemi.Add($"{nomeSezione}: servono almeno 4 punti (tre distinti e la chiusura).");
         else if (Punti[0].DistanzaDa(Punti[^1]) > DimensioneMinima)
-            problemi.Add($"{quale}: il contorno non e chiuso (l'ultimo punto deve coincidere con il primo).");
+            problemi.Add($"{nomeSezione}: il contorno non e chiuso (l'ultimo punto deve coincidere con il primo).");
 
         if (Area < DimensioneMinima * DimensioneMinima)
-            problemi.Add($"{quale}: area nulla.");
+            problemi.Add($"{nomeSezione}: area nulla.");
 
         return problemi;
     }
@@ -130,7 +130,7 @@ public sealed record SezioneFusoliera(double Stazione, IReadOnlyList<Punto2D> Pu
         Punto2D centro = Centro;
 
         /* Contorno centrato, senza il punto di chiusura. */
-        List<Punto2D> punti = [.. Punti.Select(p => new Punto2D(p.X - centro.X, p.Y - centro.Y))];
+        List<Punto2D> punti = [.. Punti.Select(punto => new Punto2D(punto.X - centro.X, punto.Y - centro.Y))];
         if (punti.Count > 1 && punti[0].DistanzaDa(punti[^1]) <= DimensioneMinima)
             punti.RemoveAt(punti.Count - 1);
 
@@ -139,20 +139,20 @@ public sealed record SezioneFusoliera(double Stazione, IReadOnlyList<Punto2D> Pu
             punti.Reverse();
 
         /* Punto di partenza: il taglio piu a destra del contorno con la semiretta Z = 0, Y > 0. */
-        int lato = -1;
+        int indiceLato = -1;
         double migliore = double.NegativeInfinity;
         Punto2D partenza = default;
         for (int i = 0; i < punti.Count; i++)
         {
-            Punto2D a = punti[i], b = punti[(i + 1) % punti.Count];
-            bool taglia = (a.Y <= 0.0 && b.Y > 0.0) || (a.Y > 0.0 && b.Y <= 0.0) || (a.Y == 0.0 && b.Y == 0.0);
+            Punto2D inizioLato = punti[i], fineLato = punti[(i + 1) % punti.Count];
+            bool taglia = (inizioLato.Y <= 0.0 && fineLato.Y > 0.0) || (inizioLato.Y > 0.0 && fineLato.Y <= 0.0) || (inizioLato.Y == 0.0 && fineLato.Y == 0.0);
             if (!taglia) continue;
-            double t = b.Y == a.Y ? 0.0 : -a.Y / (b.Y - a.Y);
-            double y = a.X + t * (b.X - a.X);
+            double frazione = fineLato.Y == inizioLato.Y ? 0.0 : -inizioLato.Y / (fineLato.Y - inizioLato.Y);
+            double y = inizioLato.X + frazione * (fineLato.X - inizioLato.X);
             if (y > migliore)
             {
                 migliore = y;
-                lato = i;
+                indiceLato = i;
                 partenza = new Punto2D(y, 0.0);
             }
         }
@@ -160,9 +160,9 @@ public sealed record SezioneFusoliera(double Stazione, IReadOnlyList<Punto2D> Pu
         List<Punto2D> ordinati = [partenza];
         for (int k = 1; k <= punti.Count; k++)
         {
-            Punto2D p = punti[(lato + k) % punti.Count];
-            if (p.DistanzaDa(ordinati[^1]) > DimensioneMinima)
-                ordinati.Add(p);
+            Punto2D puntoContorno = punti[(indiceLato + k) % punti.Count];
+            if (puntoContorno.DistanzaDa(ordinati[^1]) > DimensioneMinima)
+                ordinati.Add(puntoContorno);
         }
         if (ordinati[^1].DistanzaDa(partenza) <= DimensioneMinima)
             ordinati.RemoveAt(ordinati.Count - 1);
@@ -173,14 +173,18 @@ public sealed record SezioneFusoliera(double Stazione, IReadOnlyList<Punto2D> Pu
 
     #endregion
 
+    #region Area con segno del poligono
+
     /// <summary>Area con segno del poligono chiuso (positiva in verso antiorario con Y a destra e Z in alto).</summary>
     private static double AreaConSegno(IReadOnlyList<Punto2D> punti)
     {
-        double doppia = 0.0;
+        double doppiaArea = 0.0;
         for (int i = 1; i < punti.Count; i++)
-            doppia += punti[i - 1].X * punti[i].Y - punti[i].X * punti[i - 1].Y;
-        return doppia / 2.0;
+            doppiaArea += punti[i - 1].X * punti[i].Y - punti[i].X * punti[i - 1].Y;
+        return doppiaArea / 2.0;
     }
+
+    #endregion
 
     /// <summary>Riassunto leggibile.</summary>
     public override string ToString()

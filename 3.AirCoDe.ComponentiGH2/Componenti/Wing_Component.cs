@@ -31,6 +31,8 @@ namespace AirCoDe.Componenti;
 [IoId("6d1c0f7a-2b8e-4c55-9e0d-8a4b1f3c7e21")]
 public sealed class Wing_Component : ComponenteAirCoDe
 {
+    #region Identita del componente
+
     public Wing_Component()
         : base(
             "Wing",
@@ -41,13 +43,17 @@ public sealed class Wing_Component : ComponenteAirCoDe
         Threading = ThreadingState.MultiThreaded;
     }
 
-    public Wing_Component(IReader reader) : base(reader)
+    public Wing_Component(IReader lettore) : base(lettore)
     {
         Threading = ThreadingState.MultiThreaded;
     }
 
     /// <inheritdoc />
     protected override string NomeIcona => "ala.png";
+
+    #endregion
+
+    #region Ingressi e uscite del componente
 
     /// <inheritdoc />
     protected override void AddInputs(InputAdder inputs)
@@ -122,6 +128,10 @@ public sealed class Wing_Component : ComponenteAirCoDe
         #endregion
     }
 
+    #endregion
+
+    #region Costruzione dell'ala e scrittura delle uscite
+
     /// <inheritdoc />
     protected override void Esegui(IDataAccess accesso, IDiagnostica diagnostica, CancellationToken annullamento)
     {
@@ -195,14 +205,14 @@ public sealed class Wing_Component : ComponenteAirCoDe
             cerniera.Transform(inDocumento);
             return cerniera;
         })];
-        MetaData[] perMobile = [.. mobiliCostruite.Select(mobile => DatiAggiuntivi.Da(
+        MetaData[] metadatiMobili = [.. mobiliCostruite.Select(mobile => DatiAggiuntivi.Da(
             ("nome", mobile.Mobile.Nome),
             ("tipo", mobile.Mobile.Tipo.ToString()),
             ("semiala", mobile.Destra ? "destra" : "sinistra"),
             ("deflessione", mobile.DeflessioneGradi)))];
 
         // Ogni sezione porta con se i propri dati: si leggono dalla geometria senza ricablare liste.
-        MetaData[] perSezione =
+        MetaData[] metadatiSezioni =
         [
             .. sezioni.Select(sezione => DatiAggiuntivi.Da(
                 ("sezione", sezione.Indice),
@@ -213,44 +223,44 @@ public sealed class Wing_Component : ComponenteAirCoDe
 
         int ultima = risultato.ProfiliDestra.Count - 1;
 
-        accesso.SetTwig(0, [.. risultato.ProfiliDestra], perSezione, null);
-        accesso.SetTwig(1, [.. risultato.ProfiliSinistra], risultato.ProfiliSinistra.Count == 0 ? [] : perSezione, null);
-        accesso.SetTwig(2, [.. risultato.PianiSezione], perSezione, null);
-        accesso.SetTwig(3, [.. risultato.Corde], perSezione, null);
-        accesso.SetItem(4, risultato.ProfiliDestra[0], perSezione[0]);
-        accesso.SetItem(5, risultato.ProfiliDestra[ultima], perSezione[ultima]);
-        accesso.SetItem(6, risultato.Corde[0], perSezione[0]);
-        accesso.SetItem(7, risultato.Corde[ultima], perSezione[ultima]);
+        accesso.SetTwig(0, [.. risultato.ProfiliDestra], metadatiSezioni, null);
+        accesso.SetTwig(1, [.. risultato.ProfiliSinistra], risultato.ProfiliSinistra.Count == 0 ? [] : metadatiSezioni, null);
+        accesso.SetTwig(2, [.. risultato.PianiSezione], metadatiSezioni, null);
+        accesso.SetTwig(3, [.. risultato.Corde], metadatiSezioni, null);
+        accesso.SetItem(4, risultato.ProfiliDestra[0], metadatiSezioni[0]);
+        accesso.SetItem(5, risultato.ProfiliDestra[ultima], metadatiSezioni[ultima]);
+        accesso.SetItem(6, risultato.Corde[0], metadatiSezioni[0]);
+        accesso.SetItem(7, risultato.Corde[ultima], metadatiSezioni[ultima]);
 
         accesso.SetItem(8, risultato.BordoEntrata);
         accesso.SetItem(9, risultato.BordoUscita);
         accesso.SetItem(10, risultato.LineaQuartiCorda);
         accesso.SetTwig(11, [.. risultato.Superfici], null, null);
-        accesso.SetTwig(22, partiMobili, perMobile, null);
-        accesso.SetTwig(23, cerniere, perMobile, null);
+        accesso.SetTwig(22, partiMobili, metadatiMobili, null);
+        accesso.SetTwig(23, cerniere, metadatiMobili, null);
 
         #region Corda media, fuoco e dati
 
         /* Calcolati nel dominio (metri, terna OpenVSP), portati in Rhino solo per disegnarli. */
-        CordaMediaAerodinamica mac = CordaMediaAerodinamica.Calcola(sezioni, ala.AsseApertura);
-        Aeronautica.Geometria.Punto3D fuocoVsp = mac.CentroAerodinamico(ala.Simmetrica);
+        CordaMediaAerodinamica cordaMedia = CordaMediaAerodinamica.Calcola(sezioni, ala.AsseApertura);
+        Aeronautica.Geometria.Punto3D fuocoVsp = cordaMedia.CentroAerodinamico(ala.Simmetrica);
         Transform daMetri = UnitaDocumento.DaMetri();
 
-        Line lineaMac = CostruttoreAla.LineaCordaMedia(mac);
-        lineaMac.Transform(daMetri);
+        Line lineaCordaMedia = CostruttoreAla.LineaCordaMedia(cordaMedia);
+        lineaCordaMedia.Transform(daMetri);
         Point3d fuoco = CostruttoreAla.PuntoRhino(fuocoVsp);
         fuoco.Transform(daMetri);
 
         CaratteristicheAla caratteristiche = CaratteristicheAla.Calcola(ala);
 
-        accesso.SetItem(12, lineaMac);
+        accesso.SetItem(12, lineaCordaMedia);
         accesso.SetItem(13, fuoco);
         accesso.SetItem(14, caratteristiche.Superficie);
         accesso.SetItem(15, caratteristiche.Apertura);
         accesso.SetItem(16, caratteristiche.Allungamento);
         accesso.SetItem(17, caratteristiche.Rastremazione);
-        accesso.SetItem(18, mac.Lunghezza);
-        accesso.SetItem(19, mac.StazioneApertura);
+        accesso.SetItem(18, cordaMedia.Lunghezza);
+        accesso.SetItem(19, cordaMedia.StazioneApertura);
         accesso.SetItem(20, fuocoVsp.X);
 
         if (risultato.Superfici.Count > 0)
@@ -258,4 +268,6 @@ public sealed class Wing_Component : ComponenteAirCoDe
 
         #endregion
     }
+
+    #endregion
 }

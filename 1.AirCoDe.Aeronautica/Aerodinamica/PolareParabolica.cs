@@ -85,7 +85,7 @@ public sealed class PolareParabolica
 
     #endregion
 
-    #region Costruzione
+    #region Costruzione della polare
 
     /// <summary>
     /// Crea la polare. Lancia ArgumentException se i dati non hanno senso fisico.
@@ -153,7 +153,7 @@ public sealed class PolareParabolica
 
     #endregion
 
-    #region Curva
+    #region Coefficienti e punti della curva
 
     /// <summary>CD al CL dato.</summary>
     public double CD(double cl)
@@ -188,19 +188,19 @@ public sealed class PolareParabolica
     public PuntoPolare Punto(string nome, double cl)
     {
         double cd = CD(cl);
-        double cf = Math.Sqrt(cl * cl + cd * cd);
+        double coefficienteForza = Math.Sqrt(cl * cl + cd * cd);
         double efficienza = cl / cd;
         double gamma = -Math.Atan2(cd, cl);
 
-        double velocita = 0, vx = 0, vz = 0;
+        double velocita = 0, velocitaOrizzontale = 0, velocitaDiscesa = 0;
         if (CaricoAlare > 0)
         {
-            velocita = Math.Sqrt(2.0 * CaricoAlare / (Densita * cf));
-            vx = velocita * cl / cf;
-            vz = velocita * cd / cf;
+            velocita = Math.Sqrt(2.0 * CaricoAlare / (Densita * coefficienteForza));
+            velocitaOrizzontale = velocita * cl / coefficienteForza;
+            velocitaDiscesa = velocita * cd / coefficienteForza;
         }
 
-        return new PuntoPolare(nome, cl, cd, efficienza, gamma, velocita, vx, vz);
+        return new PuntoPolare(nome, cl, cd, efficienza, gamma, velocita, velocitaOrizzontale, velocitaDiscesa);
     }
 
     /// <summary>
@@ -208,7 +208,7 @@ public sealed class PolareParabolica
     /// </summary>
     /// <remarks>
     /// Con <paramref name="infittisciInizio"/> i punti si addensano verso clInizio (passo che
-    /// cresce come t^2): serve all'odografa, dove vicino a CL = 0 la velocita cambia molto
+    /// cresce con il quadrato della frazione percorsa): serve all'odografa, dove vicino a CL = 0 la velocita cambia molto
     /// in fretta e con passo costante la curva verrebbe spigolosa.
     /// </remarks>
     public IReadOnlyList<PuntoPolare> Curva(double clInizio, double clFine, int numeroPunti = 300, bool infittisciInizio = false)
@@ -217,16 +217,16 @@ public sealed class PolareParabolica
         var punti = new List<PuntoPolare>(conteggio);
         for (int i = 0; i < conteggio; i++)
         {
-            double t = i / (conteggio - 1.0);
-            if (infittisciInizio) t *= t;
-            punti.Add(Punto(string.Empty, clInizio + t * (clFine - clInizio)));
+            double frazione = i / (conteggio - 1.0);
+            if (infittisciInizio) frazione *= frazione;
+            punti.Add(Punto(string.Empty, clInizio + frazione * (clFine - clInizio)));
         }
         return punti;
     }
 
     #endregion
 
-    #region Punti notevoli
+    #region Punti notevoli e punto di lavoro
 
     /// <summary>
     /// Punti notevoli: CD0 (= VNE in volo librato), CDmin, indice di virata,
@@ -262,24 +262,26 @@ public sealed class PolareParabolica
     {
         if (CaricoAlare <= 0) return Punto("Min sink", CLIndiceMassimo(1.5));
 
-        static double Funzione(PolareParabolica polare, double cl)
+        /* La parte di Vz che dipende dal CL: CD / CF^(3/2). */
+        static double FattoreDiscesa(PolareParabolica polare, double cl)
         {
             double cd = polare.CD(cl);
-            double cf = Math.Sqrt(cl * cl + cd * cd);
-            return cd / Math.Pow(cf, 1.5);
+            double coefficienteForza = Math.Sqrt(cl * cl + cd * cd);
+            return cd / Math.Pow(coefficienteForza, 1.5);
         }
 
+        /* Sezione aurea: a ogni passo si scarta il tratto che non contiene il minimo. */
         double rapportoAureo = (Math.Sqrt(5.0) - 1.0) / 2.0;
-        double a = 0.0, b = CLmax;
-        double c = b - rapportoAureo * (b - a);
-        double d = a + rapportoAureo * (b - a);
+        double sinistra = 0.0, destra = CLmax;
+        double internoSinistro = destra - rapportoAureo * (destra - sinistra);
+        double internoDestro = sinistra + rapportoAureo * (destra - sinistra);
         for (int iterazione = 0; iterazione < 80; iterazione++)
         {
-            if (Funzione(this, c) < Funzione(this, d)) b = d; else a = c;
-            c = b - rapportoAureo * (b - a);
-            d = a + rapportoAureo * (b - a);
+            if (FattoreDiscesa(this, internoSinistro) < FattoreDiscesa(this, internoDestro)) destra = internoDestro; else sinistra = internoSinistro;
+            internoSinistro = destra - rapportoAureo * (destra - sinistra);
+            internoDestro = sinistra + rapportoAureo * (destra - sinistra);
         }
-        return Punto("Min sink", 0.5 * (a + b));
+        return Punto("Min sink", 0.5 * (sinistra + destra));
     }
 
     /// <summary>

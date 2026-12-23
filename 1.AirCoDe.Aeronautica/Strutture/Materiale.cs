@@ -32,7 +32,7 @@ public sealed record Materiale(
     double? ResistenzaTaglio = null,
     ColoreMateriale? Colore = null)
 {
-    #region Controlli
+    #region Controllo dei dati del materiale
 
     /// <summary>
     /// Elenca i problemi del materiale.
@@ -57,6 +57,8 @@ public sealed record Materiale(
 
     #endregion
 
+    #region Proprieta con unita e riassunto
+
     /// <summary>Moduli e resistenze con nome e unita, anche quelli che mancano (null).</summary>
     public IReadOnlyList<(string Nome, double? Valore, string Unita)> Proprieta() =>
     [
@@ -73,4 +75,6 @@ public sealed record Materiale(
         => string.IsNullOrWhiteSpace(Fonte)
             ? $"Material {Nome}: {Densita:0.#} kg/m3"
             : $"Material {Nome}: {Densita:0.#} kg/m3 ({Fonte})";
+
+    #endregion
 }

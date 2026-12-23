@@ -14,8 +14,6 @@ namespace AirCoDe.Geometria.Unita;
 /// </remarks>
 public static class UnitaDocumento
 {
-    #region Fattori
-
     /// <summary>
     /// Un metro espresso nelle unita del documento Rhino attivo (1000 in mm, 1 in m).
     /// Senza documento attivo vale 1.
@@ -32,6 +30,4 @@ public static class UnitaDocumento
 
     /// <summary>Scala attorno all'origine che porta la geometria dalle unita del documento ai metri.</summary>
     public static Transform AMetri() => Transform.Scale(Point3d.Origin, 1.0 / UnMetro());
-
-    #endregion
 }

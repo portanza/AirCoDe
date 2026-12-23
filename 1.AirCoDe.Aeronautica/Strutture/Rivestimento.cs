@@ -24,7 +24,7 @@ public sealed record Rivestimento(
     /* Il materiale, se il rivestimento e dato con materiale e spessore. */
     Strutture.Materiale? DatiMateriale = null)
 {
-    #region Controlli
+    #region Controllo dei dati del rivestimento
 
     /// <summary>Elenca i problemi del rivestimento.</summary>
     /// <remarks>Input: nessuno. Output: messaggi, lista vuota se va bene.</remarks>

@@ -8,7 +8,7 @@ namespace AirCoDe.Aeronautica.Strutture;
 /// </remarks>
 public static class RipartizioneStruttura
 {
-    #region Centine
+    #region Campate fra le centine di una semiala
 
     /// <summary>
     /// Campate di ogni tratto di una semiala, dato il numero totale di centine.
@@ -35,7 +35,7 @@ public static class RipartizioneStruttura
 
     #endregion
 
-    #region Ordinate
+    #region Posizione delle ordinate lungo la fusoliera
 
     /// <summary>
     /// Distanza dal naso del piano medio di ogni ordinata, a passo costante.

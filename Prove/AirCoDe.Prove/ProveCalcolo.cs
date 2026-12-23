@@ -11,8 +11,8 @@ namespace AirCoDe.Prove;
 /// </summary>
 internal static class ProveCalcolo
 {
-    private static readonly string Sistema = Environment.GetFolderPath(Environment.SpecialFolder.System);
-    private static readonly string Cmd = Path.Combine(Sistema, "cmd.exe");
+    private static readonly string CartellaSistema = Environment.GetFolderPath(Environment.SpecialFolder.System);
+    private static readonly string PercorsoCmd = Path.Combine(CartellaSistema, "cmd.exe");
 
     public static void Esegui(Esito esito)
     {
@@ -22,6 +22,8 @@ internal static class ProveCalcolo
         ProvaGestore(esito);
         ProvaFile(esito);
     }
+
+    #region Pulsante Run, memoria dei casi e arresto (GestoreCalcoli)
 
     /// <summary>Pulsante, interruttore, piu condizioni di volo, errori: le regole di GestoreCalcoli.</summary>
     private static void ProvaGestore(Esito esito)
@@ -51,7 +53,7 @@ internal static class ProveCalcolo
         using CancellationTokenSource maiAnnullato = new();
         CancellationToken giro = maiAnnullato.Token;
 
-        esito.Verifica("Run spento, niente in memoria: non parte nulla", Giro(gestore, false, giro, Lungo, "A", "B")!.All(e => e.Stato == StatoCalcolo.DaAvviare) && avviati == 0, "0 avvii");
+        esito.Verifica("Run spento, niente in memoria: non parte nulla", Giro(gestore, false, giro, Lungo, "A", "B")!.All(risposta => risposta.Stato == StatoCalcolo.DaAvviare) && avviati == 0, "0 avvii");
 
         using CancellationTokenSource premuto = new(100), rilasciato = new();
         bool annullato = Giro(gestore, true, premuto.Token, Lungo, "A", "B") is null;
@@ -59,7 +61,7 @@ internal static class ProveCalcolo
         esito.Verifica("pulsante con due condizioni di volo: si calcolano tutte e due, una volta sola",
             annullato && esiti is { Count: 2 } && esiti[0].Valore == "A" && esiti[1].Valore == "B" && avviati == 2, $"{avviati} avvii");
         esiti = Giro(gestore, false, giro, Lungo, "B", "A");
-        esito.Verifica("le due condizioni restano in memoria", esiti!.All(e => e.Stato == StatoCalcolo.Pronto) && avviati == 2, "nessun nuovo avvio");
+        esito.Verifica("le due condizioni restano in memoria", esiti!.All(risposta => risposta.Stato == StatoCalcolo.Pronto) && avviati == 2, "nessun nuovo avvio");
         Giro(gestore, true, giro, Lungo, "A", "B");
         esito.Verifica("Run lasciato acceso: casi gia calcolati non si rifanno", avviati == 2, $"{avviati} avvii");
 
@@ -72,7 +74,7 @@ internal static class ProveCalcolo
 
         GestoreCalcoli<string> interruttore = new(_ => true, secondiPulsante: 0.05);
         using CancellationTokenSource acceso = new(200), dopo = new();
-        Giro(interruttore, true, acceso.Token, (c, a) => Lavoro(c, 5000, a), "E");
+        Giro(interruttore, true, acceso.Token, (chiave, arresto) => Lavoro(chiave, 5000, arresto), "E");
         Stopwatch orologio = Stopwatch.StartNew();
         esiti = Giro(interruttore, false, dopo.Token, Lungo, "E");
         esito.Verifica("interruttore spento durante il calcolo: il calcolo si ferma", esiti![0].Stato == StatoCalcolo.Fermato && orologio.ElapsedMilliseconds < 1000, $"{orologio.ElapsedMilliseconds} ms");
@@ -80,12 +82,12 @@ internal static class ProveCalcolo
         /* Run acceso da tempo; cambia un ingresso, parte un calcolo nuovo e Run viene spento subito. */
         GestoreCalcoli<string> daTempo = new(_ => true, secondiPulsante: 0.3);
         using CancellationTokenSource primoGiro = new(), terzoGiro = new();
-        Giro(daTempo, true, primoGiro.Token, (c, a) => Lavoro(c, 10, a), "G");
+        Giro(daTempo, true, primoGiro.Token, (chiave, arresto) => Lavoro(chiave, 10, arresto), "G");
         Thread.Sleep(350);
         using CancellationTokenSource secondoGiro = new(100);
-        Giro(daTempo, true, secondoGiro.Token, (c, a) => Lavoro(c, 5000, a), "H", "I");
+        Giro(daTempo, true, secondoGiro.Token, (chiave, arresto) => Lavoro(chiave, 5000, arresto), "H", "I");
         esiti = Giro(daTempo, false, terzoGiro.Token, Lungo, "H", "I");
-        esito.Verifica("interruttore acceso da tempo, spento subito dopo un cambio: fermati tutti i casi", esiti!.All(e => e.Stato == StatoCalcolo.Fermato), "2 fermati");
+        esito.Verifica("interruttore acceso da tempo, spento subito dopo un cambio: fermati tutti i casi", esiti!.All(risposta => risposta.Stato == StatoCalcolo.Fermato), "2 fermati");
 
         /* Soluzione annullata che arriva in ritardo, dopo che la nuova ha cominciato. */
         GestoreCalcoli<string> ritardo = new(_ => true);
@@ -93,7 +95,7 @@ internal static class ProveCalcolo
         Giro(ritardo, true, vecchia.Token, Lungo, "L", "M");
         ritardo.ApriGiro(nuova.Token, 2);
         ritardo.ApriGiro(vecchia.Token, 2);
-        string? primoCaso = ritardo.Chiedi("L", false, a => Lungo("L", a), nuova.Token).Valore, secondoCaso = ritardo.Chiedi("M", false, a => Lungo("M", a), nuova.Token).Valore;
+        string? primoCaso = ritardo.Chiedi("L", false, arresto => Lungo("L", arresto), nuova.Token).Valore, secondoCaso = ritardo.Chiedi("M", false, arresto => Lungo("M", arresto), nuova.Token).Valore;
         esito.Verifica("soluzione annullata in ritardo: non disturba quella nuova", primoCaso == "L" && secondoCaso == "M", "2 casi calcolati");
 
         /* Componente tolto mentre calcola il primo di due casi. */
@@ -101,19 +103,19 @@ internal static class ProveCalcolo
         int iniziati = 0;
         string Conta(string chiave, CancellationToken arresto) { Interlocked.Increment(ref iniziati); return Lavoro(chiave, 5000, arresto); }
         tolto.ApriGiro(giro, 2);
-        Task<bool> primoFermo = Task.Run(() => { try { tolto.Chiedi("N", true, a => Conta("N", a), giro); return false; } catch (OperationCanceledException) { return true; } });
+        Task<bool> primoFermo = Task.Run(() => { try { tolto.Chiedi("N", true, arresto => Conta("N", arresto), giro); return false; } catch (OperationCanceledException) { return true; } });
         SpinWait.SpinUntil(() => Volatile.Read(ref iniziati) == 1, 2000);
         tolto.Ferma();
         bool secondoFermo = false;
         bool fermato = primoFermo.Result;
-        try { tolto.Chiedi("O", true, a => Conta("O", a), giro); } catch (OperationCanceledException) { secondoFermo = true; }
+        try { tolto.Chiedi("O", true, arresto => Conta("O", arresto), giro); } catch (OperationCanceledException) { secondoFermo = true; }
         esito.Verifica("componente tolto: si ferma il caso in corso e gli altri non partono", fermato && secondoFermo && iniziati == 1, $"{iniziati} iniziato");
 
         /* Piu casi della capienza normale. */
         GestoreCalcoli<string> tanti = new(_ => true);
         string[] cento = [.. Enumerable.Range(0, 100).Select(i => "P" + i)];
-        Giro(tanti, true, giro, (c, _) => c, cento);
-        esito.Verifica("cento casi: restano tutti in memoria", Giro(tanti, false, giro, Lungo, cento)!.All(e => e.Stato == StatoCalcolo.Pronto), "100");
+        Giro(tanti, true, giro, (chiave, _) => chiave, cento);
+        esito.Verifica("cento casi: restano tutti in memoria", Giro(tanti, false, giro, Lungo, cento)!.All(risposta => risposta.Stato == StatoCalcolo.Pronto), "100");
 
         /* Caso riletto da un file: si trova senza Run, e non cambia quello gia in memoria. */
         GestoreCalcoli<string> riletto = new(_ => true);
@@ -133,6 +135,10 @@ internal static class ProveCalcolo
         esito.Verifica("calcolo non riuscito: Run lo riprova", esiti![0].Valore == "F" && avviati == prima + 2, "riuscito");
     }
 
+    #endregion
+
+    #region File condivisi, archivio su disco e impronta dei profili
+
     /// <summary>File del calcolo usati da due componenti, profilo modificato con lo stesso nome.</summary>
     private static void ProvaFile(Esito esito)
     {
@@ -151,9 +157,9 @@ internal static class ProveCalcolo
             string modello = Path.Combine(cartella, "prova.vsp3");
             using (CartellaEsclusiva.Riserva(modello, CancellationToken.None))
             {
-                using CancellationTokenSource stop = new(300);
+                using CancellationTokenSource annullamentoAttesa = new(300);
                 bool aspettato = false;
-                try { CartellaEsclusiva.Riserva(modello.ToUpperInvariant(), stop.Token).Dispose(); }
+                try { CartellaEsclusiva.Riserva(modello.ToUpperInvariant(), annullamentoAttesa.Token).Dispose(); }
                 catch (OperationCanceledException) { aspettato = true; }
                 esito.Verifica("stessi file: il secondo calcolo aspetta, e si puo annullare", aspettato, "300 ms");
                 CartellaEsclusiva.Riserva(Path.Combine(cartella, "altro.vsp3"), CancellationToken.None).Dispose();
@@ -182,40 +188,51 @@ internal static class ProveCalcolo
         finally { Directory.Delete(cartella, true); }
     }
 
+    #endregion
+
+    #region Programmi esterni: uscita, annullamento e tempo massimo
+
+    /// <summary>Uscita letta per intero, annullamento, tempo scaduto, figlio che tiene aperta l'uscita.</summary>
     private static void ProvaProcesso(Esito esito)
     {
-        EsitoVspScript normale = EsecutoreProcesso.Esegui(Cmd, ["/c", "echo uno& echo due 1>&2& exit 3"], Sistema, 20);
+        EsitoVspScript normale = EsecutoreProcesso.Esegui(PercorsoCmd, ["/c", "echo uno& echo due 1>&2& exit 3"], CartellaSistema, 20);
         esito.Verifica("uscita, errori e codice", !normale.Riuscita && normale.CodiceUscita == 3 && normale.Uscita.Contains("uno") && normale.Uscita.Contains("due"),
             $"codice {normale.CodiceUscita}");
 
-        EsitoVspScript lunga = EsecutoreProcesso.Esegui(Cmd, ["/c", "for /L %i in (1,1,3000) do @echo riga numero %i di una uscita lunga"], Sistema, 30);
+        EsitoVspScript lunga = EsecutoreProcesso.Esegui(PercorsoCmd, ["/c", "for /L %i in (1,1,3000) do @echo riga numero %i di una uscita lunga"], CartellaSistema, 30);
         esito.Verifica("uscita lunga letta per intero, senza blocchi", lunga.Riuscita && lunga.Uscita.Contains("numero 3000 "), $"{lunga.Uscita.Length} caratteri");
 
         /* cmd avvia ping, come vspscript avvia vspaero: devono finire tutti e due. */
-        HashSet<int> pingPrima = Ping();
+        HashSet<int> pingPrima = ProcessiPing();
         using CancellationTokenSource arresto = new(1000);
         Stopwatch orologio = Stopwatch.StartNew();
         bool annullato = false;
-        try { EsecutoreProcesso.Esegui(Cmd, ["/c", "ping -n 40 127.0.0.1"], Sistema, 60, arresto.Token); }
+        try { EsecutoreProcesso.Esegui(PercorsoCmd, ["/c", "ping -n 40 127.0.0.1"], CartellaSistema, 60, arresto.Token); }
         catch (OperationCanceledException) { annullato = true; }
         double secondi = orologio.Elapsed.TotalSeconds;
         esito.Verifica("annullamento: ritorna subito e chiude anche il programma figlio",
-            annullato && secondi < 5 && !Ping().Except(pingPrima).Any(), $"{secondi:0.0} s invece di 40");
+            annullato && secondi < 5 && !ProcessiPing().Except(pingPrima).Any(), $"{secondi:0.0} s invece di 40");
 
         orologio.Restart();
-        EsitoVspScript scaduto = EsecutoreProcesso.Esegui(Cmd, ["/c", "echo inizio& ping -n 40 127.0.0.1"], Sistema, 1);
+        EsitoVspScript scaduto = EsecutoreProcesso.Esegui(PercorsoCmd, ["/c", "echo inizio& ping -n 40 127.0.0.1"], CartellaSistema, 1);
         esito.Verifica("tempo scaduto: fermato, con quello che aveva stampato",
             !scaduto.Riuscita && orologio.Elapsed.TotalSeconds < 6 && scaduto.Uscita.Contains("inizio") && scaduto.Uscita.Contains("fermato"), $"{orologio.Elapsed.TotalSeconds:0.0} s");
 
         /* Il programma finisce ma un figlio tiene aperta l'uscita: prima si aspettava il figlio. */
         orologio.Restart();
-        EsitoVspScript figlio = EsecutoreProcesso.Esegui(Cmd, ["/c", "echo fatto& start /b ping -n 13 127.0.0.1"], Sistema, 60);
+        EsitoVspScript figlio = EsecutoreProcesso.Esegui(PercorsoCmd, ["/c", "echo fatto& start /b ping -n 13 127.0.0.1"], CartellaSistema, 60);
         esito.Verifica("figlio che tiene aperta l'uscita: non si resta ad aspettarlo",
             figlio.Riuscita && figlio.Uscita.Contains("fatto") && orologio.Elapsed.TotalSeconds < EsecutoreProcesso.SecondiUscita + 3, $"{orologio.Elapsed.TotalSeconds:0.0} s");
     }
 
-    private static HashSet<int> Ping() => [.. Process.GetProcessesByName("PING").Select(p => p.Id)];
+    /// <summary>Numeri dei processi ping in corso: servono a vedere se il figlio e stato chiuso.</summary>
+    private static HashSet<int> ProcessiPing() => [.. Process.GetProcessesByName("PING").Select(processo => processo.Id)];
 
+    #endregion
+
+    #region Un calcolo alla volta, ripreso dalla soluzione successiva (CalcoloInCorso)
+
+    /// <summary>Soluzione annullata, ingressi cambiati, componente tolto, errore: le regole di CalcoloInCorso.</summary>
     private static void ProvaCalcolo(Esito esito)
     {
         CalcoloInCorso<int> calcolo = new();
@@ -239,23 +256,23 @@ internal static class ProveCalcolo
         using CancellationTokenSource rilascio = new(100);
         Stopwatch orologio = Stopwatch.StartNew();
         bool libero = false;
-        try { calcolo.Attendi("A", t => Lavoro(1, t), rilascio.Token); }
+        try { calcolo.Attendi("A", arresto => Lavoro(1, arresto), rilascio.Token); }
         catch (OperationCanceledException) { libero = orologio.ElapsedMilliseconds < 400; }
         esito.Verifica("soluzione annullata: il componente si libera subito, il calcolo continua", libero && calcolo.Contiene("A"), $"{orologio.ElapsedMilliseconds} ms");
-        int risultato = calcolo.Attendi("A", t => Lavoro(-1, t), CancellationToken.None);
+        int risultato = calcolo.Attendi("A", arresto => Lavoro(-1, arresto), CancellationToken.None);
         esito.Verifica("soluzione dopo, stessi ingressi: riceve quel calcolo, senza rifarlo", risultato == 1 && avviati == 1 && !calcolo.Contiene("A"), $"{avviati} avvio");
 
         /* Cursore: ingressi diversi mentre il calcolo gira. */
         using CancellationTokenSource cursore = new(100);
-        try { calcolo.Attendi("B", t => Lavoro(2, t), cursore.Token); } catch (OperationCanceledException) { }
-        risultato = calcolo.Attendi("C", t => Lavoro(3, t), CancellationToken.None);
+        try { calcolo.Attendi("B", arresto => Lavoro(2, arresto), cursore.Token); } catch (OperationCanceledException) { }
+        risultato = calcolo.Attendi("C", arresto => Lavoro(3, arresto), CancellationToken.None);
         esito.Verifica("ingressi cambiati: il vecchio si ferma, il nuovo parte solo dopo", risultato == 3 && massimoInsieme == 1 && !calcolo.Contiene("B"),
             $"al massimo {massimoInsieme} calcolo per volta");
 
         /* Componente tolto dal documento. */
         Task<bool> tolto = Task.Run(() =>
         {
-            try { calcolo.Attendi("D", t => Lavoro(4, t), CancellationToken.None); return false; }
+            try { calcolo.Attendi("D", arresto => Lavoro(4, arresto), CancellationToken.None); return false; }
             catch (OperationCanceledException) { return true; }
         });
         SpinWait.SpinUntil(() => calcolo.Contiene("D"), 2000);
@@ -268,4 +285,6 @@ internal static class ProveCalcolo
         esito.Verifica("errore del calcolo: risale com'e e si puo riprovare",
             messaggio == "disco pieno" && calcolo.Attendi("E", _ => 5, CancellationToken.None) == 5, messaggio);
     }
+
+    #endregion
 }

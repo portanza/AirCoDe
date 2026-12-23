@@ -13,6 +13,8 @@ namespace AirCoDe.Aeronautica.MasterDati;
 /// </remarks>
 public static class ConvertitoreUnita
 {
+    #region Unita riconosciute e fattori di conversione
+
     private enum Categoria
     {
         Adimensionale,
@@ -54,6 +56,10 @@ public static class ConvertitoreUnita
     {
         return Unita.ContainsKey(Normalizza(unita));
     }
+
+    #endregion
+
+    #region Conversione fra unita
 
     /// <summary>
     /// Converte un valore fra due unita, spiegando l'esito.
@@ -107,6 +113,10 @@ public static class ConvertitoreUnita
         return true;
     }
 
+    #endregion
+
+    #region Scrittura di unita e valori
+
     /// <summary>
     /// Riporta la scrittura dell'unita a una forma confrontabile.
     /// </summary>
@@ -129,4 +139,6 @@ public static class ConvertitoreUnita
     {
         return valore.ToString("0.######", CultureInfo.InvariantCulture);
     }
+
+    #endregion
 }

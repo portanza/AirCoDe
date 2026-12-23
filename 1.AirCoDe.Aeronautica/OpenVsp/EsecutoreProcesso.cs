@@ -18,11 +18,17 @@ namespace AirCoDe.Aeronautica.OpenVsp;
 /// </remarks>
 public static class EsecutoreProcesso
 {
+    #region Tempi di attesa
+
     /// <summary>Attesa massima, a programma finito, delle ultime righe stampate [s].</summary>
     public const double SecondiUscita = 5.0;
 
     /// <summary>Intervallo fra due controlli dell'annullamento [ms].</summary>
     private const int PassoControllo = 100;
+
+    #endregion
+
+    #region Esecuzione con tempo massimo e annullamento
 
     /// <summary>Esegue il programma e aspetta che finisca, scada il tempo o arrivi l'annullamento.</summary>
     public static EsitoVspScript Esegui(string eseguibile, IEnumerable<string> argomenti, string cartellaLavoro,
@@ -103,6 +109,10 @@ public static class EsecutoreProcesso
         }
     }
 
+    #endregion
+
+    #region Raccolta del testo stampato
+
     /// <summary>Aggiunge una riga stampata; riga nulla = canale chiuso.</summary>
     private static void Raccogli(StringBuilder testo, string? riga, ManualResetEventSlim fine)
     {
@@ -125,6 +135,10 @@ public static class EsecutoreProcesso
         return (prima + Environment.NewLine + seconda).Trim();
     }
 
+    #endregion
+
+    #region Chiusura del programma e dei suoi figli
+
     /// <summary>Chiude il programma e i suoi figli (vspscript avvia vspaero) e aspetta che siano finiti.</summary>
     private static void Chiudi(Process processo)
     {
@@ -138,4 +152,6 @@ public static class EsecutoreProcesso
             // Gia finito, o in chiusura: non c'e altro da fermare.
         }
     }
+
+    #endregion
 }

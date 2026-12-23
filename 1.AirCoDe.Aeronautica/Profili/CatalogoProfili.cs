@@ -12,7 +12,7 @@ namespace AirCoDe.Aeronautica.Profili;
 /// </remarks>
 public static class CatalogoProfili
 {
-    #region Elenco
+    #region Elenco e nomi dei file di profilo
 
     /// <summary>
     /// Elenca i file di profilo presenti in una cartella, in ordine alfabetico.
@@ -47,7 +47,7 @@ public static class CatalogoProfili
 
     #endregion
 
-    #region Filtro
+    #region Filtro dei profili per nome
 
     /// <summary>
     /// Indici dei profili il cui nome contiene il testo del filtro.

@@ -14,7 +14,7 @@ namespace AirCoDe.Infrastruttura;
 /// </remarks>
 internal sealed class DiagnosticaGrasshopper : IDiagnostica
 {
-    private readonly IDataAccess accesso;
+    private readonly IDataAccess _accesso;
 
     /// <summary>
     /// Crea l'adattatore sopra l'accesso ai dati di una soluzione Grasshopper 2.
@@ -22,11 +22,11 @@ internal sealed class DiagnosticaGrasshopper : IDiagnostica
     /// <remarks>
     /// Input: accesso ai dati del componente. Output: istanza pronta all'uso.
     /// </remarks>
-    internal DiagnosticaGrasshopper(IDataAccess accesso) => this.accesso = accesso;
+    internal DiagnosticaGrasshopper(IDataAccess accesso) => _accesso = accesso;
 
     /// <inheritdoc />
-    public void Avviso(string titolo, string messaggio) => accesso.AddWarning(titolo, messaggio);
+    public void Avviso(string titolo, string messaggio) => _accesso.AddWarning(titolo, messaggio);
 
     /// <inheritdoc />
-    public void Errore(string titolo, string messaggio) => accesso.AddError(titolo, messaggio);
+    public void Errore(string titolo, string messaggio) => _accesso.AddError(titolo, messaggio);
 }

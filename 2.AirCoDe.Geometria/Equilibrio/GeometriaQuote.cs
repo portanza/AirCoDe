@@ -21,11 +21,17 @@ public sealed record Quota(Line LineaQuota, Line[] LineeRichiamo, Mesh[] Frecce,
 /// </remarks>
 public static class GeometriaQuote
 {
+    #region Proporzioni delle quote
+
     /// <summary>Lunghezza delle frecce, in frazione dello scostamento della quota.</summary>
     public const double FrazioneFreccia = 0.35;
 
     /// <summary>Le linee di richiamo superano la linea di quota di questa frazione dello scostamento.</summary>
     private const double FrazioneSporgenza = 0.15;
+
+    #endregion
+
+    #region Costruzione di una quota
 
     /// <summary>
     /// Quota della distanza fra <paramref name="da"/> e <paramref name="a"/> misurata lungo <paramref name="asse"/>.
@@ -40,7 +46,7 @@ public static class GeometriaQuote
     ///   punta           lunghezza dei coni delle frecce (null = 35% dello scostamento), come
     ///                   Arrow Size delle terne; il raggio del cono e un terzo.
     /// Output: la quota; null se la distanza lungo l'asse e minore della tolleranza.
-    /// La linea di quota va da P1 = da + verso*scostamento a P2 = P1 + asse*(a - da)·asse:
+    /// La linea di quota va da inizioQuota = da + verso*scostamento a fineQuota = inizioQuota + asse*((a - da)*asse):
     /// la sua lunghezza e proprio la componente della distanza lungo l'asse, cioe il braccio.
     /// </remarks>
     public static Quota? Lineare(Point3d da, Point3d a, Vector3d asse, Vector3d verso, double scostamento, string testo, double tolleranza, double? punta = null)
@@ -52,24 +58,26 @@ public static class GeometriaQuote
         if (Math.Abs(misura) < tolleranza)
             return null;
 
-        Point3d p1 = da + verso * scostamento;
-        Point3d p2 = p1 + asse * misura;
+        Point3d inizioQuota = da + verso * scostamento;
+        Point3d fineQuota = inizioQuota + asse * misura;
 
         /* Le linee di richiamo partono dai punti misurati e superano di poco la linea di quota. */
         double sporgenza = FrazioneSporgenza * Math.Abs(scostamento);
         Vector3d oltre = verso * Math.Sign(scostamento == 0.0 ? 1.0 : scostamento) * sporgenza;
-        Line[] richiami = [new Line(da, p1 + oltre), new Line(a, p2 + oltre)];
+        Line[] richiami = [new Line(da, inizioQuota + oltre), new Line(a, fineQuota + oltre)];
 
         /* Frecce dentro la quota, con il vertice sulle linee di richiamo. Se la quota e piu corta
            di due frecce si accorciano, cosi non si sovrappongono. */
         Vector3d versoMisura = asse * Math.Sign(misura);
         double lunghezzaFreccia = Math.Min(punta ?? FrazioneFreccia * Math.Abs(scostamento), 0.4 * Math.Abs(misura));
         Mesh[] frecce = lunghezzaFreccia > tolleranza
-            ? [GeometriaTerne.Punta(p1, -versoMisura, lunghezzaFreccia), GeometriaTerne.Punta(p2, versoMisura, lunghezzaFreccia)]
+            ? [GeometriaTerne.Punta(inizioQuota, -versoMisura, lunghezzaFreccia), GeometriaTerne.Punta(fineQuota, versoMisura, lunghezzaFreccia)]
             : [];
 
-        TextDot etichetta = GeometriaTerne.Etichetta(testo, p1 + (p2 - p1) * 0.5);
+        TextDot etichetta = GeometriaTerne.Etichetta(testo, inizioQuota + (fineQuota - inizioQuota) * 0.5);
 
-        return new Quota(new Line(p1, p2), richiami, frecce, etichetta);
+        return new Quota(new Line(inizioQuota, fineQuota), richiami, frecce, etichetta);
     }
+
+    #endregion
 }

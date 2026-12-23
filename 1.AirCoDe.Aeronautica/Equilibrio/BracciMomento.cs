@@ -55,7 +55,7 @@ public sealed record BracciMomento(
     /* c_VT del Raymer; null senza deriva. */
     double? VolumeCodaVerticale)
 {
-    #region Calcolo
+    #region Bracci e coefficienti di volume di coda
 
     /// <summary>
     /// Calcola bracci e coefficienti di volume.

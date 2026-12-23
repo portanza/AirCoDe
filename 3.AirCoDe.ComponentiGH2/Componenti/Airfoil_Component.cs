@@ -35,6 +35,8 @@ namespace AirCoDe.Componenti;
 [IoId("e34baf40-9b12-4acc-b820-68850b728c0f")]
 public sealed class Airfoil_Component : ComponenteAirCoDe
 {
+    #region Nome, icona e calcolo in parallelo del componente
+
     public Airfoil_Component()
         : base(
             "Airfoil From File",
@@ -46,13 +48,15 @@ public sealed class Airfoil_Component : ComponenteAirCoDe
         Threading = ThreadingState.MultiThreaded;
     }
 
-    public Airfoil_Component(IReader reader) : base(reader)
+    public Airfoil_Component(IReader lettore) : base(lettore)
     {
         Threading = ThreadingState.MultiThreaded;
     }
 
     /// <inheritdoc />
     protected override string NomeIcona => "profilo.png";
+
+    #endregion
 
     #region Parametri regolabili (una sola fonte per ingressi e finestra)
 
@@ -87,6 +91,8 @@ public sealed class Airfoil_Component : ComponenteAirCoDe
         ParametriFinestra.First(parametro => parametro.IndiceIngresso == indiceIngresso);
 
     #endregion
+
+    #region Ingressi e uscite del componente
 
     /// <inheritdoc />
     /// <remarks>
@@ -163,6 +169,10 @@ public sealed class Airfoil_Component : ComponenteAirCoDe
         /* 17 */ outputs.AddGeneric("Airfoil", "Af",
             "The airfoil for a wing section: file, rebuilt curve and chord line on one wire. Connect it to Root Airfoil or Tip Airfoil of Wing Definition.\n(Il profilo per una sezione d'ala: file, curva ricostruita e corda su un solo filo. Collegalo a Root Airfoil o Tip Airfoil di Wing Definition.)");
     }
+
+    #endregion
+
+    #region Ricostruzione del profilo e scrittura delle uscite
 
     /// <inheritdoc />
     protected override void Esegui(IDataAccess accesso, IDiagnostica diagnostica, CancellationToken annullamento)
@@ -268,6 +278,8 @@ public sealed class Airfoil_Component : ComponenteAirCoDe
             Eto.Forms.Application.Instance.AsyncInvoke(() => finestra.MostraAnteprima(anteprima));
         }
     }
+
+    #endregion
 
     #region Menu a tendina dell'ingresso Airfoil
 

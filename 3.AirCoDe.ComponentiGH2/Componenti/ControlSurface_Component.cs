@@ -23,6 +23,8 @@ namespace AirCoDe.Componenti;
 [IoId("a5d23301-1a3b-4976-a213-ef4c38639861")]
 public sealed class ControlSurface_Component : ComponenteAirCoDe
 {
+    #region Nome, icona e costruttori del componente
+
     public ControlSurface_Component()
         : base(
             "Control Surface",
@@ -31,10 +33,14 @@ public sealed class ControlSurface_Component : ComponenteAirCoDe
     {
     }
 
-    public ControlSurface_Component(IReader reader) : base(reader) { }
+    public ControlSurface_Component(IReader lettore) : base(lettore) { }
 
     /// <inheritdoc />
     protected override string NomeIcona => "superficie-mobile.png";
+
+    #endregion
+
+    #region Ingressi e uscite del componente
 
     /// <inheritdoc />
     protected override void AddInputs(InputAdder inputs)
@@ -70,6 +76,10 @@ public sealed class ControlSurface_Component : ComponenteAirCoDe
             "The control surface, for Control Surfaces of Wing Definition, Horizontal Tail or Vertical Tail.\n(La superficie mobile, per l'ingresso Control Surfaces della definizione.)");
     }
 
+    #endregion
+
+    #region Costruzione della superficie mobile
+
     /// <inheritdoc />
     protected override void Esegui(IDataAccess accesso, IDiagnostica diagnostica, CancellationToken annullamento)
     {
@@ -78,7 +88,7 @@ public sealed class ControlSurface_Component : ComponenteAirCoDe
         if (!accesso.GetItem(2, out double inizio)) return;
         if (!accesso.GetItem(3, out double larghezza)) return;
         if (!accesso.GetItem(4, out double cernieraInizio)) return;
-        double cernieraFine = accesso.GetItem(5, out double letta) ? letta : cernieraInizio;
+        double cernieraFine = accesso.GetItem(5, out double cernieraFineLetta) ? cernieraFineLetta : cernieraInizio;
         accesso.GetItem(6, out double raggio);
         accesso.GetItem(7, out Angle deflessione);
         double profonditaFessura = accesso.GetItem(8, out double profonditaLetta) ? profonditaLetta : 50.0;
@@ -98,4 +108,6 @@ public sealed class ControlSurface_Component : ComponenteAirCoDe
 
         accesso.SetItem(0, mobile);
     }
+
+    #endregion
 }

@@ -17,10 +17,12 @@ namespace AirCoDe.Componenti;
 [IoId("78d50cb3-c3db-470e-af01-70af3c0dd2db")]
 public sealed class BodyFrame_Component : ComponenteTerna
 {
+    #region Nome, icona e aspetto della terna
+
     public BodyFrame_Component()
         : base("Body Frame", "Body frame: X forward, Y right, Z down, origin at the CG.\n(Terna corpo: X avanti, Y destra, Z in basso, origine nel baricentro.)") { }
 
-    public BodyFrame_Component(IReader reader) : base(reader) { }
+    public BodyFrame_Component(IReader lettore) : base(lettore) { }
 
     /// <inheritdoc />
     /// <remarks>Assi nel colore della terna, con la lettera iniziale.</remarks>
@@ -34,6 +36,10 @@ public sealed class BodyFrame_Component : ComponenteTerna
 
     /// <inheritdoc />
     protected override Eto.Drawing.Color Colore => Eto.Drawing.Colors.Black;
+
+    #endregion
+
+    #region Angolo del datum e terna corpo
 
     /// <inheritdoc />
     /// <remarks>L'unico angolo e quello del datum della fusoliera.</remarks>
@@ -49,4 +55,6 @@ public sealed class BodyFrame_Component : ComponenteTerna
         accesso.GetItem(PrimoIngressoAngoli, out Angle angoloDatum);
         return TerneVelivolo.Corpo(angoloDatum.Radians);
     }
+
+    #endregion
 }

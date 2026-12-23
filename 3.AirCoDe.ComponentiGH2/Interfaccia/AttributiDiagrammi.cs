@@ -22,6 +22,8 @@ namespace AirCoDe.Interfaccia;
 /// </remarks>
 public sealed class AttributiDiagrammi(Component componente, Action azione) : AttributiDoppioClic(componente, azione)
 {
+    #region Misure e colori dei riquadri
+
     /* Riquadro di un diagramma e spazio attorno, in unita del canvas. */
     private const float Larghezza = 470, Altezza = 320, Spazio = 8;
 
@@ -32,6 +34,10 @@ public sealed class AttributiDiagrammi(Component componente, Action azione) : At
     private const float AltezzaMessaggio = 90;
     private static readonly Font CarattereMessaggio = new(FontFamilies.Sans, 13, FontStyle.Bold);
     private static readonly Color ColoreMessaggio = Color.FromArgb(200, 50, 0);
+
+    #endregion
+
+    #region Diagrammi e messaggio da mostrare
 
     private readonly List<DisegnoDiagramma> _disegni = [];
     private string? _messaggio;
@@ -59,6 +65,10 @@ public sealed class AttributiDiagrammi(Component componente, Action azione) : At
         InvalidateDisplay();
     }
 
+    #endregion
+
+    #region Disposizione e disegno dentro il componente
+
     /// <summary>Colonne della griglia: 1, 2 fino a quattro diagrammi, poi 3.</summary>
     private int Colonne => _disegni.Count switch { <= 1 => 1, <= 4 => 2, _ => 3 };
 
@@ -79,7 +89,7 @@ public sealed class AttributiDiagrammi(Component componente, Action azione) : At
     /// <inheritdoc />
     protected override void DrawContent(Contesto context, Skin skin, Capsule capsule, Shade shade)
     {
-        Graphics g = context.Graphics;
+        Graphics grafica = context.Graphics;
         if (_disegni.Count == 0)
         {
             if (_messaggio is null)
@@ -89,12 +99,12 @@ public sealed class AttributiDiagrammi(Component componente, Action azione) : At
             }
 
             RectangleF riquadro = RectangleF.Inflate(ContentBox, new SizeF(-Spazio, -Spazio));
-            g.FillRectangle(Colors.White, riquadro);
+            grafica.FillRectangle(Colors.White, riquadro);
             string[] linee = _messaggio.Split('\n');
             float altezzaRiga = CarattereMessaggio.LineHeight + 4, y = riquadro.Center.Y - linee.Length * altezzaRiga / 2;
             foreach (string linea in linee)
             {
-                g.DrawText(CarattereMessaggio, ColoreMessaggio, riquadro.Center.X - g.MeasureString(CarattereMessaggio, linea).Width / 2, y, linea);
+                grafica.DrawText(CarattereMessaggio, ColoreMessaggio, riquadro.Center.X - grafica.MeasureString(CarattereMessaggio, linea).Width / 2, y, linea);
                 y += altezzaRiga;
             }
             return;
@@ -102,25 +112,27 @@ public sealed class AttributiDiagrammi(Component componente, Action azione) : At
 
         for (int i = 0; i < _disegni.Count; i++)
         {
-            g.SaveTransform();
-            g.TranslateTransform(ContentBox.X + Spazio + i % Colonne * (Larghezza + Spazio), ContentBox.Y + Fascia + Spazio + i / Colonne * (Altezza + Spazio));
-            _disegni[i].Disegna(g, null, true);
-            g.RestoreTransform();
+            grafica.SaveTransform();
+            grafica.TranslateTransform(ContentBox.X + Spazio + i % Colonne * (Larghezza + Spazio), ContentBox.Y + Fascia + Spazio + i / Colonne * (Altezza + Spazio));
+            _disegni[i].Disegna(grafica, null, true);
+            grafica.RestoreTransform();
         }
 
         if (Owner.State.Phase != Phase.Completed)
         {
             const string InCorso = "UPDATING: these are the previous diagrams  (in aggiornamento: questi sono i diagrammi di prima)";
-            SizeF misura = g.MeasureString(CarattereMessaggio, InCorso);
+            SizeF misura = grafica.MeasureString(CarattereMessaggio, InCorso);
             RectangleF banda = new(ContentBox.X + Spazio, ContentBox.Y + Spazio, ContentBox.Width - 2 * Spazio, Fascia - 4);
-            g.FillRectangle(ColoreMessaggio, banda);
+            grafica.FillRectangle(ColoreMessaggio, banda);
             /* Con un diagramma solo la scritta e piu larga della striscia: si stringe. */
             float scala = Math.Min(1, (banda.Width - 8) / misura.Width);
-            g.SaveTransform();
-            g.TranslateTransform(banda.Center.X, banda.Center.Y);
-            g.ScaleTransform(scala, scala);
-            g.DrawText(CarattereMessaggio, Colors.White, -misura.Width / 2, -misura.Height / 2, InCorso);
-            g.RestoreTransform();
+            grafica.SaveTransform();
+            grafica.TranslateTransform(banda.Center.X, banda.Center.Y);
+            grafica.ScaleTransform(scala, scala);
+            grafica.DrawText(CarattereMessaggio, Colors.White, -misura.Width / 2, -misura.Height / 2, InCorso);
+            grafica.RestoreTransform();
         }
     }
+
+    #endregion
 }

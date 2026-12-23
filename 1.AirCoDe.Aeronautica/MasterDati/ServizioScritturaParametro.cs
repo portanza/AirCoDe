@@ -15,15 +15,21 @@ namespace AirCoDe.Aeronautica.MasterDati;
 /// </remarks>
 public sealed class ServizioScritturaParametro
 {
+    #region Colonne del foglio dei parametri
+
     private const int ColonnaValore = 5;
     private const int ColonnaFonte = 9;
     private const int ColonnaAffidabilita = 10;
     private const int ColonnaRevisione = 11;
     private const int ColonnaNote = 13;
 
-    private readonly LettoreMasterDatiExcel lettore;
+    #endregion
 
-    private readonly ScrittoreMasterDatiExcel scrittore;
+    #region Lettore e scrittore del master dati
+
+    private readonly LettoreMasterDatiExcel _lettore;
+
+    private readonly ScrittoreMasterDatiExcel _scrittore;
 
     /// <summary>
     /// Crea il servizio con lettore e scrittore predefiniti del master dati.
@@ -43,9 +49,13 @@ public sealed class ServizioScritturaParametro
     /// </remarks>
     public ServizioScritturaParametro(LettoreMasterDatiExcel lettore, ScrittoreMasterDatiExcel scrittore)
     {
-        this.lettore = lettore;
-        this.scrittore = scrittore;
+        _lettore = lettore;
+        _scrittore = scrittore;
     }
+
+    #endregion
+
+    #region Esecuzione della richiesta
 
     /// <summary>
     /// Esegue la richiesta, in anteprima oppure scrivendo davvero sul file.
@@ -92,6 +102,10 @@ public sealed class ServizioScritturaParametro
         return Scrivi(richiesta, parametro, valoreConvertito, diario, diagnostica);
     }
 
+    #endregion
+
+    #region Controllo della richiesta e ricerca del parametro
+
     /// <summary>
     /// Verifica che percorso, codice e unita della richiesta siano utilizzabili.
     /// </summary>
@@ -129,7 +143,7 @@ public sealed class ServizioScritturaParametro
 
         try
         {
-            parametri = lettore.LeggiParametri(richiesta.PercorsoWorkbook);
+            parametri = _lettore.LeggiParametri(richiesta.PercorsoWorkbook);
         }
         catch (Exception eccezione) when (eccezione is IOException or InvalidDataException or ArgumentException)
         {
@@ -156,6 +170,10 @@ public sealed class ServizioScritturaParametro
 
         return parametro;
     }
+
+    #endregion
+
+    #region Scrittura delle celle nel master
 
     /// <summary>
     /// Aggiorna le celle del master con valore, fonte, affidabilita e annotazioni.
@@ -189,7 +207,7 @@ public sealed class ServizioScritturaParametro
 
         try
         {
-            scrittore.ScriviCelle(richiesta.PercorsoWorkbook, LettoreMasterDatiExcel.FoglioParametriPredefinito, celle);
+            _scrittore.ScriviCelle(richiesta.PercorsoWorkbook, LettoreMasterDatiExcel.FoglioParametriPredefinito, celle);
             diario.Add($"Scritte {celle.Count} celle nel master.");
             return new EsitoScritturaParametro(diario, parametro.ValoreTesto, true, "scritto");
         }
@@ -208,4 +226,6 @@ public sealed class ServizioScritturaParametro
             return new EsitoScritturaParametro(diario, parametro.ValoreTesto, false, "errore");
         }
     }
+
+    #endregion
 }

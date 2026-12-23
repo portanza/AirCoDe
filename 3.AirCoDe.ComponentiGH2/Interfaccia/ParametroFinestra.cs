@@ -38,10 +38,10 @@ public sealed record ParametroFinestra(
     int Decimali,
     string[]? Voci = null)
 {
-    /// <summary>Hint GH2 per un ingresso numerico: decimali, predefinito, minimo, massimo.</summary>
+    /// <summary>Suggerimento per il controllo GH2 (hint) di un ingresso numerico: decimali, predefinito, minimo, massimo.</summary>
     public UiNumber ComeUiNumber() => new(Decimali, Predefinito, Minimo, Massimo);
 
-    /// <summary>Hint GH2 per un ingresso intero: predefinito, minimo, massimo.</summary>
+    /// <summary>Suggerimento per il controllo GH2 (hint) di un ingresso intero: predefinito, minimo, massimo.</summary>
     public UiInteger ComeUiInteger() => new((int)Predefinito, (int)Minimo, (int)Massimo);
 }
 

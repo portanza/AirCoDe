@@ -24,7 +24,7 @@ public sealed record ElementoMassa(
     /* Baricentro in metri, terna OpenVSP. */
     Punto3D Baricentro)
 {
-    #region Somma
+    #region Massa totale e baricentro di un insieme di pezzi
 
     /// <summary>
     /// Somma un insieme di pezzi: massa totale e baricentro complessivo.
@@ -64,7 +64,7 @@ public sealed record ElementoMassa(
 
     #endregion
 
-    #region Simmetria
+    #region Pezzo specchiato sull'altra semiala
 
     /// <summary>
     /// Lo stesso pezzo sull'altra semiala: stessa massa, baricentro specchiato sul piano XZ.

@@ -44,7 +44,7 @@ public sealed class Diagrams_Component : ComponenteAirCoDe
 
     private const int IngressoCDmin = 0;
     private const int IngressoCLmd = 1;
-    private const int IngressoAR = 2;
+    private const int IngressoAllungamento = 2;
     private const int IngressoOswald = 3;
     private const int IngressoCLmax = 4;
     private const int IngressoCLmin = 5;
@@ -53,18 +53,20 @@ public sealed class Diagrams_Component : ComponenteAirCoDe
     private const int IngressoRho = 8;
     private const int IngressoCL = 9;
     private const int IngressoVelocita = 10;
-    private const int IngressoNPos = 11;
-    private const int IngressoNNeg = 12;
+    private const int IngressoNPositivo = 11;
+    private const int IngressoNNegativo = 12;
     private const int IngressoVNE = 13;
     private const int IngressoPolare = 14;
     private const int IngressoOdografa = 15;
     private const int IngressoResistenze = 16;
     private const int IngressoVn = 17;
-    private const int IngressoShow = 18;
+    private const int IngressoApriFinestra = 18;
     private const int IngressoPlanata = 19;
     private const int IngressoSulCanvas = 20;
 
     #endregion
+
+    #region Costruttori e icona del componente
 
     public Diagrams_Component()
         : base(
@@ -74,11 +76,15 @@ public sealed class Diagrams_Component : ComponenteAirCoDe
     {
     }
 
-    public Diagrams_Component(IReader reader) : base(reader) { }
+    public Diagrams_Component(IReader lettore) : base(lettore) { }
 
     /// <inheritdoc />
     /// <remarks>Provvisoria: icona dedicata da disegnare.</remarks>
     protected override string NomeIcona => "velivolo.png";
+
+    #endregion
+
+    #region Ingressi e uscite del componente
 
     /// <inheritdoc />
     /// <remarks>
@@ -174,13 +180,15 @@ public sealed class Diagrams_Component : ComponenteAirCoDe
         /* 6 */ outputs.AddText("Summary", "Sum", "Notable points with their values.\n(Punti notevoli con i loro valori.)", Access.Twig);
     }
 
-    #region Calcolo
+    #endregion
+
+    #region Diagrammi calcolati e loro consegna a canvas e finestra
 
     /* Ultimi diagrammi calcolati: servono alla finestra, che si apre fuori dalla soluzione. */
     private volatile IReadOnlyList<Diagramma> _ultimiDiagrammi = [];
 
     /* Valore precedente di Show: la finestra si apre quando passa da spento ad acceso. */
-    private bool _showPrecedente;
+    private bool _apriFinestraPrecedente;
 
     /* Diagrammi della soluzione in corso: restano vuoti se gli ingressi non valgono, cosi non si vedono quelli vecchi. */
     private IReadOnlyList<Diagramma> _calcolati = [];
@@ -209,6 +217,10 @@ public sealed class Diagrams_Component : ComponenteAirCoDe
         });
     }
 
+    #endregion
+
+    #region Lettura degli ingressi e calcolo dei diagrammi
+
     /// <inheritdoc />
     protected override void Esegui(IDataAccess accesso, IDiagnostica diagnostica, CancellationToken annullamento)
     {
@@ -231,9 +243,9 @@ public sealed class Diagrams_Component : ComponenteAirCoDe
             diagnostica.Avviso("CD min", "CD min 0,012 e un valore di esempio, non del tuo velivolo: collega Glide Trim, oppure scrivi CD min, Oswald Factor e CL max veri.");
 
         PolareParabolica polare = dati.Polare;
-        PuntoPolare emax = polare.Punto("Emax", polare.CLIndiceMassimo(1.0));
+        PuntoPolare efficienzaMassima = polare.Punto("Emax", polare.CLIndiceMassimo(1.0));
         PuntoPolare discesaMinima = polare.DiscesaMinima();
-        double vs1 = Math.Sqrt(2.0 * polare.CaricoAlare / (polare.Densita * polare.CLmax));
+        double velocitaStallo = Math.Sqrt(2.0 * polare.CaricoAlare / (polare.Densita * polare.CLmax));
 
         List<Diagramma> diagrammi = [];
         if (Interruttore(accesso, IngressoPolare)) diagrammi.Add(DiagrammiPrestazioni.Polare(dati));
@@ -241,18 +253,18 @@ public sealed class Diagrams_Component : ComponenteAirCoDe
         if (Interruttore(accesso, IngressoResistenze)) diagrammi.Add(DiagrammiPrestazioni.Resistenze(dati));
 
         /* Il V-n serve anche per l'uscita n: si calcola sempre, si mostra solo se acceso. */
-        Diagramma vn = DiagrammiPrestazioni.InviluppoVn(dati);
-        if (Interruttore(accesso, IngressoVn)) diagrammi.Add(vn);
+        Diagramma inviluppoVn = DiagrammiPrestazioni.InviluppoVn(dati);
+        if (Interruttore(accesso, IngressoVn)) diagrammi.Add(inviluppoVn);
 
         /* Con la planata equilibrata: diagramma dell'equilibratore di trim. */
         if (DiagrammiPrestazioni.Equilibratore(dati) is Diagramma equilibratore) diagrammi.Add(equilibratore);
 
-        accesso.SetItem(0, emax.Efficienza);
-        accesso.SetItem(1, emax.Velocita);
+        accesso.SetItem(0, efficienzaMassima.Efficienza);
+        accesso.SetItem(1, efficienzaMassima.Velocita);
         accesso.SetItem(2, discesaMinima.VelocitaDiscesa);
         accesso.SetItem(3, discesaMinima.Velocita);
-        accesso.SetItem(4, vs1);
-        accesso.SetItem(5, vn.PuntoEsercizio?.Y ?? double.NaN);
+        accesso.SetItem(4, velocitaStallo);
+        accesso.SetItem(5, inviluppoVn.PuntoEsercizio?.Y ?? double.NaN);
         accesso.SetTwig(6, [.. SintesiPlanata(dati), .. Sintesi(polare)], null, null);
 
         _calcolati = esempio ? [.. diagrammi.Select(diagramma => diagramma with { Avviso = diagramma.Avviso is null ? "EXAMPLE VALUES" : $"EXAMPLE VALUES - {diagramma.Avviso}" })] : diagrammi;
@@ -260,10 +272,10 @@ public sealed class Diagrams_Component : ComponenteAirCoDe
         /* Un componente salvato prima di questo ingresso puo non averlo: allora i diagrammi si vedono. */
         _sulCanvas = !accesso.GetItem(IngressoSulCanvas, out bool acceso) || acceso;
 
-        bool show = Interruttore(accesso, IngressoShow);
-        if (show && !_showPrecedente)
+        bool apriFinestra = Interruttore(accesso, IngressoApriFinestra);
+        if (apriFinestra && !_apriFinestraPrecedente)
             Eto.Forms.Application.Instance.AsyncInvoke(ApriFinestra);
-        _showPrecedente = show;
+        _apriFinestraPrecedente = apriFinestra;
     }
 
     /// <summary>
@@ -273,7 +285,7 @@ public sealed class Diagrams_Component : ComponenteAirCoDe
     {
         accesso.GetItem(IngressoCDmin, out double cdMin);
         accesso.GetItem(IngressoCLmd, out double clMd);
-        accesso.GetItem(IngressoAR, out double allungamento);
+        accesso.GetItem(IngressoAllungamento, out double allungamento);
         accesso.GetItem(IngressoOswald, out double oswald);
         accesso.GetItem(IngressoCLmax, out double clMax);
         double? clMin = accesso.GetItem(IngressoCLmin, out double valoreClMin) ? valoreClMin : null;
@@ -281,9 +293,9 @@ public sealed class Diagrams_Component : ComponenteAirCoDe
         accesso.GetItem(IngressoSuperficie, out double superficie);
         double rho = accesso.GetItem(IngressoRho, out double valoreRho) ? valoreRho : CorrenteAsintotica.RhoLivelloMare;
         accesso.GetItem(IngressoCL, out double clEsercizio);
-        double? velocita = accesso.GetItem(IngressoVelocita, out double valoreV) ? valoreV : null;
-        accesso.GetItem(IngressoNPos, out double nPos);
-        accesso.GetItem(IngressoNNeg, out double nNeg);
+        double? velocita = accesso.GetItem(IngressoVelocita, out double valoreVelocita) ? valoreVelocita : null;
+        accesso.GetItem(IngressoNPositivo, out double nPositivo);
+        accesso.GetItem(IngressoNNegativo, out double nNegativo);
         double? vne = accesso.GetItem(IngressoVNE, out double valoreVne) ? valoreVne : null;
 
         if (massa <= 0 || superficie <= 0)
@@ -291,18 +303,18 @@ public sealed class Diagrams_Component : ComponenteAirCoDe
             diagnostica.Errore("Mass / Wing Area", "Massa e superficie devono essere positive.");
             return null;
         }
-        if (nPos <= 1 || nNeg >= 0)
+        if (nPositivo <= 1 || nNegativo >= 0)
         {
             diagnostica.Errore("Load limits", "Serve n+ > 1 e n- < 0.");
             return null;
         }
-        if (clMin is double c && c >= 0)
+        if (clMin is double clMinLetto && clMinLetto >= 0)
         {
             diagnostica.Avviso("CL min", "CL min deve essere negativo: ignorato.");
             clMin = null;
         }
 
-        /* Planata equilibrata: la polare viene dal fit sui punti in trim, con i dati della planata. */
+        /* Planata equilibrata: la polare viene dall'interpolazione dei punti in trim, con i dati della planata. */
         PlanataEquilibrata? planata = null;
         if (accesso.GetItem(IngressoPlanata, out object datoPlanata))
         {
@@ -318,18 +330,18 @@ public sealed class Diagrams_Component : ComponenteAirCoDe
         {
             if (planata is not null)
             {
-                if (planata.Polare is not PolareEquilibrata fit)
+                if (planata.Polare is not PolareEquilibrata interpolazione)
                 {
                     diagnostica.Errore("Glide Trim", "Servono almeno 3 planate ammissibili con CL diversi per interpolare la polare equilibrata.");
                     return null;
                 }
-                PolareParabolica equilibrata = fit.Polare(planata.Limiti.CLmax, planata.CaricoAlare, planata.Densita, allungamento > 0 ? allungamento : double.NaN);
-                return new DatiPrestazioni(equilibrata, planata.SuperficieRiferimento, clEsercizio, velocita, nPos, nNeg, clMin, vne, planata);
+                PolareParabolica equilibrata = interpolazione.Polare(planata.Limiti.CLmax, planata.CaricoAlare, planata.Densita, allungamento > 0 ? allungamento : double.NaN);
+                return new DatiPrestazioni(equilibrata, planata.SuperficieRiferimento, clEsercizio, velocita, nPositivo, nNegativo, clMin, vne, planata);
             }
 
             double caricoAlare = massa * GravitaStandard / superficie;
             PolareParabolica polare = new(cdMin, allungamento, oswald, clMax, clMd, caricoAlare, rho);
-            return new DatiPrestazioni(polare, superficie, clEsercizio, velocita, nPos, nNeg, clMin, vne);
+            return new DatiPrestazioni(polare, superficie, clEsercizio, velocita, nPositivo, nNegativo, clMin, vne);
         }
         catch (ArgumentException errore)
         {
@@ -343,38 +355,42 @@ public sealed class Diagrams_Component : ComponenteAirCoDe
     private static bool Interruttore(IDataAccess accesso, int indice) =>
         accesso.GetItem(indice, out bool acceso) && acceso;
 
+    #endregion
+
+    #region Testi di sintesi per l'uscita Summary
+
     /// <summary>
-    /// Righe sulla polare equilibrata (vuote senza Glide Trim): fit, ingressi ignorati, confronto
+    /// Righe sulla polare equilibrata (vuote senza Glide Trim): interpolazione, ingressi ignorati, confronto
     /// dei punti notevoli della polare con quelli delle planate in trim.
     /// </summary>
     private static IEnumerable<string> SintesiPlanata(DatiPrestazioni dati)
     {
-        if (dati.Planata is not PlanataEquilibrata planata || planata.Polare is not PolareEquilibrata fit) yield break;
+        if (dati.Planata is not PlanataEquilibrata planata || planata.Polare is not PolareEquilibrata interpolazione) yield break;
 
-        CultureInfo f = CultureInfo.InvariantCulture;
+        CultureInfo formato = CultureInfo.InvariantCulture;
         PolareParabolica polare = dati.Polare;
-        yield return string.Format(f, "TRIMMED POLAR / POLARE EQUILIBRATA from Glide Trim: m {0:0.#} kg, S {1:0.###} m2, rho {2:0.#####} kg/m3, CL max {3:0.###} (CD min, CLmd, e, CL max, Mass, Wing Area, Rho ignored)",
+        yield return string.Format(formato, "TRIMMED POLAR / POLARE EQUILIBRATA from Glide Trim: m {0:0.#} kg, S {1:0.###} m2, rho {2:0.#####} kg/m3, CL max {3:0.###} (CD min, CLmd, e, CL max, Mass, Wing Area, Rho ignored)",
             planata.Massa, planata.SuperficieRiferimento, planata.Densita, planata.Limiti.CLmax);
-        yield return "  " + fit;
-        yield return string.Format(f, "  Parabolic: CDmin {0:0.000000}, CLmd {1:0.0000}, k {2:0.000000}{3}",
+        yield return "  " + interpolazione;
+        yield return string.Format(formato, "  Parabolic: CDmin {0:0.000000}, CLmd {1:0.0000}, k {2:0.000000}{3}",
             polare.CDmin, polare.CLResistenzaMinima, polare.K,
-            double.IsFinite(polare.FattoreOswald) ? string.Format(f, ", equivalent e {0:0.###} with AR {1:0.##}", polare.FattoreOswald, polare.Allungamento) : "");
-        if (planata.EfficienzaMassima is PuntoPlanata emax)
-            yield return string.Format(f, "  Trimmed best L/D: E {0:0.00} at {1:0.0} km/h", emax.Efficienza, emax.VelocitaVera * 3.6);
-        if (planata.DiscesaMinima is PuntoPlanata vzMin)
-            yield return string.Format(f, "  Trimmed min sink: Vz {0:0.000} m/s at {1:0.0} km/h", vzMin.VelocitaDiscesa, vzMin.VelocitaVera * 3.6);
+            double.IsFinite(polare.FattoreOswald) ? string.Format(formato, ", equivalent e {0:0.###} with AR {1:0.##}", polare.FattoreOswald, polare.Allungamento) : "");
+        if (planata.EfficienzaMassima is PuntoPlanata efficienzaMassima)
+            yield return string.Format(formato, "  Trimmed best L/D: E {0:0.00} at {1:0.0} km/h", efficienzaMassima.Efficienza, efficienzaMassima.VelocitaVera * 3.6);
+        if (planata.DiscesaMinima is PuntoPlanata discesaMinima)
+            yield return string.Format(formato, "  Trimmed min sink: Vz {0:0.000} m/s at {1:0.0} km/h", discesaMinima.VelocitaDiscesa, discesaMinima.VelocitaVera * 3.6);
     }
 
     /// <summary>Una riga per punto notevole: nome, CL, CD, E, V.</summary>
     private static IEnumerable<string> Sintesi(PolareParabolica polare) =>
-        polare.PuntiNotevoli().Append(polare.DiscesaMinima()).Select(p => string.Format(
+        polare.PuntiNotevoli().Append(polare.DiscesaMinima()).Select(punto => string.Format(
             CultureInfo.InvariantCulture,
             "{0}: CL {1:0.000}  CD {2:0.0000}  E {3:0.0}  V {4:0.0} m/s ({5:0} km/h)  Vz {6:0.00} m/s",
-            p.Nome, p.CL, p.CD, p.Efficienza, p.Velocita, p.Velocita * 3.6, p.VelocitaDiscesa));
+            punto.Nome, punto.CL, punto.CD, punto.Efficienza, punto.Velocita, punto.Velocita * 3.6, punto.VelocitaDiscesa));
 
     #endregion
 
-    #region Finestra
+    #region Finestra dei diagrammi
 
     /// <summary>La finestra aperta per questo componente, oppure null.</summary>
     private volatile FinestraDiagrammi? _finestra;

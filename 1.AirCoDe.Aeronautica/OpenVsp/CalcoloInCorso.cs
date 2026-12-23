@@ -16,15 +16,21 @@ namespace AirCoDe.Aeronautica.OpenVsp;
 /// </remarks>
 public sealed class CalcoloInCorso<T>
 {
-    private readonly object serratura = new();
-    private string? chiaveAttuale;
-    private Task<T>? lavoro;
-    private CancellationTokenSource? arresto;
+    #region Stato condiviso del calcolo
+
+    private readonly object _serratura = new();
+    private string? _chiaveAttuale;
+    private Task<T>? _lavoro;
+    private CancellationTokenSource? _arresto;
+
+    #endregion
+
+    #region Avvio e attesa del calcolo
 
     /// <summary>Vero se il calcolo con questa chiave e in corso, o finito e non ancora consegnato.</summary>
     public bool Contiene(string chiave)
     {
-        lock (serratura) return lavoro is not null && chiaveAttuale == chiave;
+        lock (_serratura) return _lavoro is not null && _chiaveAttuale == chiave;
     }
 
     /// <summary>
@@ -40,44 +46,48 @@ public sealed class CalcoloInCorso<T>
     {
         attesa.ThrowIfCancellationRequested();
 
-        Task<T> mio;
-        lock (serratura)
+        Task<T> lavoroAtteso;
+        lock (_serratura)
         {
-            if (lavoro is null || chiaveAttuale != chiave)
+            if (_lavoro is null || _chiaveAttuale != chiave)
             {
-                Task<T>? precedente = lavoro;
-                arresto?.Cancel();
-                CancellationTokenSource nuovo = new();
-                arresto = nuovo;
-                chiaveAttuale = chiave;
-                lavoro = Task.Run(() =>
+                Task<T>? precedente = _lavoro;
+                _arresto?.Cancel();
+                CancellationTokenSource nuovoArresto = new();
+                _arresto = nuovoArresto;
+                _chiaveAttuale = chiave;
+                _lavoro = Task.Run(() =>
                 {
                     /* Il precedente e stato fermato: si aspetta che abbia lasciato i file. */
                     if (precedente is not null)
                         Task.WaitAny(precedente);
-                    nuovo.Token.ThrowIfCancellationRequested();
-                    return calcolo(nuovo.Token);
+                    nuovoArresto.Token.ThrowIfCancellationRequested();
+                    return calcolo(nuovoArresto.Token);
                 });
             }
 
-            mio = lavoro;
+            lavoroAtteso = _lavoro;
         }
 
         /* WaitAny e non Wait: le eccezioni del calcolo si leggono dopo, senza AggregateException. */
-        Task.WaitAny([mio], attesa);
+        Task.WaitAny([lavoroAtteso], attesa);
 
-        lock (serratura)
+        lock (_serratura)
         {
-            if (ReferenceEquals(lavoro, mio))
+            if (ReferenceEquals(_lavoro, lavoroAtteso))
             {
-                lavoro = null;
-                chiaveAttuale = null;
-                arresto = null;
+                _lavoro = null;
+                _chiaveAttuale = null;
+                _arresto = null;
             }
         }
 
-        return mio.GetAwaiter().GetResult();
+        return lavoroAtteso.GetAwaiter().GetResult();
     }
+
+    #endregion
+
+    #region Arresto del calcolo
 
     /// <summary>
     /// Ferma il calcolo in corso, se c'e; il suo risultato non verra consegnato.
@@ -85,10 +95,12 @@ public sealed class CalcoloInCorso<T>
     /// <remarks>Ritorna subito: un calcolo successivo aspetta comunque che questo sia finito.</remarks>
     public void Ferma()
     {
-        lock (serratura)
+        lock (_serratura)
         {
-            arresto?.Cancel();
-            chiaveAttuale = null;
+            _arresto?.Cancel();
+            _chiaveAttuale = null;
         }
     }
+
+    #endregion
 }

@@ -20,7 +20,7 @@ namespace AirCoDe.Interfaccia;
 /// </remarks>
 public sealed class FinestraProfilo : Form
 {
-    #region Campi
+    #region Sorgente dei valori e controlli della finestra
 
     private readonly ISorgenteParametri _sorgente;
     private readonly int _indiceIngressoProfilo;
@@ -29,6 +29,8 @@ public sealed class FinestraProfilo : Form
     private readonly Label _anteprima = new() { Text = "-" };
 
     #endregion
+
+    #region Composizione della finestra
 
     public FinestraProfilo(
         string titolo,
@@ -91,6 +93,10 @@ public sealed class FinestraProfilo : Form
         AggiornaStato();
     }
 
+    #endregion
+
+    #region Anteprima e stato dei fili
+
     /// <summary>
     /// Chiamato dal componente dopo ogni calcolo: aggiorna l'anteprima e lo stato dei fili.
     /// </summary>
@@ -109,6 +115,8 @@ public sealed class FinestraProfilo : Form
             riga.AggiornaStato();
     }
 
+    #endregion
+
     #region Riga di un parametro
 
     /// <summary>
@@ -122,6 +130,8 @@ public sealed class FinestraProfilo : Form
     /// </remarks>
     private sealed class RigaParametro
     {
+        #region Parametro e controlli della riga
+
         /// <summary>Risoluzione degli slider dei numeri decimali.</summary>
         private const int PassiSlider = 1000;
 
@@ -132,6 +142,10 @@ public sealed class FinestraProfilo : Form
         private readonly NumericStepper? _casella;
         private readonly DropDown? _menu;
         private bool _aggiornando;
+
+        #endregion
+
+        #region Composizione della riga
 
         public RigaParametro(ParametroFinestra parametro, ISorgenteParametri sorgente)
         {
@@ -172,9 +186,9 @@ public sealed class FinestraProfilo : Form
             _slider.ValueChanged += (_, _) =>
             {
                 if (_aggiornando) return;
-                double nuovo = DaSlider(_slider.Value);
-                MostraValore(nuovo);
-                Scrivi(nuovo);
+                double nuovoValore = DaSlider(_slider.Value);
+                MostraValore(nuovoValore);
+                Scrivi(nuovoValore);
             };
             _casella.ValueChanged += (_, _) =>
             {
@@ -189,6 +203,10 @@ public sealed class FinestraProfilo : Form
             _menu is not null
                 ? new TableRow(_etichetta, new TableCell(_menu, true), null)
                 : new TableRow(_etichetta, new TableCell(_slider, true), _casella);
+
+        #endregion
+
+        #region Blocco, valore mostrato e scrittura nell'ingresso
 
         /// <summary>Bloccata se l'ingresso e collegato: allora comanda il filo.</summary>
         public void AggiornaStato()
@@ -209,11 +227,14 @@ public sealed class FinestraProfilo : Form
             _aggiornando = false;
         }
 
+        /// <summary>Scrive il valore nell'ingresso, tranne mentre si allineano slider e casella.</summary>
         private void Scrivi(double valore)
         {
             if (!_aggiornando)
                 _sorgente.ScriviValore(_parametro.IndiceIngresso, valore);
         }
+
+        #endregion
 
         #region Conversione slider <-> valore
 

@@ -9,6 +9,8 @@ namespace AirCoDe.Aeronautica.MasterDati;
 /// </remarks>
 public sealed class ParametroAeronautico
 {
+    #region Identificazione del parametro
+
     /// <summary>
     /// Riga del foglio da cui il parametro e stato letto, a base uno.
     /// </summary>
@@ -28,6 +30,10 @@ public sealed class ParametroAeronautico
 
     public string? Simbolo { get; init; }
 
+    #endregion
+
+    #region Valore e unita di misura
+
     public string? ValoreTesto { get; init; }
 
     public double? ValoreNumerico { get; init; }
@@ -38,6 +44,10 @@ public sealed class ParametroAeronautico
 
     public string? Tipo { get; init; }
 
+    #endregion
+
+    #region Provenienza e uso
+
     public string? Fonte { get; init; }
 
     public string? Affidabilita { get; init; }
@@ -47,4 +57,6 @@ public sealed class ParametroAeronautico
     public string? UsatoDa { get; init; }
 
     public string? Note { get; init; }
+
+    #endregion
 }

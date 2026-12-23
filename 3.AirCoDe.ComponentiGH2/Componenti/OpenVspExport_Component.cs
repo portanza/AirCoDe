@@ -24,6 +24,8 @@ namespace AirCoDe.Componenti;
 [IoId("9a3e5c71-4d2b-4f8a-b6c0-2e7d1a9f4b33")]
 public sealed class OpenVspExport_Component : ComponenteAirCoDe
 {
+    #region Calcoli di OpenVSP in secondo piano e memoria dei risultati
+
     /// <summary>Esito di vspscript e ora del file .vsp3 subito dopo.</summary>
     private sealed record ModelloScritto(EsitoVspScript Esito, DateTime Ora);
 
@@ -39,6 +41,10 @@ public sealed class OpenVspExport_Component : ComponenteAirCoDe
     /// <inheritdoc />
     protected override void FermaCalcoli() => _calcoli.Ferma();
 
+    #endregion
+
+    #region Creazione, lettura da file e icona del componente
+
     public OpenVspExport_Component()
         : base(
             "OpenVSP Wing Export",
@@ -47,10 +53,14 @@ public sealed class OpenVspExport_Component : ComponenteAirCoDe
     {
     }
 
-    public OpenVspExport_Component(IReader reader) : base(reader) { }
+    public OpenVspExport_Component(IReader lettore) : base(lettore) { }
 
     /// <inheritdoc />
     protected override string NomeIcona => "master-scrivi.png";
+
+    #endregion
+
+    #region Ingressi e uscite del componente
 
     /// <inheritdoc />
     protected override void AddInputs(InputAdder inputs)
@@ -76,6 +86,10 @@ public sealed class OpenVspExport_Component : ComponenteAirCoDe
         /* 1 */ outputs.AddText("Log", "Log", "What was written and what OpenVSP printed.\n(Cosa e stato scritto e cosa ha stampato OpenVSP.)", Access.Twig);
         /* 2 */ outputs.AddText("VSP3 File", "Vsp3", "Path of the OpenVSP model, once it exists: wire it to OpenVSP Wing Import, which then rereads it after every Run.\n(Percorso del modello OpenVSP, quando esiste: collegalo a OpenVSP Wing Import, che lo rilegge dopo ogni Run.)");
     }
+
+    #endregion
+
+    #region Scrittura dello script ed esecuzione con vspscript
 
     /// <inheritdoc />
     protected override void Esegui(IDataAccess accesso, IDiagnostica diagnostica, CancellationToken annullamento)
@@ -133,4 +147,6 @@ public sealed class OpenVspExport_Component : ComponenteAirCoDe
         if (File.Exists(percorsoVsp3))
             accesso.SetItem(2, percorsoVsp3);
     }
+
+    #endregion
 }

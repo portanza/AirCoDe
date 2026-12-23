@@ -10,8 +10,8 @@ internal static class Colori
     /// <summary>Colore di Grasshopper come colore del materiale (sRGB, 0-255; la trasparenza si ignora).</summary>
     internal static ColoreMateriale DaGrasshopper(Colour colore)
     {
-        Eto.Drawing.Color eto = colore.ToEto();
-        return new ColoreMateriale((byte)eto.Rb, (byte)eto.Gb, (byte)eto.Bb);
+        Eto.Drawing.Color coloreEto = colore.ToEto();
+        return new ColoreMateriale((byte)coloreEto.Rb, (byte)coloreEto.Gb, (byte)coloreEto.Bb);
     }
 
     /// <summary>
@@ -20,8 +20,8 @@ internal static class Colori
     /// <remarks>Sono quelli di Assign Display: un componente a valle puo cambiarli. Senza colore non cambia nulla.</remarks>
     internal static MetaData ConColore(this MetaData dati, ColoreMateriale? colore)
     {
-        if (colore is not { } c) return dati;
-        Colour tinta = Colour.FromEto(Eto.Drawing.Color.FromArgb(c.R, c.G, c.B));
+        if (colore is not { } coloreMateriale) return dati;
+        Colour tinta = Colour.FromEto(Eto.Drawing.Color.FromArgb(coloreMateriale.R, coloreMateriale.G, coloreMateriale.B));
         return dati.Add(StandardNames.Display.Diffuse, tinta).Add(StandardNames.Rhino.Colour, tinta);
     }
 }

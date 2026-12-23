@@ -22,7 +22,7 @@ namespace AirCoDe.Interfaccia;
 /// </remarks>
 public sealed class PannelloDiagramma : Drawable
 {
-    #region Stato
+    #region Vista, posizione del mouse e lampeggio dell'avviso
 
     private readonly DisegnoDiagramma _disegno = new();
 
@@ -30,7 +30,7 @@ public sealed class PannelloDiagramma : Drawable
     private bool _vistaAutomatica = true;
 
     /* Mouse: ultima posizione e punto d'inizio del trascinamento. */
-    private PointF? _mouse;
+    private PointF? _posizioneMouse;
     private PointF? _inizioTrascinamento;
 
     /// <summary>Fase del lampeggio, comandata dal timer della finestra.</summary>
@@ -40,6 +40,8 @@ public sealed class PannelloDiagramma : Drawable
     public string? Avviso => _disegno.Diagramma?.Avviso;
 
     #endregion
+
+    #region Diagramma mostrato e ridisegno
 
     public PannelloDiagramma()
     {
@@ -66,10 +68,12 @@ public sealed class PannelloDiagramma : Drawable
     {
         base.OnPaint(e);
         _disegno.Dimensioni = new SizeF(Width, Height);
-        _disegno.Disegna(e.Graphics, _mouse, LampeggioAcceso);
+        _disegno.Disegna(e.Graphics, _posizioneMouse, LampeggioAcceso);
     }
 
-    #region Mouse
+    #endregion
+
+    #region Mouse: zoom, spostamento e valori sotto il cursore
 
     /// <inheritdoc />
     /// <remarks>Zoom attorno al cursore: il punto dati sotto il mouse resta fermo.</remarks>
@@ -110,7 +114,7 @@ public sealed class PannelloDiagramma : Drawable
             _inizioTrascinamento = e.Location;
             _vistaAutomatica = false;
         }
-        _mouse = e.Location;
+        _posizioneMouse = e.Location;
         Invalidate();
     }
 
@@ -118,7 +122,7 @@ public sealed class PannelloDiagramma : Drawable
     protected override void OnMouseLeave(MouseEventArgs e)
     {
         base.OnMouseLeave(e);
-        _mouse = null;
+        _posizioneMouse = null;
         Invalidate();
     }
 

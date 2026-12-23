@@ -17,10 +17,10 @@ public readonly record struct Punto3D(double X, double Y, double Z)
     /// </remarks>
     public double DistanzaDa(Punto3D altro)
     {
-        double dx = X - altro.X;
-        double dy = Y - altro.Y;
-        double dz = Z - altro.Z;
-        return Math.Sqrt(dx * dx + dy * dy + dz * dz);
+        double differenzaX = X - altro.X;
+        double differenzaY = Y - altro.Y;
+        double differenzaZ = Z - altro.Z;
+        return Math.Sqrt(differenzaX * differenzaX + differenzaY * differenzaY + differenzaZ * differenzaZ);
     }
 
     /// <summary>

@@ -27,15 +27,21 @@ namespace AirCoDe.Componenti;
 [IoId("e3b6f0a2-5c4d-4f81-9a37-2d8c1b7e6f40")]
 public sealed class MoveGroup_Component : ComponenteAirCoDe
 {
+    #region Nome, descrizione e icona del componente
+
     public MoveGroup_Component()
         : base("Move Group",
             "Moves an aircraft group (wing, tail, engine...) in the symmetry plane: X Location aft and Z Location up, in metres, as OpenVSP XLoc/ZLoc.\n(Sposta un gruppo del velivolo nel piano di simmetria: X Location verso coda e Z Location in alto, in metri, come XLoc/ZLoc di OpenVSP.)",
             "Layout") { }
 
-    public MoveGroup_Component(IReader reader) : base(reader) { }
+    public MoveGroup_Component(IReader lettore) : base(lettore) { }
 
     /// <inheritdoc />
     protected override string NomeIcona => "sposta-gruppo.png";
+
+    #endregion
+
+    #region Ingressi e uscite del componente
 
     /// <inheritdoc />
     protected override void AddInputs(InputAdder inputs)
@@ -59,6 +65,10 @@ public sealed class MoveGroup_Component : ComponenteAirCoDe
         /* 1 */ outputs.AddTransform("Transform", "T",
             "The transform applied (translation, then Body Frame if given), to move other objects the same way.\n(La trasformazione applicata, traslazione e poi terna corpo se collegata, per spostare allo stesso modo altri oggetti.)");
     }
+
+    #endregion
+
+    #region Spostamento del gruppo nel piano di simmetria
 
     /// <inheritdoc />
     protected override void Esegui(IDataAccess accesso, IDiagnostica diagnostica, CancellationToken annullamento)
@@ -87,6 +97,8 @@ public sealed class MoveGroup_Component : ComponenteAirCoDe
         accesso.SetTwig(0, Garden.ITwigFromPears(spostati));
         accesso.SetItem(1, traslazione);
     }
+
+    #endregion
 
     #region Trasformazione del singolo elemento
 

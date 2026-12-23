@@ -15,7 +15,7 @@ internal static class SuperficiInIngresso
     /// <summary>Copia del dato come Brep; null se non e una superficie.</summary>
     internal static Brep? ComeBrep(object? dato) => dato switch
     {
-        Brep brep => brep.DuplicateBrep(),
+        Brep polisuperficie => polisuperficie.DuplicateBrep(),
         Surface superficie => superficie.ToBrep(),
         _ => null,
     };

@@ -20,7 +20,7 @@ internal static class ProveStruttura
         CaricoDeriva(esito);
     }
 
-    #region Centine e ordinate
+    #region Ripartizione di centine e ordinate
 
     private static void Ripartizione(Esito esito)
     {
@@ -31,11 +31,11 @@ internal static class ProveStruttura
         /* La ripartizione e la migliore: nessun'altra con lo stesso totale ha la campata massima piu piccola. */
         double[] tratti = [3.1, 1.7, 0.9];
         int[] trovata = RipartizioneStruttura.CampatePerTratto(10, tratti);
-        double Massima(int[] c) => c.Select((n, i) => tratti[i] / n).Max();
+        double Massima(int[] suddivisione) => suddivisione.Select((numero, i) => tratti[i] / numero).Max();
         double migliore = double.PositiveInfinity;
-        for (int a = 1; a <= 7; a++)
-            for (int b = 1; a + b <= 8; b++)
-                migliore = Math.Min(migliore, Massima([a, b, 9 - a - b]));
+        for (int primo = 1; primo <= 7; primo++)
+            for (int secondo = 1; primo + secondo <= 8; secondo++)
+                migliore = Math.Min(migliore, Massima([primo, secondo, 9 - primo - secondo]));
         esito.Verifica("campata massima la piu piccola possibile", trovata.Sum() == 9 && Math.Abs(Massima(trovata) - migliore) < 1e-12, $"{Massima(trovata):0.000} m");
 
         double[] aperta = RipartizioneStruttura.Ordinate(6.0, 7, 0.01, true, true);
@@ -50,12 +50,12 @@ internal static class ProveStruttura
 
     #endregion
 
-    #region Longheroni
+    #region Sezioni dei longheroni
 
     private static void SezioniLongherone(Esito esito)
     {
         Materiale abete = LibreriaMateriali.Leggi(MaterialeLibreria.SitkaSpruce)!;
-        Longherone Di(SezioneLongherone sezione, double altezza = 0.2) => new("Prova", [0.3], sezione, 0.06, altezza, 0.0, abete, 0.004, 0.015);
+        Longherone LongheroneDi(SezioneLongherone sezione, double altezza = 0.2) => new("Prova", [0.3], sezione, 0.06, altezza, 0.0, abete, 0.004, 0.015);
 
         /* Area attesa: solette 0.06 x 0.015, anima 0.004 per l'altezza che resta. */
         double soletta = 0.06 * 0.015;
@@ -65,10 +65,10 @@ internal static class ProveStruttura
             (SezioneLongherone.CAft, 2 * soletta + 0.004 * 0.17), (SezioneLongherone.T, soletta + 0.004 * 0.185), (SezioneLongherone.Box, 2 * soletta + 2 * 0.004 * 0.17),
         })
         {
-            Longherone longherone = Di(sezione);
+            Longherone longherone = LongheroneDi(sezione);
             IReadOnlyList<RettangoloSezione> rettangoli = longherone.Rettangoli(0.2, longherone.SolettaPer(0.2));
-            double area = rettangoli.Sum(r => (r.X1 - r.X0) * (r.Y1 - r.Y0));
-            bool separati = rettangoli.All(a => rettangoli.All(b => a == b || Math.Min(a.X1, b.X1) - Math.Max(a.X0, b.X0) < 1e-12 || Math.Min(a.Y1, b.Y1) - Math.Max(a.Y0, b.Y0) < 1e-12));
+            double area = rettangoli.Sum(rettangolo => (rettangolo.X1 - rettangolo.X0) * (rettangolo.Y1 - rettangolo.Y0));
+            bool separati = rettangoli.All(primo => rettangoli.All(secondo => primo == secondo || Math.Min(primo.X1, secondo.X1) - Math.Max(primo.X0, secondo.X0) < 1e-12 || Math.Min(primo.Y1, secondo.Y1) - Math.Max(primo.Y0, secondo.Y0) < 1e-12));
 
             /* Contorno: stessa area (formula dei trapezi), antiorario; il cassone toglie alla centina anche il suo interno. */
             double contorno = Area(longherone.Contorno(0.2, 0.015, 0.0));
@@ -77,22 +77,22 @@ internal static class ProveStruttura
                 Math.Abs(area - attesa) < 1e-12 && separati && Math.Abs(contorno - attesoContorno) < 1e-12 && longherone.Valida(3).Count == 0, $"{area * 1e4:0.00} cm2");
         }
 
-        double sporgente = Area(Di(SezioneLongherone.I).Contorno(0.2, 0.015, 0.01));
+        double sporgente = Area(LongheroneDi(SezioneLongherone.I).Contorno(0.2, 0.015, 0.01));
         esito.Verifica("contorno sporgente oltre dorso e ventre: solo le solette si allungano", Math.Abs(sporgente - (2 * 0.06 * 0.025 + 0.004 * 0.17)) < 1e-12, $"{sporgente * 1e4:0.00} cm2");
 
-        Longherone dalProfilo = Di(SezioneLongherone.I, 0.0);
+        Longherone dalProfilo = LongheroneDi(SezioneLongherone.I, 0.0);
         esito.Verifica("altezza 0: segue il profilo, le solette si assottigliano dove non ci stanno",
             dalProfilo.AltezzaDalProfilo && dalProfilo.Valida(3).Count == 0 && dalProfilo.SolettaPer(0.2) == 0.015 && Math.Abs(dalProfilo.SolettaPer(0.02) - 0.008) < 1e-12, "15 mm -> 8 mm");
         esito.Verifica("solette piu alte del longherone, anima piu larga, altezza negativa: rifiutate",
-            Di(SezioneLongherone.I, 0.03).Valida(3).Count == 1 && (Di(SezioneLongherone.Box) with { SpessoreAnima = 0.03 }).Valida(3).Count == 1 && Di(SezioneLongherone.I, -1).Valida(3).Count == 1, "3 errori");
+            LongheroneDi(SezioneLongherone.I, 0.03).Valida(3).Count == 1 && (LongheroneDi(SezioneLongherone.Box) with { SpessoreAnima = 0.03 }).Valida(3).Count == 1 && LongheroneDi(SezioneLongherone.I, -1).Valida(3).Count == 1, "3 errori");
     }
 
     private static double Area(IReadOnlyList<(double X, double Y)> vertici)
-        => 0.5 * vertici.Select((v, i) => (v, w: vertici[(i + 1) % vertici.Count])).Sum(lato => lato.v.X * lato.w.Y - lato.w.X * lato.v.Y);
+        => 0.5 * vertici.Select((vertice, i) => (vertice, successivo: vertici[(i + 1) % vertici.Count])).Sum(lato => lato.vertice.X * lato.successivo.Y - lato.successivo.X * lato.vertice.Y);
 
     #endregion
 
-    #region Materiali
+    #region Libreria dei materiali
 
     private static void Materiali(Esito esito)
     {
@@ -105,7 +105,7 @@ internal static class ProveStruttura
 
     #endregion
 
-    #region Carico della deriva
+    #region Carico della deriva riportato in piano
 
     /// <summary>Una deriva con la forza laterale nota: in piano diventa portanza, e il punto torna al suo posto.</summary>
     private static void CaricoDeriva(Esito esito)

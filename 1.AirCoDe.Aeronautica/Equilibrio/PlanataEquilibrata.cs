@@ -41,6 +41,8 @@ public sealed record PlanataEquilibrata(
     /* Ascissa del baricentro x_G [m], terna OpenVSP; null se non data. */
     double? BaricentroX)
 {
+    #region Peso, carico alare e polare equilibrata
+
     /// <summary>Peso W = m g [N].</summary>
     public double Peso => Massa * Gravita;
 
@@ -65,6 +67,10 @@ public sealed record PlanataEquilibrata(
         }
     }
 
+    #endregion
+
+    #region Calcolo alle velocita date
+
     /// <summary>
     /// Calcola la planata equilibrata alle velocita date.
     /// </summary>
@@ -83,19 +89,19 @@ public sealed record PlanataEquilibrata(
         if (!(massa > 0.0)) problemi.Add("La massa deve essere maggiore di zero.");
         if (!(densita > 0.0)) problemi.Add("La densita deve essere maggiore di zero.");
         if (elenco.Length == 0) problemi.Add("Serve almeno una velocita.");
-        if (elenco.Any(v => !(v > 0.0) || !double.IsFinite(v))) problemi.Add("Le velocita devono essere numeri maggiori di zero.");
+        if (elenco.Any(valore => !(valore > 0.0) || !double.IsFinite(valore))) problemi.Add("Le velocita devono essere numeri maggiori di zero.");
         if (baricentroX is double x && !double.IsFinite(x)) problemi.Add("L'ascissa del baricentro deve essere un numero.");
         if (problemi.Count > 0) throw new ArgumentException(string.Join(" ", problemi));
 
         CurvaPlanata curva = solutore.Curva(massa, elenco, densita);
-        PuntoNeutro?[] puntiNeutri = [.. curva.Punti.Select(p => p.Convergente ? PuntoNeutro.AlTrim(solutore.Modello, p, baricentroX) : null)];
+        PuntoNeutro?[] puntiNeutri = [.. curva.Punti.Select(punto => punto.Convergente ? PuntoNeutro.AlTrim(solutore.Modello, punto, baricentroX) : null)];
 
         PuntoPlanata? efficienzaMassima = curva.EfficienzaMassima, discesaMinima = curva.DiscesaMinima;
-        double minima = elenco.Min(), massima = elenco.Max();
-        if (massima > minima)
+        double velocitaMinima = elenco.Min(), velocitaMassima = elenco.Max();
+        if (velocitaMassima > velocitaMinima)
         {
-            efficienzaMassima = Migliore(efficienzaMassima, solutore.EfficienzaMassima(massa, densita, minima, massima), p => -p.Efficienza);
-            discesaMinima = Migliore(discesaMinima, solutore.DiscesaMinima(massa, densita, minima, massima), p => p.VelocitaDiscesa);
+            efficienzaMassima = Migliore(efficienzaMassima, solutore.EfficienzaMassima(massa, densita, velocitaMinima, velocitaMassima), punto => -punto.Efficienza);
+            discesaMinima = Migliore(discesaMinima, solutore.DiscesaMinima(massa, densita, velocitaMinima, velocitaMassima), punto => punto.VelocitaDiscesa);
         }
 
         return new PlanataEquilibrata(curva, massa, densita, solutore.Gravita, solutore.Modello.SuperficieRiferimento,
@@ -103,16 +109,22 @@ public sealed record PlanataEquilibrata(
     }
 
     /// <summary>Il migliore (obiettivo minimo) fra due punti ammissibili, ciascuno dei quali puo mancare.</summary>
-    private static PuntoPlanata? Migliore(PuntoPlanata? a, PuntoPlanata? b, Func<PuntoPlanata, double> obiettivo)
+    private static PuntoPlanata? Migliore(PuntoPlanata? primo, PuntoPlanata? secondo, Func<PuntoPlanata, double> obiettivo)
     {
-        if (a is null || !a.Ammissibile) return b is { Ammissibile: true } ? b : null;
-        if (b is null || !b.Ammissibile) return a;
-        return obiettivo(b) <= obiettivo(a) ? b : a;
+        if (primo is null || !primo.Ammissibile) return secondo is { Ammissibile: true } ? secondo : null;
+        if (secondo is null || !secondo.Ammissibile) return primo;
+        return obiettivo(secondo) <= obiettivo(primo) ? secondo : primo;
     }
+
+    #endregion
+
+    #region Riassunto per Grasshopper
 
     /// <summary>Riassunto leggibile, mostrato da Grasshopper.</summary>
     public override string ToString()
         => $"Glide trim: {Curva.Ammissibili.Count}/{Curva.Punti.Count} admissible, m {Massa:0.#} kg, rho {Densita:0.#####} kg/m3"
-           + (EfficienzaMassima is PuntoPlanata e ? $", E max {e.Efficienza:0.##} at {e.VelocitaVera * 3.6:0.#} km/h" : "")
-           + (DiscesaMinima is PuntoPlanata z ? $", min sink {z.VelocitaDiscesa:0.###} m/s at {z.VelocitaVera * 3.6:0.#} km/h" : "");
+           + (EfficienzaMassima is PuntoPlanata ottimoEfficienza ? $", E max {ottimoEfficienza.Efficienza:0.##} at {ottimoEfficienza.VelocitaVera * 3.6:0.#} km/h" : "")
+           + (DiscesaMinima is PuntoPlanata ottimoDiscesa ? $", min sink {ottimoDiscesa.VelocitaDiscesa:0.###} m/s at {ottimoDiscesa.VelocitaVera * 3.6:0.#} km/h" : "");
+
+    #endregion
 }

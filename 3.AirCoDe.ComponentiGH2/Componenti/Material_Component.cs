@@ -20,6 +20,8 @@ namespace AirCoDe.Componenti;
 [IoId("932b376d-6edd-4e3c-8e4d-d2361a15edc8")]
 public sealed class Material_Component : ComponenteAirCoDe
 {
+    #region Costruzione del componente e icona
+
     public Material_Component()
         : base(
             "Material",
@@ -28,10 +30,14 @@ public sealed class Material_Component : ComponenteAirCoDe
     {
     }
 
-    public Material_Component(IReader reader) : base(reader) { }
+    public Material_Component(IReader lettore) : base(lettore) { }
 
     /// <inheritdoc />
     protected override string NomeIcona => "baricentro-solidi.png";
+
+    #endregion
+
+    #region Ingressi e uscite del componente
 
     /// <inheritdoc />
     protected override void AddInputs(InputAdder inputs)
@@ -68,13 +74,17 @@ public sealed class Material_Component : ComponenteAirCoDe
         /* 4 */ outputs.AddText("Properties", "Prop", "All the values with their units, and the source. Average values for preliminary design, not design allowables.\n(Tutti i valori con le unita, e la fonte. Valori medi per il progetto preliminare, non ammissibili di calcolo.)", Access.Twig);
     }
 
+    #endregion
+
+    #region Scelta dei dati e scrittura del materiale
+
     /// <inheritdoc />
     protected override void Esegui(IDataAccess accesso, IDiagnostica diagnostica, CancellationToken annullamento)
     {
         accesso.GetItem(3, out MaterialeLibreria scelta);
-        Materiale? base_ = LibreriaMateriali.Leggi(scelta);
-        string? nome = accesso.GetItem(0, out string nomeLetto) && !string.IsNullOrWhiteSpace(nomeLetto) ? nomeLetto : base_?.Nome;
-        double? densita = Numero(1) ?? base_?.Densita;
+        Materiale? materialeLibreria = LibreriaMateriali.Leggi(scelta);
+        string? nome = accesso.GetItem(0, out string nomeLetto) && !string.IsNullOrWhiteSpace(nomeLetto) ? nomeLetto : materialeLibreria?.Nome;
+        double? densita = Numero(1) ?? materialeLibreria?.Densita;
         if (nome is null || densita is null)
         {
             diagnostica.Errore("Material", "Scegli un materiale da Library, oppure dai Name e Density.");
@@ -82,17 +92,17 @@ public sealed class Material_Component : ComponenteAirCoDe
         }
 
         /* Un valore dato dall'utente non viene piu dalla fonte della libreria: si dice. */
-        bool cambiato = base_ is not null && Enumerable.Range(4, 6).Append(1).Any(i => Numero(i) is not null);
+        bool cambiato = materialeLibreria is not null && Enumerable.Range(4, 6).Append(1).Any(i => Numero(i) is not null);
         string? fonte = accesso.GetItem(2, out string? fonteLetta) && !string.IsNullOrWhiteSpace(fonteLetta)
-            && (base_ is null || cambiato)
-            ? base_ is null ? fonteLetta : $"{fonteLetta}; other values / altri valori: {base_.Fonte}"
-            : cambiato ? base_!.Fonte + "; user values / valori dell'utente" : base_?.Fonte;
-        ColoreMateriale? colore = accesso.GetItem(10, out Colour coloreLetto) ? Colori.DaGrasshopper(coloreLetto) : base_?.Colore;
+            && (materialeLibreria is null || cambiato)
+            ? materialeLibreria is null ? fonteLetta : $"{fonteLetta}; other values / altri valori: {materialeLibreria.Fonte}"
+            : cambiato ? materialeLibreria!.Fonte + "; user values / valori dell'utente" : materialeLibreria?.Fonte;
+        ColoreMateriale? colore = accesso.GetItem(10, out Colour coloreLetto) ? Colori.DaGrasshopper(coloreLetto) : materialeLibreria?.Colore;
 
         Materiale materiale = new(nome, densita.Value, fonte,
-            Numero(4) ?? base_?.ModuloYoung, Numero(5) ?? base_?.ModuloTaglio,
-            Numero(6) ?? base_?.ResistenzaFlessione, Numero(7) ?? base_?.ResistenzaTrazione,
-            Numero(8) ?? base_?.ResistenzaCompressione, Numero(9) ?? base_?.ResistenzaTaglio, colore);
+            Numero(4) ?? materialeLibreria?.ModuloYoung, Numero(5) ?? materialeLibreria?.ModuloTaglio,
+            Numero(6) ?? materialeLibreria?.ResistenzaFlessione, Numero(7) ?? materialeLibreria?.ResistenzaTrazione,
+            Numero(8) ?? materialeLibreria?.ResistenzaCompressione, Numero(9) ?? materialeLibreria?.ResistenzaTaglio, colore);
         IReadOnlyList<string> problemi = materiale.Valida();
         if (problemi.Count > 0)
         {
@@ -102,8 +112,8 @@ public sealed class Material_Component : ComponenteAirCoDe
 
         accesso.SetItem(0, materiale);
         accesso.SetItem(1, materiale.Densita);
-        if (materiale.ModuloYoung is { } young) accesso.SetItem(2, young);
-        if (materiale.ModuloTaglio is { } taglio) accesso.SetItem(3, taglio);
+        if (materiale.ModuloYoung is { } moduloYoung) accesso.SetItem(2, moduloYoung);
+        if (materiale.ModuloTaglio is { } moduloTaglio) accesso.SetItem(3, moduloTaglio);
         accesso.SetTwig(4, [
             materiale.Nome, $"Density: {materiale.Densita:0.#} kg/m3",
             .. materiale.Proprieta().Select(proprieta => $"{proprieta.Nome}: {(proprieta.Valore is { } valore ? $"{valore:0.##} {proprieta.Unita}" : "not given / non data")}"),
@@ -111,4 +121,6 @@ public sealed class Material_Component : ComponenteAirCoDe
 
         double? Numero(int indice) => accesso.GetItem(indice, out double valore) ? valore : null;
     }
+
+    #endregion
 }

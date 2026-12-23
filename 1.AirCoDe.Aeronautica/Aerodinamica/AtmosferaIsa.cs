@@ -19,6 +19,8 @@ public sealed record StatoAtmosfera(
     double Viscosita,
     bool NelCampo)
 {
+    #region Rapporto delle densita, Mach, Reynolds e corrente
+
     /// <summary>Rapporto delle densita sigma = rho / rho0.</summary>
     public double RapportoDensita => Densita / AtmosferaIsa.DensitaLivelloMare;
 
@@ -40,6 +42,10 @@ public sealed record StatoAtmosfera(
     /// </remarks>
     public CorrenteAsintotica Corrente(double velocitaVera) => new(velocitaVera, Densita, VelocitaSuono, Viscosita, Quota);
 
+    #endregion
+
+    #region Controllo del campo di validita e riassunto
+
     /// <summary>Controlla il campo di validita. Output: problemi in italiano, vuoto se la quota e nella troposfera.</summary>
     public IReadOnlyList<string> Valida()
     {
@@ -54,6 +60,8 @@ public sealed record StatoAtmosfera(
     public override string ToString()
         => $"ISA h {Quota:0.#} m: T {Temperatura:0.##} K, p {Pressione:0.#} Pa, rho {Densita:0.#####} kg/m3, a {VelocitaSuono:0.##} m/s, mu {Viscosita:0.####e+0} Pa s"
            + (NelCampo ? "" : " (fuori campo)");
+
+    #endregion
 }
 
 /// <summary>
@@ -76,6 +84,8 @@ public sealed record StatoAtmosfera(
 /// </remarks>
 public static class AtmosferaIsa
 {
+    #region Costanti dell'atmosfera tipo
+
     /// <summary>Temperatura al livello del mare T0 [K].</summary>
     public const double TemperaturaLivelloMare = 288.15;
 
@@ -106,6 +116,10 @@ public static class AtmosferaIsa
     /// <summary>Densita al livello del mare rho0 = p0 / (R T0) [kg/m3] (1.225).</summary>
     public static double DensitaLivelloMare => PressioneLivelloMare / (CostanteGas * TemperaturaLivelloMare);
 
+    #endregion
+
+    #region Stato dell'aria alla quota
+
     /// <summary>
     /// Stato dell'aria alla quota data.
     /// </summary>
@@ -132,4 +146,6 @@ public static class AtmosferaIsa
 
         return new StatoAtmosfera(quota, temperatura, pressione, densita, velocitaSuono, viscosita, nelCampo);
     }
+
+    #endregion
 }

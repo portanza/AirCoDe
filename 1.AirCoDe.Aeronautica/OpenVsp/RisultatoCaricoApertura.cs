@@ -51,6 +51,8 @@ public sealed record StazioneCarico(
 /// </remarks>
 public sealed record RisultatoCaricoApertura(double CL, IReadOnlyList<StazioneCarico> Stazioni, double? CordaRiferimento)
 {
+    #region Separazione delle strisce superficie per superficie
+
     /// <summary>Numeri dei fogli (superfici) presenti, in ordine.</summary>
     public IReadOnlyList<int> Fogli => [.. Stazioni.Select(stazione => stazione.Foglio).Distinct().Order()];
 
@@ -96,16 +98,20 @@ public sealed record RisultatoCaricoApertura(double CL, IReadOnlyList<StazioneCa
             return null;
 
         List<RisultatoCaricoApertura> parti = [];
-        int primo = 1;
+        int primoFoglio = 1;
         foreach (DefinizioneAla superficie in superfici)
         {
-            int dopo = primo + FogliDi(superficie), da = primo;
-            parti.Add(this with { Stazioni = [.. Stazioni.Where(s => s.Foglio >= da && s.Foglio < dopo).OrderBy(s => s.Y)] });
-            primo = dopo;
+            int foglioSuccessivo = primoFoglio + FogliDi(superficie), foglioIniziale = primoFoglio;
+            parti.Add(this with { Stazioni = [.. Stazioni.Where(stazione => stazione.Foglio >= foglioIniziale && stazione.Foglio < foglioSuccessivo).OrderBy(stazione => stazione.Y)] });
+            primoFoglio = foglioSuccessivo;
         }
 
         return parti;
     }
+
+    #endregion
+
+    #region Riconoscimento delle strisce troncate
 
     /// <summary>Larghezza [m] sotto cui i centri, stampati con 5 decimali, non bastano a misurare una striscia.</summary>
     private const double LarghezzaMinima = 1e-4;
@@ -127,6 +133,10 @@ public sealed record RisultatoCaricoApertura(double CL, IReadOnlyList<StazioneCa
     /// <summary>Numero delle strisce troncate rimaste: sono punti falsi della distribuzione.</summary>
     /// <remarks>Input: corda vera [m] in funzione di Y [m]. Output: 0 se la distribuzione e tutta buona.</remarks>
     public int StrisceTroncate(Func<double, double> corda) => Stazioni.Count(striscia => Troncata(striscia, corda));
+
+    #endregion
+
+    #region Carico corretto di una superficie
 
     /// <summary>
     /// Carico di una superficie con le strisce corrette alle estremita e ai bordi delle superfici mobili.
@@ -154,6 +164,10 @@ public sealed record RisultatoCaricoApertura(double CL, IReadOnlyList<StazioneCa
         troncate = corretto.StrisceTroncate(Corda);
         return corretto;
     }
+
+    #endregion
+
+    #region Superfici ruotate riportate in piano
 
     /// <summary>
     /// Una superficie ruotata attorno a X (la deriva) riportata in piano, con le sue strisce.
@@ -208,6 +222,10 @@ public sealed record RisultatoCaricoApertura(double CL, IReadOnlyList<StazioneCa
         return this with { Stazioni = [.. strisce.OrderBy(striscia => striscia.Y)] };
     }
 
+    #endregion
+
+    #region Bordi delle superfici mobili
+
     /// <summary>
     /// Posizioni Y (terna OpenVSP, metri) dei bordi interni ed esterni delle superfici mobili.
     /// </summary>
@@ -246,6 +264,10 @@ public sealed record RisultatoCaricoApertura(double CL, IReadOnlyList<StazioneCa
             }
         }
     }
+
+    #endregion
+
+    #region Larghezze vere delle strisce
 
     /// <summary>
     /// Riporta alla larghezza vera le strisce che VSPAERO stampa piu larghe, conservando le forze.
@@ -306,6 +328,10 @@ public sealed record RisultatoCaricoApertura(double CL, IReadOnlyList<StazioneCa
         return this with { Stazioni = [.. corrette.OrderBy(stazione => stazione.Y)] };
     }
 
+    #endregion
+
+    #region Fusione delle strisce ai bordi delle superfici mobili
+
     /// <summary>
     /// Fonde le strisce troncate ai bordi delle superfici mobili con le vicine, conservando le forze.
     /// </summary>
@@ -326,7 +352,8 @@ public sealed record RisultatoCaricoApertura(double CL, IReadOnlyList<StazioneCa
     /// sono tre, e fondendone solo due il risultato avrebbe l'area giusta ma il carico sbagliato. Fra i
     /// gruppi di pezzi contigui, separati da bordi, si sceglie quello largo come una striscia intera li
     /// vicino. Si fondono anche le schegge larghe pochi millimetri, quando un bordo e quasi allineato: la
-    /// loro forza divisa per una larghezza minima darebbe un picco. Se nessun pezzo e troncato non si fonde nulla: con il bordo allineato a una striscia il
+    /// loro forza divisa per una larghezza minima darebbe un picco. Se nessun pezzo e troncato non si
+    /// fonde nulla: con il bordo allineato a una striscia il
     /// gradino di carico di una superficie deflessa e vero e deve restare.
     /// Senza Larghezza o Area (uscita vecchia) non fa nulla.
     /// </remarks>
@@ -341,8 +368,8 @@ public sealed record RisultatoCaricoApertura(double CL, IReadOnlyList<StazioneCa
         /* Y del confine fra la striscia i e la i + 1. */
         double Confine(int i)
         {
-            StazioneCarico a = stazioni[i], b = stazioni[i + 1];
-            return a.Y + (b.Y - a.Y) * a.Larghezza / (a.Larghezza + b.Larghezza);
+            StazioneCarico striscia = stazioni[i], successiva = stazioni[i + 1];
+            return striscia.Y + (successiva.Y - striscia.Y) * striscia.Larghezza / (striscia.Larghezza + successiva.Larghezza);
         }
 
         /* Vero se il confine dopo la striscia i e quello di un cambio di tratto: il piu vicino a quella Y. */
@@ -387,19 +414,19 @@ public sealed record RisultatoCaricoApertura(double CL, IReadOnlyList<StazioneCa
             while (Bordo(primo - 1)) primo--;
             while (Bordo(ultimo)) ultimo++;
 
-            double Somma(int da, int a) => Enumerable.Range(da, a - da + 1).Sum(i => stazioni[i].Larghezza);
+            double Somma(int indiceIniziale, int indiceFinale) => Enumerable.Range(indiceIniziale, indiceFinale - indiceIniziale + 1).Sum(i => stazioni[i].Larghezza);
 
             double intera = Intera(troncata) is > 0.0 and double trovata ? trovata : Somma(primo, ultimo);
 
-            (int da, int a) = (from inizio in Enumerable.Range(primo, troncata - primo + 1)
-                               from fine in Enumerable.Range(troncata, ultimo - troncata + 1)
-                               where fine > inizio
-                               orderby Math.Abs(Somma(inizio, fine) - intera)
-                               select (inizio, fine)).First();
+            (int primoPezzo, int ultimoPezzo) = (from inizio in Enumerable.Range(primo, troncata - primo + 1)
+                                                 from fine in Enumerable.Range(troncata, ultimo - troncata + 1)
+                                                 where fine > inizio
+                                                 orderby Math.Abs(Somma(inizio, fine) - intera)
+                                                 select (inizio, fine)).First();
 
-            StazioneCarico[] pezzi = [.. stazioni.GetRange(da, a - da + 1)];
-            stazioni[da] = Fusa(pezzi, corda);
-            stazioni.RemoveRange(da + 1, a - da);
+            StazioneCarico[] pezzi = [.. stazioni.GetRange(primoPezzo, ultimoPezzo - primoPezzo + 1)];
+            stazioni[primoPezzo] = Fusa(pezzi, corda);
+            stazioni.RemoveRange(primoPezzo + 1, ultimoPezzo - primoPezzo);
         }
 
         return this with { Stazioni = [.. stazioni.OrderBy(stazione => stazione.Y)] };
@@ -409,18 +436,22 @@ public sealed record RisultatoCaricoApertura(double CL, IReadOnlyList<StazioneCa
     private static StazioneCarico Fusa(StazioneCarico[] pezzi, Func<double, double> corda)
     {
         StazioneCarico primo = pezzi[0], ultimo = pezzi[^1];
-        double larghezza = pezzi.Sum(p => p.Larghezza), area = pezzi.Sum(p => corda(p.Y) * p.Larghezza);
-        double Pesato(Func<StazioneCarico, double> valore) => pezzi.Sum(p => valore(p) * p.Area) / area;
-        double Medio(Func<StazioneCarico, double> valore) => pezzi.Sum(p => valore(p) * p.Larghezza) / larghezza;
+        double larghezza = pezzi.Sum(pezzo => pezzo.Larghezza), area = pezzi.Sum(pezzo => corda(pezzo.Y) * pezzo.Larghezza);
+        double Pesato(Func<StazioneCarico, double> valore) => pezzi.Sum(pezzo => valore(pezzo) * pezzo.Area) / area;
+        double Medio(Func<StazioneCarico, double> valore) => pezzi.Sum(pezzo => valore(pezzo) * pezzo.Larghezza) / larghezza;
 
         /* Centro della striscia intera, sulla retta fra il primo e l'ultimo centro (vale anche con il diedro). */
         double frazione = 0.5 * (larghezza - primo.Larghezza) / (larghezza - 0.5 * (primo.Larghezza + ultimo.Larghezza));
 
-        return new StazioneCarico(primo.Y + frazione * (ultimo.Y - primo.Y), Pesato(p => p.Cl), Pesato(p => p.Cdi), primo.Foglio,
-            Medio(p => p.X), Medio(p => p.Z), larghezza, area, Pesato(p => p.Cd),
-            pezzi.All(p => p.Forza is not null)
-                ? new Vettore3D(Pesato(p => p.Forza!.Value.X), Pesato(p => p.Forza!.Value.Y), Pesato(p => p.Forza!.Value.Z)) : null);
+        return new StazioneCarico(primo.Y + frazione * (ultimo.Y - primo.Y), Pesato(pezzo => pezzo.Cl), Pesato(pezzo => pezzo.Cdi), primo.Foglio,
+            Medio(pezzo => pezzo.X), Medio(pezzo => pezzo.Z), larghezza, area, Pesato(pezzo => pezzo.Cd),
+            pezzi.All(pezzo => pezzo.Forza is not null)
+                ? new Vettore3D(Pesato(pezzo => pezzo.Forza!.Value.X), Pesato(pezzo => pezzo.Forza!.Value.Y), Pesato(pezzo => pezzo.Forza!.Value.Z)) : null);
     }
+
+    #endregion
+
+    #region Forze aerodinamiche dalle strisce
 
     /// <summary>
     /// Forze aerodinamiche della superficie dalle sue strisce, in N.
@@ -434,9 +465,9 @@ public sealed record RisultatoCaricoApertura(double CL, IReadOnlyList<StazioneCa
     {
         if (Stazioni.Count == 0 || Stazioni.Any(stazione => stazione.Area <= 0.0))
             return null;
-        return (pressioneDinamica * Stazioni.Sum(s => s.Cl * s.Area),
-                pressioneDinamica * Stazioni.Sum(s => s.Cdi * s.Area),
-                pressioneDinamica * Stazioni.Sum(s => s.Cd * s.Area));
+        return (pressioneDinamica * Stazioni.Sum(stazione => stazione.Cl * stazione.Area),
+                pressioneDinamica * Stazioni.Sum(stazione => stazione.Cdi * stazione.Area),
+                pressioneDinamica * Stazioni.Sum(stazione => stazione.Cd * stazione.Area));
     }
 
     /// <summary>
@@ -452,6 +483,8 @@ public sealed record RisultatoCaricoApertura(double CL, IReadOnlyList<StazioneCa
     {
         if (Stazioni.Count == 0 || Stazioni.Any(stazione => stazione.Area <= 0.0 || stazione.Forza is null))
             return null;
-        return Stazioni.Aggregate(new Vettore3D(0.0, 0.0, 0.0), (somma, s) => somma + s.Forza!.Value * (pressioneDinamica * s.Area));
+        return Stazioni.Aggregate(new Vettore3D(0.0, 0.0, 0.0), (somma, stazione) => somma + stazione.Forza!.Value * (pressioneDinamica * stazione.Area));
     }
+
+    #endregion
 }

@@ -22,6 +22,8 @@ namespace AirCoDe.Infrastruttura;
 /// </remarks>
 public abstract class ComponenteAirCoDe : Component
 {
+    #region Collocazione nella scheda, creazione e lettura da file
+
     /// <summary>Nome del capitolo della scheda, condiviso da tutti i componenti del plugin.</summary>
     protected const string Capitolo = "AirCoDe";
 
@@ -46,11 +48,15 @@ public abstract class ComponenteAirCoDe : Component
     /// versione che aveva meno ingressi o uscite, completato con quelli nuovi (vedi
     /// <see cref="AggiungiParametriMancanti"/>).
     /// </remarks>
-    protected ComponenteAirCoDe(IReader reader) : base(reader)
+    protected ComponenteAirCoDe(IReader lettore) : base(lettore)
     {
         AggiungiParametriMancanti();
         AscoltaRimozione();
     }
+
+    #endregion
+
+    #region Fermo dei calcoli quando il componente lascia il documento
 
     /// <summary>Chiama <see cref="FermaCalcoli"/> quando il componente lascia il documento.</summary>
     private void AscoltaRimozione() => DocumentChanged += (_, _) =>
@@ -64,6 +70,10 @@ public abstract class ComponenteAirCoDe : Component
     /// </summary>
     /// <remarks>Di base non fa nulla: la ridefiniscono i componenti che lanciano VSPAERO.</remarks>
     protected virtual void FermaCalcoli() { }
+
+    #endregion
+
+    #region Icona del componente
 
     /// <summary>
     /// Nome del file PNG incorporato da usare come icona del componente.
@@ -79,6 +89,10 @@ public abstract class ComponenteAirCoDe : Component
     /// non e annotato per il nullable: da qui il punto esclamativo.
     /// </remarks>
     protected override IIcon IconInternal => Icone.Carica(NomeIcona)!;
+
+    #endregion
+
+    #region Esecuzione delle iterazioni ed errori mostrati sul componente
 
     /// <summary>
     /// Esegue il lavoro del componente.
@@ -170,12 +184,15 @@ public abstract class ComponenteAirCoDe : Component
         string[] righe = (eccezione.StackTrace ?? string.Empty).Split('\n', StringSplitOptions.RemoveEmptyEntries);
         return string.Join("\n", righe.Take(4).Select(riga =>
         {
-            int file = riga.IndexOf(" in ", StringComparison.Ordinal);
-            return (file > 0 ? riga[..file] : riga).Trim();
+            // Da " in " comincia il percorso del file sorgente, che all'utente non serve.
+            int inizioPercorso = riga.IndexOf(" in ", StringComparison.Ordinal);
+            return (inizioPercorso > 0 ? riga[..inizioPercorso] : riga).Trim();
         }));
     }
 
-    #region Componenti salvati con una versione precedente
+    #endregion
+
+    #region Aggiornamento dei componenti salvati con una versione precedente
 
     /// <summary>Firma degli ingressi e delle uscite di un componente appena creato, per tipo.</summary>
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, string> FirmeAttuali = new();

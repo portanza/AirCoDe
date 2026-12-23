@@ -23,7 +23,7 @@ public sealed class HorizontalTail_Component : ComponenteDefinizioneSuperficie
     {
     }
 
-    public HorizontalTail_Component(IReader reader) : base(reader) { }
+    public HorizontalTail_Component(IReader lettore) : base(lettore) { }
 
     /// <inheritdoc />
     protected override string NomeIcona => "coda-orizzontale.png";

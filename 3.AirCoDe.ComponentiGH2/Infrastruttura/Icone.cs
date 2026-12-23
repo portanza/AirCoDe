@@ -24,9 +24,15 @@ namespace AirCoDe.Infrastruttura;
 /// </remarks>
 internal static class Icone
 {
+    #region Prefisso delle risorse e icone gia costruite
+
     private const string PrefissoRisorsa = "AirCoDe.Icons.png.";
 
     private static readonly ConcurrentDictionary<string, IIcon?> Cache = new(StringComparer.OrdinalIgnoreCase);
+
+    #endregion
+
+    #region Caricamento dei PNG incorporati
 
     /// <summary>
     /// Restituisce l'icona corrispondente al PNG incorporato indicato.
@@ -76,4 +82,6 @@ internal static class Icone
             return null;
         }
     }
+
+    #endregion
 }

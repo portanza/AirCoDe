@@ -39,6 +39,8 @@ namespace AirCoDe.Componenti;
 [IoId("ec33adeb-90a0-4595-bc9d-307595d56024")]
 public sealed class MomentArms_Component : ComponenteAirCoDe
 {
+    #region Identita del componente
+
     public MomentArms_Component()
         : base(
             "Moment Arms",
@@ -47,10 +49,12 @@ public sealed class MomentArms_Component : ComponenteAirCoDe
     {
     }
 
-    public MomentArms_Component(IReader reader) : base(reader) { }
+    public MomentArms_Component(IReader lettore) : base(lettore) { }
 
     /// <inheritdoc />
     protected override string NomeIcona => "bracci-momento.png";
+
+    #endregion
 
     #region Colori delle quote
 
@@ -62,6 +66,8 @@ public sealed class MomentArms_Component : ComponenteAirCoDe
     private static readonly Eto.Drawing.Color ColoreRiferimento = Eto.Drawing.Colors.Black;
 
     #endregion
+
+    #region Ingressi e uscite del componente
 
     /// <inheritdoc />
     protected override void AddInputs(InputAdder inputs)
@@ -110,6 +116,10 @@ public sealed class MomentArms_Component : ComponenteAirCoDe
 
         #endregion
     }
+
+    #endregion
+
+    #region Calcolo dei bracci e disegno delle quote
 
     /// <inheritdoc />
     protected override void Esegui(IDataAccess accesso, IDiagnostica diagnostica, CancellationToken annullamento)
@@ -178,16 +188,16 @@ public sealed class MomentArms_Component : ComponenteAirCoDe
             double dislivello = sopra
                 ? Math.Max(0.0, fuoco.Z - riferimento.Z)
                 : Math.Max(0.0, riferimento.Z - fuoco.Z);
-            Quota? quotaL = GeometriaQuote.Lineare(riferimento, fuoco, longitudinale, sopra ? verticale : -verticale,
+            Quota? quotaLongitudinale = GeometriaQuote.Lineare(riferimento, fuoco, longitudinale, sopra ? verticale : -verticale,
                 dislivello + livello * scostamento, $"l_{pedice} = {braccio.BraccioLongitudinale:0.000} m", tolleranza, punta);
 
             /* Quota verticale: appena dietro il centro aerodinamico. */
             double distanzaLongitudinale = Math.Max(0.0, fuoco.Y - riferimento.Y);
-            Quota? quotaH = GeometriaQuote.Lineare(riferimento, fuoco, verticale, longitudinale,
+            Quota? quotaVerticale = GeometriaQuote.Lineare(riferimento, fuoco, verticale, longitudinale,
                 distanzaLongitudinale + scostamento, $"h_{pedice} = {braccio.BraccioVerticale:0.000} m", tolleranza, punta);
 
-            if (quotaL is not null) quote.Add((quotaL, colore));
-            if (quotaH is not null) quote.Add((quotaH, colore));
+            if (quotaLongitudinale is not null) quote.Add((quotaLongitudinale, colore));
+            if (quotaVerticale is not null) quote.Add((quotaVerticale, colore));
         }
 
         AggiungiQuote(bracci.Ala, "W", 1, false, ColoreAla);
@@ -206,30 +216,30 @@ public sealed class MomentArms_Component : ComponenteAirCoDe
             .. bracci.Deriva is null ? [] : new[] { NelDocumento(bracci.Deriva.CentroAerodinamico, unMetro) },
         ];
 
-        Curve[] lineeQuota = [.. quote.Select(q => (Curve)new LineCurve(q.Quota.LineaQuota))];
-        MetaData[] metaQuota = [.. quote.Select(q => Colore(q.Colore))];
+        Curve[] lineeQuota = [.. quote.Select(voce => (Curve)new LineCurve(voce.Quota.LineaQuota))];
+        MetaData[] metadatiQuota = [.. quote.Select(voce => Colore(voce.Colore))];
 
         List<Curve> richiami = [];
-        List<MetaData> metaRichiami = [];
+        List<MetaData> metadatiRichiami = [];
         List<Mesh> frecce = [];
-        List<MetaData> metaFrecce = [];
+        List<MetaData> metadatiFrecce = [];
         foreach ((Quota quota, Eto.Drawing.Color colore) in quote)
         {
             richiami.AddRange(quota.LineeRichiamo.Select(linea => (Curve)new LineCurve(linea)));
-            metaRichiami.AddRange(DatiAggiuntivi.Ripeti(quota.LineeRichiamo.Length, Colore(colore)));
+            metadatiRichiami.AddRange(DatiAggiuntivi.Ripeti(quota.LineeRichiamo.Length, Colore(colore)));
             frecce.AddRange(quota.Frecce);
-            metaFrecce.AddRange(DatiAggiuntivi.Ripeti(quota.Frecce.Length, Colore(colore)));
+            metadatiFrecce.AddRange(DatiAggiuntivi.Ripeti(quota.Frecce.Length, Colore(colore)));
         }
 
-        TextDot[] etichette = [.. quote.Select(q => q.Quota.Testo), etichettaRiferimento];
-        MetaData[] metaEtichette = [.. metaQuota, Colore(ColoreRiferimento)];
+        TextDot[] etichette = [.. quote.Select(voce => voce.Quota.Testo), etichettaRiferimento];
+        MetaData[] metadatiEtichette = [.. metadatiQuota, Colore(ColoreRiferimento)];
 
         accesso.SetItem(0, riferimento);
         accesso.SetTwig(1, fuochi, null, null);
-        accesso.SetTwig(2, lineeQuota, metaQuota, null);
-        accesso.SetTwig(3, [.. richiami], [.. metaRichiami], null);
-        accesso.SetTwig(4, [.. frecce], [.. metaFrecce], null);
-        Etichette.Scrivi(accesso, 5, etichette, metaEtichette, Etichette.LeggiAltezza(accesso, 6, diagnostica));
+        accesso.SetTwig(2, lineeQuota, metadatiQuota, null);
+        accesso.SetTwig(3, [.. richiami], [.. metadatiRichiami], null);
+        accesso.SetTwig(4, [.. frecce], [.. metadatiFrecce], null);
+        Etichette.Scrivi(accesso, 5, etichette, metadatiEtichette, Etichette.LeggiAltezza(accesso, 6, diagnostica));
 
         #endregion
 
@@ -253,7 +263,9 @@ public sealed class MomentArms_Component : ComponenteAirCoDe
         #endregion
     }
 
-    #region Appoggio
+    #endregion
+
+    #region Lettura delle superfici e passaggio al documento
 
     /// <summary>
     /// Legge una superficie da un ingresso generico e ne controlla la validita.

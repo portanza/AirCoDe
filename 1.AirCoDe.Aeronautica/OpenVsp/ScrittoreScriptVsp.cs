@@ -29,6 +29,8 @@ public static class ScrittoreScriptVsp
     /// </remarks>
     public const string PrefissoErrore = "ERRORE AirCoDe";
 
+    #region Script completo dell'ala da salvare
+
     /// <summary>
     /// Genera lo script completo.
     /// </summary>
@@ -63,7 +65,9 @@ public static class ScrittoreScriptVsp
         return script.ToString();
     }
 
-    #region Ala (riusata anche dagli script di analisi)
+    #endregion
+
+    #region Costruzione dell'ala: sezioni, profili, tratti e superfici mobili (riusata dagli script di analisi)
 
     /// <summary>
     /// Aggiunge allo script le righe che costruiscono l'ala nella variabile AngelScript "ala".
@@ -188,6 +192,10 @@ public static class ScrittoreScriptVsp
         #endregion
     }
 
+    #endregion
+
+    #region Gruppi di comando VSPAERO delle superfici mobili
+
     /// <summary>
     /// Aggiunge un gruppo di comando VSPAERO per ogni superficie mobile, con la sua deflessione.
     /// </summary>
@@ -241,6 +249,10 @@ public static class ScrittoreScriptVsp
         }
         script.AppendLine("    Update();");
     }
+
+    #endregion
+
+    #region Blocchi, parametri delle superfici mobili ed errori dello script
 
     /// <summary>
     /// Aggiunge allo script un blocco { } con le righe scritte da <paramref name="contenuto"/>, rientrate di un livello.
@@ -313,16 +325,16 @@ public static class ScrittoreScriptVsp
     {
         #region Geom e numero di sezioni
 
-        int numero = fusoliera.Sezioni.Count;
+        int numeroSezioni = fusoliera.Sezioni.Count;
         script.AppendLine("    string fusoliera = AddGeom( \"FUSELAGE\", \"\" );");
         script.AppendLine($"    SetGeomName( fusoliera, {Testo(fusoliera.Nome)} );");
         script.AppendLine("    SetParmVal( fusoliera, \"OrderPolicy\", \"Design\", FUSE_FREE );");
         script.AppendLine(ParametroDi("fusoliera", "Length", "Design", fusoliera.Lunghezza));
 
         /* Una FUSELAGE nuova ha 5 sezioni: se ne aggiungono dopo la sezione 1, o se ne tolgono. */
-        for (int i = 5; i < numero; i++)
+        for (int i = 5; i < numeroSezioni; i++)
             script.AppendLine("    InsertXSec( fusoliera, 1, XS_FILE_FUSE );");
-        for (int i = numero; i < 5; i++)
+        for (int i = numeroSezioni; i < 5; i++)
             script.AppendLine("    CutXSec( fusoliera, 1 );");
         script.AppendLine("    Update();");
         script.AppendLine("    string sezioniFusoliera = GetXSecSurf( fusoliera, 0 );");
@@ -331,7 +343,7 @@ public static class ScrittoreScriptVsp
 
         #region Sezioni
 
-        for (int i = 0; i < numero; i++)
+        for (int i = 0; i < numeroSezioni; i++)
         {
             SezioneFusoliera sezione = fusoliera.Sezioni[i];
             Punto2D centro;
@@ -379,7 +391,7 @@ public static class ScrittoreScriptVsp
 
     #endregion
 
-    #region Appoggio
+    #region Righe SetParmVal, numeri e testi in AngelScript
 
     /// <summary>Una riga SetParmVal sulla variabile "ala"; il numero e scritto con il punto decimale, qualunque sia la lingua di Windows.</summary>
     internal static string Parametro(string nome, string gruppo, double valore) => ParametroDi("ala", nome, gruppo, valore);

@@ -76,7 +76,7 @@ public sealed record RisultatoStruttura(
 /// </remarks>
 public static class CostruttoreStrutturaLegno
 {
-    #region Costruzione
+    #region Costruzione della semiala e del suo specchio
 
     /// <summary>
     /// Costruisce la semiala destra e, se l'ala e simmetrica, la specchia.
@@ -149,11 +149,11 @@ public static class CostruttoreStrutturaLegno
             double Distanza(int sezione) => Math.Abs(piani[sezione].Origin.X - piani[0].Origin.X);
             int tratto = 0;
             while (tratto < numeroTratti - 1 && distanza > Distanza(tratto + 1)) tratto++;
-            double t = (distanza - Distanza(tratto)) / (Distanza(tratto + 1) - Distanza(tratto));
-            if (!(t is > 0.0 and < 1.0)) return null;
-            Plane piano = Interpola(piani[tratto], piani[tratto + 1], t);
+            double frazione = (distanza - Distanza(tratto)) / (Distanza(tratto + 1) - Distanza(tratto));
+            if (!(frazione is > 0.0 and < 1.0)) return null;
+            Plane piano = Interpola(piani[tratto], piani[tratto + 1], frazione);
             return Taglio(superficieDestra, piano, tolleranza) is { } contorno
-                ? new StazioneCentina(nome, piano, contorno, corde[tratto] + t * (corde[tratto + 1] - corde[tratto]), false, false) : null;
+                ? new StazioneCentina(nome, piano, contorno, corde[tratto] + frazione * (corde[tratto + 1] - corde[tratto]), false, false) : null;
         }
 
         PezziDivisi pezziCentine = Centine(stazioni, StazioneMobile, centine, assi, divisori, tolleranza, diagnostica);
@@ -241,9 +241,9 @@ public static class CostruttoreStrutturaLegno
             /* La centina 0 di un tratto e l'ultima del tratto prima: si salta, tranne alla radice. */
             for (int j = tratto == 0 ? 0 : 1; j <= campate; j++)
             {
-                double t = (double)j / campate;
-                Plane piano = Interpola(pianoInterno, pianoEsterno, t);
-                double corda = corde[tratto] + t * (corde[tratto + 1] - corde[tratto]);
+                double frazione = (double)j / campate;
+                Plane piano = Interpola(pianoInterno, pianoEsterno, frazione);
+                double corda = corde[tratto] + frazione * (corde[tratto + 1] - corde[tratto]);
 
                 Curve? contorno = j == 0 ? profiliChiusi[tratto]
                                 : j == campate ? profiliChiusi[tratto + 1]
@@ -264,12 +264,12 @@ public static class CostruttoreStrutturaLegno
         return stazioni;
     }
 
-    /// <summary>Piano a meta strada fra due piani di sezione (t = 0 interno, 1 esterno).</summary>
-    private static Plane Interpola(Plane interno, Plane esterno, double t)
+    /// <summary>Piano a meta strada fra due piani di sezione (frazione = 0 interno, 1 esterno).</summary>
+    private static Plane Interpola(Plane interno, Plane esterno, double frazione)
     {
-        Point3d origine = interno.Origin + t * (esterno.Origin - interno.Origin);
-        Vector3d asseX = interno.XAxis + t * (esterno.XAxis - interno.XAxis);
-        Vector3d asseY = interno.YAxis + t * (esterno.YAxis - interno.YAxis);
+        Point3d origine = interno.Origin + frazione * (esterno.Origin - interno.Origin);
+        Vector3d asseX = interno.XAxis + frazione * (esterno.XAxis - interno.XAxis);
+        Vector3d asseY = interno.YAxis + frazione * (esterno.YAxis - interno.YAxis);
         return new Plane(origine, asseX, asseY);
     }
 
@@ -286,7 +286,7 @@ public static class CostruttoreStrutturaLegno
 
     #endregion
 
-    #region Parte fissa e parte mobile
+    #region Divisione fra parte fissa e superfici mobili
 
     /// <summary>I pezzi della semiala destra: quelli fermi e quelli delle superfici mobili, non ancora ruotati.</summary>
     private sealed record PezziDivisi(List<PezzoStrutturale> Fissi, List<(PezzoStrutturale Pezzo, CostruttoreSuperficiMobili.Divisore Divisore)> Mobili);
@@ -302,13 +302,13 @@ public static class CostruttoreStrutturaLegno
         foreach (PezzoStrutturale pezzo in pezzi)
         {
             /* Un solido pesa per volume, una superficie per area. */
-            bool solido = pezzo.Geometria.All(brep => brep.IsSolid);
+            bool solido = pezzo.Geometria.All(forma => forma.IsSolid);
             PezzoStrutturale? Parte(string nome, List<Brep> geometria, string? mobile)
             {
                 if (geometria.Count == 0) return null;
                 ElementoMassa? dati = solido && pezzo.Materiale is { } materiale
                     ? MassaPezzo.DaSolidi(nome, pezzo.Dati.Tipo, materiale, geometria, diagnostica)
-                    : MassaPezzo.DaSuperfici(nome, pezzo.Dati.Tipo, pezzo.Dati.Materiale, pezzo.Dati.Massa / pezzo.Geometria.Sum(brep => brep.GetArea()), geometria, diagnostica);
+                    : MassaPezzo.DaSuperfici(nome, pezzo.Dati.Tipo, pezzo.Dati.Materiale, pezzo.Dati.Massa / pezzo.Geometria.Sum(forma => forma.GetArea()), geometria, diagnostica);
                 return dati is null ? null : pezzo with { Dati = dati, Geometria = geometria, SuperficieMobile = mobile };
             }
 
@@ -318,14 +318,14 @@ public static class CostruttoreStrutturaLegno
             {
                 List<Brep> restano = [], ruotano = [];
                 bool riuscito = true, tagliato = false;
-                foreach (Brep brep in fisse)
+                foreach (Brep forma in fisse)
                 {
-                    riuscito = solido ? divisore.Dividi(brep, out IReadOnlyList<Brep> ferme, out IReadOnlyList<Brep> mobili) : divisore.DividiSuperficie(brep, out ferme, out mobili);
+                    riuscito = solido ? divisore.Dividi(forma, out IReadOnlyList<Brep> ferme, out IReadOnlyList<Brep> mobili) : divisore.DividiSuperficie(forma, out ferme, out mobili);
                     if (!riuscito) break;
-                    double minimo = solido ? FrazioneBriciola * brep.GetVolume() : 0.0;
+                    double minimo = solido ? FrazioneBriciola * forma.GetVolume() : 0.0;
                     restano.AddRange(ferme.Where(parte => !solido || parte.GetVolume() > minimo));
                     ruotano.AddRange(mobili.Where(parte => !solido || parte.GetVolume() > minimo));
-                    tagliato |= ferme.Count != 1 || !ReferenceEquals(ferme[0], brep) || mobili.Count > 0;
+                    tagliato |= ferme.Count != 1 || !ReferenceEquals(ferme[0], forma) || mobili.Count > 0;
                 }
 
                 /* O tutto o niente: un pezzo diviso solo in un tratto resterebbe spezzato. */
@@ -358,7 +358,7 @@ public static class CostruttoreStrutturaLegno
 
     #endregion
 
-    #region Centine
+    #region Centine e asole dei longheroni
 
     /// <summary>
     /// Le centine come solidi, con l'asola dei longheroni, e la loro massa, divise lungo le cerniere delle superfici mobili.
@@ -404,7 +404,7 @@ public static class CostruttoreStrutturaLegno
         PezzoStrutturale? Pezzo(string nome, List<Brep> parti, string? mobile)
             => parti.Count > 0 && MassaPezzo.DaSolidi(nome, "Rib", centine.Materiale, parti, diagnostica) is { } dati ? new PezzoStrutturale(dati, parti, centine.Materiale, mobile) : null;
 
-        /* Da dove parte l'estrusione, lungo l'apertura: -s/2 se centrata, 0 alla radice, -s all'estremita. */
+        /* Da dove parte l'estrusione, lungo l'apertura: mezzo spessore indietro se centrata, 0 alla radice, uno spessore indietro all'estremita. */
         double Inizio(StazioneCentina stazione) => stazione.Radice ? 0.0 : stazione.Estremita ? -spessore : -0.5 * spessore;
         double Distanza(StazioneCentina stazione) => Math.Abs(stazione.Piano.Origin.X - stazioni[0].Piano.Origin.X) + Inizio(stazione);
 
@@ -427,8 +427,8 @@ public static class CostruttoreStrutturaLegno
                     foreach (Brep parte in parti)
                     {
                         if (!divisore.Dividi(parte, out IReadOnlyList<Brep> resto, out IReadOnlyList<Brep> preso)) return false;
-                        ferme.AddRange(resto.Where(brep => brep.GetVolume() > briciola));
-                        mobili.AddRange(preso.Where(brep => brep.GetVolume() > briciola));
+                        ferme.AddRange(resto.Where(solido => solido.GetVolume() > briciola));
+                        mobili.AddRange(preso.Where(solido => solido.GetVolume() > briciola));
                     }
                     return true;
                 }
@@ -536,7 +536,7 @@ public static class CostruttoreStrutturaLegno
 
     #endregion
 
-    #region Longheroni
+    #region Asse e solidi dei longheroni
 
     /// <summary>Luce fra le solette e la superficie dell'ala se l'altezza segue il profilo, in metri: colla e tolleranze.</summary>
     private const double LuceSottoRivestimento = 0.0005;
@@ -630,7 +630,7 @@ public static class CostruttoreStrutturaLegno
             else
             {
                 (double Inizio, double Fine) soletta = (longherone.SolettaPer(altezza.Inizio), longherone.SolettaPer(altezza.Fine));
-                static (double X, double Y)[] Vertici(RettangoloSezione r) => [(r.X0, r.Y0), (r.X1, r.Y0), (r.X1, r.Y1), (r.X0, r.Y1)];
+                static (double X, double Y)[] Vertici(RettangoloSezione rettangolo) => [(rettangolo.X0, rettangolo.Y0), (rettangolo.X1, rettangolo.Y0), (rettangolo.X1, rettangolo.Y1), (rettangolo.X0, rettangolo.Y1)];
 
                 IReadOnlyList<RettangoloSezione> interni = longherone.Rettangoli(altezza.Inizio, soletta.Inizio), esterni = longherone.Rettangoli(altezza.Fine, soletta.Fine);
                 for (int k = 0; k < interni.Count; k++)
@@ -685,7 +685,7 @@ public static class CostruttoreStrutturaLegno
         for (int i = 0; i < medi.Length; i++)
         {
             /* Con la freccia la larghezza vista lungo la corda e maggiore: si usa quella del tratto piu a freccia. */
-            double mezza = 0.0, spigolo = 0.0;
+            double mezzaLarghezza = 0.0, spigolo = 0.0;
             for (int tratto = Math.Max(0, i - 1); tratto <= Math.Min(i, medi.Length - 2); tratto++)
             {
                 Vector3d asse = medi[tratto + 1] - medi[tratto];
@@ -695,14 +695,14 @@ public static class CostruttoreStrutturaLegno
                 /* Anche il fianco puo essere inclinato: lo spigolo si sposta un poco lungo la corda. */
                 double fianco = ProfiloInSezione.ProvaDorsoVentre(profiliChiusi[i], ala.PianiSezione[i], longherone.PosizioneCorda(i) * corde[i], corde[i], tolleranza, out double dorso, out double ventre)
                     ? 0.5 * (dorso - ventre) * Math.Abs(alto * ala.PianiSezione[i].XAxis) : 0.0;
-                mezza = Math.Max(mezza, 0.5 * longherone.Larghezza * Math.Abs(largo * ala.PianiSezione[i].XAxis) + fianco);
+                mezzaLarghezza = Math.Max(mezzaLarghezza, 0.5 * longherone.Larghezza * Math.Abs(largo * ala.PianiSezione[i].XAxis) + fianco);
                 spigolo = Math.Max(spigolo, 0.5 * longherone.Larghezza * Math.Abs(largo * ala.PianiSezione[i].YAxis));
             }
 
             double x = longherone.PosizioneCorda(i) * corde[i], sopra = double.PositiveInfinity, sotto = double.NegativeInfinity;
             for (int k = 0; k < Campioni; k++)
             {
-                if (!ProfiloInSezione.ProvaDorsoVentre(profiliChiusi[i], ala.PianiSezione[i], x + mezza * (2.0 * k / (Campioni - 1) - 1.0), corde[i], tolleranza, out double yDorso, out double yVentre))
+                if (!ProfiloInSezione.ProvaDorsoVentre(profiliChiusi[i], ala.PianiSezione[i], x + mezzaLarghezza * (2.0 * k / (Campioni - 1) - 1.0), corde[i], tolleranza, out double yDorso, out double yVentre))
                 {
                     sopra = double.NegativeInfinity;
                     break;
@@ -769,17 +769,17 @@ public static class CostruttoreStrutturaLegno
             return [.. sezione.Select(vertice => suTesta * pianoSezione.PointAt(vertice.X, vertice.Y))];
         }
 
-        Point3d[] a = Vertici(interna, testaInterna), b = Vertici(esterna, testaEsterna);
+        Point3d[] verticiInterni = Vertici(interna, testaInterna), verticiEsterni = Vertici(esterna, testaEsterna);
         List<Brep> facce = [];
-        for (int i = 0; i < a.Length; i++)
+        for (int i = 0; i < verticiInterni.Length; i++)
         {
-            int j = (i + 1) % a.Length;
-            if (NurbsSurface.CreateFromCorners(a[i], a[j], b[j], b[i])?.ToBrep() is not { } lato)
+            int j = (i + 1) % verticiInterni.Length;
+            if (NurbsSurface.CreateFromCorners(verticiInterni[i], verticiInterni[j], verticiEsterni[j], verticiEsterni[i])?.ToBrep() is not { } lato)
                 return null;
             facce.Add(lato);
         }
 
-        foreach (Point3d[] testa in new[] { a, b })
+        foreach (Point3d[] testa in new[] { verticiInterni, verticiEsterni })
         {
             if (Brep.CreatePlanarBreps(new PolylineCurve([.. testa, testa[0]]), tolleranza) is not [{ } piana])
                 return null;
@@ -874,7 +874,7 @@ public static class CostruttoreStrutturaLegno
 
     #endregion
 
-    #region Rivestimenti
+    #region Rivestimenti rigati fra le sezioni
 
     /// <summary>
     /// I rivestimenti come superfici rigate fra le sezioni, e la loro massa.
@@ -924,7 +924,7 @@ public static class CostruttoreStrutturaLegno
 
     #endregion
 
-    #region Giochi
+    #region Giochi fra longheroni e profilo
 
     /// <summary>
     /// Giochi fra ogni longherone e il profilo, su ogni centina.
@@ -999,21 +999,21 @@ public static class CostruttoreStrutturaLegno
 
         for (int i = 0; i < asse.Centri.Count - 1; i++)
         {
-            Point3d a = asse.Centri[i];
-            Point3d b = asse.Centri[i + 1];
-            double minimo = Math.Min(a.X, b.X) - 1e-9;
-            double massimo = Math.Max(a.X, b.X) + 1e-9;
-            if (x < minimo || x > massimo || Math.Abs(b.X - a.X) < 1e-12)
+            Point3d estremoInterno = asse.Centri[i];
+            Point3d estremoEsterno = asse.Centri[i + 1];
+            double minimo = Math.Min(estremoInterno.X, estremoEsterno.X) - 1e-9;
+            double massimo = Math.Max(estremoInterno.X, estremoEsterno.X) + 1e-9;
+            if (x < minimo || x > massimo || Math.Abs(estremoEsterno.X - estremoInterno.X) < 1e-12)
                 continue;
 
-            double t = (x - a.X) / (b.X - a.X);
-            centro = a + t * (b - a);
-            direzione = b - a;
+            double frazione = (x - estremoInterno.X) / (estremoEsterno.X - estremoInterno.X);
+            centro = estremoInterno + frazione * (estremoEsterno - estremoInterno);
+            direzione = estremoEsterno - estremoInterno;
 
             /* Stesso orientamento della sezione usato per il solido del tratto, portato nel centro. */
             pianoPerpendicolare = asse.PianiPerpendicolari[i];
             pianoPerpendicolare.Origin = centro;
-            altezza = asse.Altezze[i].Inizio + t * (asse.Altezze[i].Fine - asse.Altezze[i].Inizio);
+            altezza = asse.Altezze[i].Inizio + frazione * (asse.Altezze[i].Fine - asse.Altezze[i].Inizio);
             return true;
         }
 
@@ -1022,7 +1022,7 @@ public static class CostruttoreStrutturaLegno
 
     #endregion
 
-    #region Posizione e simmetria
+    #region Spostamento e specchio dei pezzi
 
     /// <summary>I pezzi portati al loro posto con un movimento rigido, baricentri compresi.</summary>
     private static List<PezzoStrutturale> Spostati(List<PezzoStrutturale> pezzi, Transform? movimento)
@@ -1032,9 +1032,9 @@ public static class CostruttoreStrutturaLegno
 
         return [.. pezzi.Select(pezzo =>
         {
-            Brep[] geometria = [.. pezzo.Geometria.Select(brep =>
+            Brep[] geometria = [.. pezzo.Geometria.Select(forma =>
             {
-                Brep copia = brep.DuplicateBrep();
+                Brep copia = forma.DuplicateBrep();
                 copia.Transform(trasformazione);
                 return copia;
             })];
@@ -1061,9 +1061,9 @@ public static class CostruttoreStrutturaLegno
 
         foreach (PezzoStrutturale pezzo in daSpecchiare)
         {
-            List<Brep> specchiati = [.. pezzo.Geometria.Select(brep =>
+            List<Brep> specchiati = [.. pezzo.Geometria.Select(forma =>
             {
-                Brep copia = brep.DuplicateBrep();
+                Brep copia = forma.DuplicateBrep();
                 copia.Transform(specchio);
                 /* Lo specchio rovescia le normali: devono restare verso l'esterno. */
                 if (copia.SolidOrientation == BrepSolidOrientation.Inward) copia.Flip();

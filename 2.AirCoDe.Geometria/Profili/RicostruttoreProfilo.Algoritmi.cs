@@ -25,7 +25,7 @@ namespace AirCoDe.Geometria.Profili;
 /// </remarks>
 public static partial class RicostruttoreProfilo
 {
-    #region Costanti degli algoritmi
+    #region Zona del bordo d'entrata, punti di controllo e campioni dei rami
 
     /// <summary>Ascissa normalizzata sotto la quale un punto appartiene alla zona del bordo d'entrata.</summary>
     private const double AscissaZonaBordoEntrata = 0.05;
@@ -39,7 +39,7 @@ public static partial class RicostruttoreProfilo
 
     #endregion
 
-    #region Tipi di appoggio
+    #region Rami del profilo e punti di misura
 
     /// <summary>
     /// I due rami del profilo in coordinate Rhino.
@@ -51,16 +51,19 @@ public static partial class RicostruttoreProfilo
     /// <summary>Un punto del file trasformato in sezione, con la sua ascissa normalizzata x/c.</summary>
     private readonly record struct PuntoDiControllo(Point3d Punto, double AscissaNormalizzata);
 
-
     #endregion
 
-    #region Utilita
+    #region Diario della ricostruzione
 
     /// <summary>Aggiunge una riga al diario se il diario e attivo (null nelle prove automatiche).</summary>
     private static void RegistraLog(List<string>? diario, string messaggio) => diario?.Add(messaggio);
 
     /// <summary>Formatta un numero per il diario con cultura invariante.</summary>
     private static string FormattaNumero(double valore) => valore.ToString("0.#####", CultureInfo.InvariantCulture);
+
+    #endregion
+
+    #region Punti del profilo nella terna di Rhino
 
     /// <summary>
     /// Porta un punto del profilo nel piano YZ di Rhino.
@@ -76,6 +79,7 @@ public static partial class RicostruttoreProfilo
     /// </remarks>
     private static Point3d ConvertiPuntoRhino(Punto2D punto) => new(0.0, punto.X, punto.Y);
 
+    /// <summary>Porta una lista di punti del profilo nel piano YZ di Rhino.</summary>
     private static List<Point3d> ConvertiPuntiRhino(IEnumerable<Punto2D> punti) => [.. punti.Select(ConvertiPuntoRhino)];
 
     /// <summary>Punto della corda alla posizione normalizzata indicata (0 = LE, 1 = TE).</summary>
@@ -109,11 +113,11 @@ public static partial class RicostruttoreProfilo
 
         // L'estradosso normalizzato e ordinato LE->TE: lo si rovescia.
         List<Point3d> estradosso = [];
-        AggiungiSenzaDuplicati(estradosso, Enumerable.Reverse(profilo.EstradossoNormalizzato).Select(p => ConvertiPuntoRhino(sezione.TrasformaPunto(p))));
+        AggiungiSenzaDuplicati(estradosso, Enumerable.Reverse(profilo.EstradossoNormalizzato).Select(punto => ConvertiPuntoRhino(sezione.TrasformaPunto(punto))));
         AggiungiSenzaDuplicati(estradosso, [bordoEntrata]);
 
         List<Point3d> intradosso = [bordoEntrata];
-        AggiungiSenzaDuplicati(intradosso, profilo.IntradossoNormalizzato.Select(p => ConvertiPuntoRhino(sezione.TrasformaPunto(p))));
+        AggiungiSenzaDuplicati(intradosso, profilo.IntradossoNormalizzato.Select(punto => ConvertiPuntoRhino(sezione.TrasformaPunto(punto))));
 
         return new RamiProfilo(estradosso, intradosso);
     }
@@ -146,7 +150,7 @@ public static partial class RicostruttoreProfilo
     /// Punti del file in sezione, ciascuno con la sua x/c: sono il metro delle misure.
     /// </summary>
     private static List<PuntoDiControllo> CostruisciPuntiMisura(ProfiloAerodinamico profilo, SezioneProfiloAerodinamico sezione)
-        => [.. profilo.PuntiNormalizzati.Select(p => new PuntoDiControllo(ConvertiPuntoRhino(sezione.TrasformaPunto(p)), p.X))];
+        => [.. profilo.PuntiNormalizzati.Select(punto => new PuntoDiControllo(ConvertiPuntoRhino(sezione.TrasformaPunto(punto)), punto.X))];
 
     #endregion
 
@@ -164,7 +168,7 @@ public static partial class RicostruttoreProfilo
     /// Output: i due rami come cubiche, oppure null se un ramo resta con meno di 4 punti
     /// o il fit non riesce.
     /// </remarks>
-    private static RamiFittati? FitRami(RamiProfilo rami, int taglioEntrata, int taglioUscita, double tolleranzaAssoluta, List<string>? diario)
+    private static RamiFittati? ApprossimaRami(RamiProfilo rami, int taglioEntrata, int taglioUscita, double tolleranzaAssoluta, List<string>? diario)
     {
         // Il punto del bordo d'uscita resta SEMPRE: tutti i profili finiscono alla stessa x (= corda).
         // Il taglio al bordo d'uscita toglie solo i punti interni subito prima di lui.
@@ -179,8 +183,8 @@ public static partial class RicostruttoreProfilo
         List<Point3d> puntiEstradosso = [rami.Estradosso[0], .. rami.Estradosso.GetRange(1 + taglioUscita, restantiEstradosso)];
         List<Point3d> puntiIntradosso = [.. rami.Intradosso.GetRange(taglioEntrata, restantiIntradosso), rami.Intradosso[^1]];
 
-        NurbsCurve? estradosso = FitRamo(puntiEstradosso, tolleranzaAssoluta, "Estradosso", diario);
-        NurbsCurve? intradosso = FitRamo(puntiIntradosso, tolleranzaAssoluta, "Intradosso", diario);
+        NurbsCurve? estradosso = ApprossimaRamo(puntiEstradosso, tolleranzaAssoluta, "Estradosso", diario);
+        NurbsCurve? intradosso = ApprossimaRamo(puntiIntradosso, tolleranzaAssoluta, "Intradosso", diario);
 
         return estradosso is null || intradosso is null ? null : new RamiFittati(estradosso, intradosso);
     }
@@ -273,10 +277,10 @@ public static partial class RicostruttoreProfilo
         {
             annullamento.ThrowIfCancellationRequested();
 
-            // 2. Fit dei rami, con un diario proprio: si tiene solo quello del taglio vincente.
+            // 2. Approssimazione dei rami, con un diario proprio: si tiene solo quello del taglio vincente.
             List<string> righeDiario = [];
-            RamiFittati? fit = FitRami(rami, taglio, taglioUscita, tolleranzaAssoluta, righeDiario);
-            if (fit is null)
+            RamiFittati? ramiApprossimati = ApprossimaRami(rami, taglio, taglioUscita, tolleranzaAssoluta, righeDiario);
+            if (ramiApprossimati is null)
                 continue;
 
             // Punti tolti fra la fine del ramo e il bordo d'entrata (esclusi entrambi):
@@ -285,19 +289,19 @@ public static partial class RicostruttoreProfilo
             List<Point3d> toltiIntradosso = rami.Intradosso.GetRange(1, taglio - 1);
 
             // 3. Meta superiore: dalla fine dell'estradosso al LE, nel verso di percorrenza.
-            Vector3d[] derivateEstradosso = fit.Estradosso.DerivativeAt(fit.Estradosso.Domain.T1, 3);
+            Vector3d[] derivateEstradosso = ramiApprossimati.Estradosso.DerivativeAt(ramiApprossimati.Estradosso.Domain.T1, 3);
             // Meta inferiore costruita AL CONTRARIO, dall'inizio dell'intradosso verso il LE:
             // percorrere una curva all'indietro cambia segno alle derivate dispari (1a e 3a).
-            Vector3d[] derivateIntradosso = fit.Intradosso.DerivativeAt(fit.Intradosso.Domain.T0, 3);
+            Vector3d[] derivateIntradosso = ramiApprossimati.Intradosso.DerivativeAt(ramiApprossimati.Intradosso.Domain.T0, 3);
             if (derivateEstradosso is not { Length: >= 4 } || derivateIntradosso is not { Length: >= 4 })
                 continue;
 
             bool manualeScartato = false;
             MezzoNaso? superiore = ScegliMezzoNasoConRipiego(
-                fit.Estradosso.PointAtEnd, derivateEstradosso[1], derivateEstradosso[2], derivateEstradosso[3],
+                ramiApprossimati.Estradosso.PointAtEnd, derivateEstradosso[1], derivateEstradosso[2], derivateEstradosso[3],
                 cerchio.Value, cerchio.Value.Tangente, toltiEstradosso, bulgeEstradossoRichiesto, ref manualeScartato);
             MezzoNaso? inferiore = ScegliMezzoNasoConRipiego(
-                fit.Intradosso.PointAtStart, -derivateIntradosso[1], derivateIntradosso[2], -derivateIntradosso[3],
+                ramiApprossimati.Intradosso.PointAtStart, -derivateIntradosso[1], derivateIntradosso[2], -derivateIntradosso[3],
                 cerchio.Value, -cerchio.Value.Tangente, toltiIntradosso, bulgeIntradossoRichiesto, ref manualeScartato);
             if (superiore is null || inferiore is null)
                 continue;
@@ -308,7 +312,7 @@ public static partial class RicostruttoreProfilo
 
             // 4. Profilo aperto e scostamento al bordo d'entrata.
             Curve[] unite = Curve.JoinCurves(
-                [fit.Estradosso, superiore.Value.Curva, nasoInferiore, fit.Intradosso], TolleranzaUnione(tolleranzaAssoluta));
+                [ramiApprossimati.Estradosso, superiore.Value.Curva, nasoInferiore, ramiApprossimati.Intradosso], TolleranzaUnione(tolleranzaAssoluta));
             if (unite.Length != 1)
                 continue;
 
@@ -343,7 +347,7 @@ public static partial class RicostruttoreProfilo
     /// Si sceglie la prima n in tolleranza senza ondulazioni di curvatura; se nessuna e
     /// liscia, la prima in tolleranza; se nessuna sta in tolleranza, la piu vicina ai punti.
     /// </remarks>
-    private static NurbsCurve? FitRamo(List<Point3d> punti, double tolleranzaAssoluta, string nomeRamo, List<string>? diario)
+    private static NurbsCurve? ApprossimaRamo(List<Point3d> punti, double tolleranzaAssoluta, string nomeRamo, List<string>? diario)
     {
         NurbsCurve? sceltaLiscia = null, sceltaInTolleranza = null, sceltaMigliore = null;
         double scartoLiscia = 0, scartoInTolleranza = 0, scartoMigliore = double.MaxValue;
@@ -397,7 +401,7 @@ public static partial class RicostruttoreProfilo
 
     #endregion
 
-    #region Raccordo al bordo d'entrata
+    #region Bulge, pesi e livelli di forma del raccordo al bordo d'entrata
 
     /// <summary>Vero: il naso e il raccordo G3 fra i rami (metodo attuale). Falso: naso tondo (vecchio).</summary>
     private const bool UsaRaccordoFraRami = true;
@@ -442,6 +446,10 @@ public static partial class RicostruttoreProfilo
 
     /// <summary>Un raccordo candidato con le sue misure.</summary>
     private readonly record struct CandidatoRaccordo(NurbsCurve Curva, double Scarto, double BulgeEstradosso, double BulgeIntradosso);
+
+    #endregion
+
+    #region Scelta del raccordo fra i rami
 
     /// <summary>
     /// Raccordo G3 dalla fine dell'estradosso all'inizio dell'intradosso, che segue il naso del file.
@@ -529,21 +537,21 @@ public static partial class RicostruttoreProfilo
                 annullamento.ThrowIfCancellationRequested();
 
                 List<string> righeDiario = [];
-                RamiFittati? fit = FitRami(rami, taglio, taglioUscita, tolleranzaAssoluta, righeDiario);
-                if (fit is null)
+                RamiFittati? ramiApprossimati = ApprossimaRami(rami, taglio, taglioUscita, tolleranzaAssoluta, righeDiario);
+                if (ramiApprossimati is null)
                     continue;
 
                 // Punti tolti al naso, dalla fine dell'estradosso (escluso) all'inizio dell'intradosso
                 // (escluso), LE compreso: e la forma che il raccordo deve seguire.
                 List<Point3d> tolti = [.. rami.Estradosso.GetRange(rami.Estradosso.Count - taglio, taglio), .. rami.Intradosso.GetRange(1, taglio - 1)];
 
-                Vector3d[] derivateA = fit.Estradosso.DerivativeAt(fit.Estradosso.Domain.T1, 3);
-                Vector3d[] derivateB = fit.Intradosso.DerivativeAt(fit.Intradosso.Domain.T0, 3);
-                if (derivateA is not { Length: >= 4 } || derivateB is not { Length: >= 4 })
+                Vector3d[] derivateEstradosso = ramiApprossimati.Estradosso.DerivativeAt(ramiApprossimati.Estradosso.Domain.T1, 3);
+                Vector3d[] derivateIntradosso = ramiApprossimati.Intradosso.DerivativeAt(ramiApprossimati.Intradosso.Domain.T0, 3);
+                if (derivateEstradosso is not { Length: >= 4 } || derivateIntradosso is not { Length: >= 4 })
                     continue;
 
-                EstremoRaccordo inizio = new(fit.Estradosso.PointAtEnd, derivateA[1], derivateA[2], derivateA[3]);
-                EstremoRaccordo fine = new(fit.Intradosso.PointAtStart, derivateB[1], derivateB[2], derivateB[3]);
+                EstremoRaccordo inizio = new(ramiApprossimati.Estradosso.PointAtEnd, derivateEstradosso[1], derivateEstradosso[2], derivateEstradosso[3]);
+                EstremoRaccordo fine = new(ramiApprossimati.Intradosso.PointAtStart, derivateIntradosso[1], derivateIntradosso[2], derivateIntradosso[3]);
 
                 // Verso di rotazione del profilo (lungo X: il profilo sta nel piano YZ).
                 double segno = Math.Sign(Vector3d.CrossProduct(inizio.D1, inizio.D2).X);
@@ -574,7 +582,7 @@ public static partial class RicostruttoreProfilo
                 if (candidato is not CandidatoRaccordo vincitore)
                     continue;
 
-                Curve[] unite = Curve.JoinCurves([fit.Estradosso, vincitore.Curva, fit.Intradosso], TolleranzaUnione(tolleranzaAssoluta));
+                Curve[] unite = Curve.JoinCurves([ramiApprossimati.Estradosso, vincitore.Curva, ramiApprossimati.Intradosso], TolleranzaUnione(tolleranzaAssoluta));
                 if (unite.Length != 1)
                     continue;
 
@@ -594,6 +602,10 @@ public static partial class RicostruttoreProfilo
 
         return null;
     }
+
+    #endregion
+
+    #region Costruzione del raccordo G3 ai minimi quadrati
 
     /// <summary>
     /// Raccordo G3 (Bezier di grado 7) che segue i punti tolti al naso.
@@ -626,35 +638,35 @@ public static partial class RicostruttoreProfilo
         double pesoLiscezza)
     {
         double distanza = inizio.Punto.DistanceTo(fine.Punto);
-        double velocitaA = inizio.D1.Length;
-        double velocitaB = fine.D1.Length;
-        if (distanza <= RhinoMath.ZeroTolerance || velocitaA <= RhinoMath.ZeroTolerance || velocitaB <= RhinoMath.ZeroTolerance)
+        double velocitaEstradosso = inizio.D1.Length;
+        double velocitaIntradosso = fine.D1.Length;
+        if (distanza <= RhinoMath.ZeroTolerance || velocitaEstradosso <= RhinoMath.ZeroTolerance || velocitaIntradosso <= RhinoMath.ZeroTolerance)
             return null;
 
-        double la = bulgeEstradosso * distanza / velocitaA;
-        double lb = bulgeIntradosso * distanza / velocitaB;
+        double scalaEstradosso = bulgeEstradosso * distanza / velocitaEstradosso;
+        double scalaIntradosso = bulgeIntradosso * distanza / velocitaIntradosso;
 
         // Poligono di base (a = b = 0) e come si sposta per ogni incognita: P(x) = P0 + somma x_j G_j.
-        Point3d[] base_ = PoligonoRaccordo(inizio, fine, la, lb, 0.0, 0.0, 0.0, 0.0);
+        Point3d[] poligonoBase = PoligonoRaccordo(inizio, fine, scalaEstradosso, scalaIntradosso, 0.0, 0.0, 0.0, 0.0);
         Vector3d[][] direzioni = new Vector3d[4][];
         for (int j = 0; j < 4; j++)
         {
-            Point3d[] spostato = PoligonoRaccordo(inizio, fine, la, lb, j == 0 ? 1.0 : 0.0, j == 1 ? 1.0 : 0.0, j == 2 ? 1.0 : 0.0, j == 3 ? 1.0 : 0.0);
-            direzioni[j] = [.. spostato.Select((p, i) => p - base_[i])];
+            Point3d[] spostato = PoligonoRaccordo(inizio, fine, scalaEstradosso, scalaIntradosso, j == 0 ? 1.0 : 0.0, j == 1 ? 1.0 : 0.0, j == 2 ? 1.0 : 0.0, j == 3 ? 1.0 : 0.0);
+            direzioni[j] = [.. spostato.Select((vertice, i) => vertice - poligonoBase[i])];
         }
 
         // Parametri iniziali dei punti tolti: distanze lungo la spezzata estremo -> tolti -> estremo.
         double[] parametri = ParametriSpezzata(inizio.Punto, tolti, fine.Punto);
 
-        Point3d[] poligono = base_;
+        Point3d[] poligono = poligonoBase;
         for (int iterazione = 0; iterazione < IterazioniParametri; iterazione++)
         {
-            double[]? incognite = RisolviMinimiQuadratiRaccordo(base_, direzioni, tolti, parametri, pesoLiscezza);
+            double[]? incognite = RisolviMinimiQuadratiRaccordo(poligonoBase, direzioni, tolti, parametri, pesoLiscezza);
             if (incognite is null)
                 return null;
 
-            poligono = [.. base_.Select((p, i) => p + incognite[0] * direzioni[0][i] + incognite[1] * direzioni[1][i] + incognite[2] * direzioni[2][i] + incognite[3] * direzioni[3][i])];
-            parametri = [.. tolti.Select(q => ParametroPiuVicino(poligono, q))];
+            poligono = [.. poligonoBase.Select((vertice, i) => vertice + incognite[0] * direzioni[0][i] + incognite[1] * direzioni[1][i] + incognite[2] * direzioni[2][i] + incognite[3] * direzioni[3][i])];
+            parametri = [.. tolti.Select(puntoTolto => ParametroPiuVicino(poligono, puntoTolto))];
         }
 
         NurbsCurve? bezier = NurbsCurve.Create(false, GradoRaccordo, poligono);
@@ -662,19 +674,20 @@ public static partial class RicostruttoreProfilo
     }
 
     /// <summary>
-    /// Poligono di controllo della Bezier G3 per velocita (la, lb) e liberta (aA, bA, aB, bB).
+    /// Poligono di controllo della Bezier G3 per le scale della velocita (scalaEstradosso, scalaIntradosso) e le liberta (a, b) dei due lati.
     /// </summary>
     private static Point3d[] PoligonoRaccordo(
-        EstremoRaccordo inizio, EstremoRaccordo fine, double la, double lb,
-        double aA, double bA, double aB, double bB)
+        EstremoRaccordo inizio, EstremoRaccordo fine, double scalaEstradosso, double scalaIntradosso,
+        double aEstradosso, double bEstradosso, double aIntradosso, double bIntradosso)
     {
-        Vector3d c1 = la * inizio.D1;
-        Vector3d c2 = la * la * inizio.D2 + aA * inizio.D1;
-        Vector3d c3 = la * la * la * inizio.D3 + 3.0 * la * aA * inizio.D2 + bA * inizio.D1;
+        // Derivate C1, C2, C3 all'inizio ed E1, E2, E3 alla fine (formule in CreaRaccordo).
+        Vector3d c1 = scalaEstradosso * inizio.D1;
+        Vector3d c2 = scalaEstradosso * scalaEstradosso * inizio.D2 + aEstradosso * inizio.D1;
+        Vector3d c3 = scalaEstradosso * scalaEstradosso * scalaEstradosso * inizio.D3 + 3.0 * scalaEstradosso * aEstradosso * inizio.D2 + bEstradosso * inizio.D1;
 
-        Vector3d e1 = lb * fine.D1;
-        Vector3d e2 = lb * lb * fine.D2 + aB * fine.D1;
-        Vector3d e3 = lb * lb * lb * fine.D3 + 3.0 * lb * aB * fine.D2 + bB * fine.D1;
+        Vector3d e1 = scalaIntradosso * fine.D1;
+        Vector3d e2 = scalaIntradosso * scalaIntradosso * fine.D2 + aIntradosso * fine.D1;
+        Vector3d e3 = scalaIntradosso * scalaIntradosso * scalaIntradosso * fine.D3 + 3.0 * scalaIntradosso * aIntradosso * fine.D2 + bIntradosso * fine.D1;
 
         return PoligonoBezierG3(inizio.Punto, c1, c2, c3, fine.Punto, e1, e2, e3);
     }
@@ -688,7 +701,7 @@ public static partial class RicostruttoreProfilo
     /// Si risolvono le equazioni normali (A^T A) x = A^T r, un sistema 4 x 4.
     /// </remarks>
     private static double[]? RisolviMinimiQuadratiRaccordo(
-        Point3d[] base_, Vector3d[][] direzioni, List<Point3d> tolti, double[] parametri, double pesoLiscezza)
+        Point3d[] poligonoBase, Vector3d[][] direzioni, List<Point3d> tolti, double[] parametri, double pesoLiscezza)
     {
         List<double[]> righe = [];
         List<double> termini = [];
@@ -696,43 +709,48 @@ public static partial class RicostruttoreProfilo
         // Vicinanza ai punti tolti.
         for (int i = 0; i < tolti.Count; i++)
         {
-            double[] b = Bernstein(GradoRaccordo, parametri[i]);
-            Point3d puntoBase = Combina(b, base_);
-            Vector3d[] colonne = [.. direzioni.Select(g => CombinaVettori(b, g))];
+            double[] pesiBernstein = Bernstein(GradoRaccordo, parametri[i]);
+            Point3d puntoBase = Combina(pesiBernstein, poligonoBase);
+            Vector3d[] colonne = [.. direzioni.Select(direzione => CombinaVettori(pesiBernstein, direzione))];
             Vector3d residuo = tolti[i] - puntoBase;
-            for (int c = 0; c < 3; c++)
+            for (int coordinata = 0; coordinata < 3; coordinata++)
             {
-                righe.Add([colonne[0][c], colonne[1][c], colonne[2][c], colonne[3][c]]);
-                termini.Add(residuo[c]);
+                righe.Add([colonne[0][coordinata], colonne[1][coordinata], colonne[2][coordinata], colonne[3][coordinata]]);
+                termini.Add(residuo[coordinata]);
             }
         }
 
         // Liscezza: differenze terze del poligono, P[i+3] - 3 P[i+2] + 3 P[i+1] - P[i].
-        for (int i = 0; i + 3 < base_.Length; i++)
+        for (int i = 0; i + 3 < poligonoBase.Length; i++)
         {
-            Vector3d differenzaBase = DifferenzaTerza(base_[i], base_[i + 1], base_[i + 2], base_[i + 3]);
-            Vector3d[] colonne = [.. direzioni.Select(g => g[i + 3] - 3.0 * g[i + 2] + 3.0 * g[i + 1] - g[i])];
-            for (int c = 0; c < 3; c++)
+            Vector3d differenzaBase = DifferenzaTerza(poligonoBase[i], poligonoBase[i + 1], poligonoBase[i + 2], poligonoBase[i + 3]);
+            Vector3d[] colonne = [.. direzioni.Select(direzione => direzione[i + 3] - 3.0 * direzione[i + 2] + 3.0 * direzione[i + 1] - direzione[i])];
+            for (int coordinata = 0; coordinata < 3; coordinata++)
             {
-                righe.Add([pesoLiscezza * colonne[0][c], pesoLiscezza * colonne[1][c], pesoLiscezza * colonne[2][c], pesoLiscezza * colonne[3][c]]);
-                termini.Add(-pesoLiscezza * differenzaBase[c]);
+                righe.Add([pesoLiscezza * colonne[0][coordinata], pesoLiscezza * colonne[1][coordinata], pesoLiscezza * colonne[2][coordinata], pesoLiscezza * colonne[3][coordinata]]);
+                termini.Add(-pesoLiscezza * differenzaBase[coordinata]);
             }
         }
 
         double[,] normale = new double[4, 4];
+        // Equazioni normali: normale = A^T A, noto = A^T r, sommate riga per riga.
         double[] noto = new double[4];
-        for (int r = 0; r < righe.Count; r++)
+        for (int riga = 0; riga < righe.Count; riga++)
         {
             for (int j = 0; j < 4; j++)
             {
-                noto[j] += righe[r][j] * termini[r];
+                noto[j] += righe[riga][j] * termini[riga];
                 for (int k = 0; k < 4; k++)
-                    normale[j, k] += righe[r][j] * righe[r][k];
+                    normale[j, k] += righe[riga][j] * righe[riga][k];
             }
         }
 
         return RisolviSistemaLineare(normale, noto);
     }
+
+    #endregion
+
+    #region Controllo della forma del raccordo
 
     /// <summary>
     /// Controlli di forma: curvatura sempre dello stesso verso, senza tratti piatti ne picchi,
@@ -748,8 +766,8 @@ public static partial class RicostruttoreProfilo
         Vector3d tangentePrecedente = Vector3d.Unset;
         for (int i = 0; i <= CampioniRaccordo; i++)
         {
-            double t = raccordo.Domain.ParameterAt((double)i / CampioniRaccordo);
-            Vector3d[] derivate = raccordo.DerivativeAt(t, 2);
+            double parametro = raccordo.Domain.ParameterAt((double)i / CampioniRaccordo);
+            Vector3d[] derivate = raccordo.DerivativeAt(parametro, 2);
             double velocita = derivate[1].Length;
             if (velocita <= RhinoMath.ZeroTolerance)
                 return false;
@@ -795,17 +813,20 @@ public static partial class RicostruttoreProfilo
         return angolo < 0.0 ? angolo + 2.0 * Math.PI : angolo;
     }
 
-    #region Utilita della Bezier
+    #endregion
 
-    /// <summary>Polinomi di Bernstein di grado n in t: i pesi dei punti di controllo.</summary>
-    private static double[] Bernstein(int n, double t)
+    #region Polinomi di Bernstein, parametri sulla spezzata e sistema lineare
+
+    /// <summary>Polinomi di Bernstein di grado e parametro dati: i pesi dei punti di controllo.</summary>
+    private static double[] Bernstein(int grado, double parametro)
     {
-        double[] b = new double[n + 1];
-        for (int i = 0; i <= n; i++)
-            b[i] = Binomiale(n, i) * Math.Pow(1.0 - t, n - i) * Math.Pow(t, i);
-        return b;
+        double[] polinomi = new double[grado + 1];
+        for (int i = 0; i <= grado; i++)
+            polinomi[i] = Binomiale(grado, i) * Math.Pow(1.0 - parametro, grado - i) * Math.Pow(parametro, i);
+        return polinomi;
     }
 
+    /// <summary>Coefficiente binomiale "n su k".</summary>
     private static double Binomiale(int n, int k)
     {
         double risultato = 1.0;
@@ -814,6 +835,7 @@ public static partial class RicostruttoreProfilo
         return risultato;
     }
 
+    /// <summary>Somma pesata di punti: il punto della Bezier, se i pesi sono i polinomi di Bernstein.</summary>
     private static Point3d Combina(double[] pesi, Point3d[] punti)
     {
         Point3d somma = Point3d.Origin;
@@ -822,6 +844,7 @@ public static partial class RicostruttoreProfilo
         return somma;
     }
 
+    /// <summary>Somma pesata di vettori.</summary>
     private static Vector3d CombinaVettori(double[] pesi, Vector3d[] vettori)
     {
         Vector3d somma = Vector3d.Zero;
@@ -830,6 +853,7 @@ public static partial class RicostruttoreProfilo
         return somma;
     }
 
+    /// <summary>Differenza terza di quattro punti consecutivi: P3 - 3 P2 + 3 P1 - P0.</summary>
     private static Vector3d DifferenzaTerza(Point3d p0, Point3d p1, Point3d p2, Point3d p3) =>
         (p3 - p0) + 3.0 * (p1 - p2);
 
@@ -851,12 +875,12 @@ public static partial class RicostruttoreProfilo
         double migliore = 0.0, distanzaMinima = double.MaxValue;
         for (int i = 0; i <= CampioniRaccordo; i++)
         {
-            double t = (double)i / CampioniRaccordo;
-            double distanza = Combina(Bernstein(GradoRaccordo, t), poligono).DistanceToSquared(punto);
+            double parametro = (double)i / CampioniRaccordo;
+            double distanza = Combina(Bernstein(GradoRaccordo, parametro), poligono).DistanceToSquared(punto);
             if (distanza < distanzaMinima)
             {
                 distanzaMinima = distanza;
-                migliore = t;
+                migliore = parametro;
             }
         }
         return migliore;
@@ -865,57 +889,57 @@ public static partial class RicostruttoreProfilo
     /// <summary>Sistema lineare quadrato con l'eliminazione di Gauss e pivot parziale; null se singolare.</summary>
     private static double[]? RisolviSistemaLineare(double[,] matrice, double[] noto)
     {
-        int n = noto.Length;
-        double[,] a = (double[,])matrice.Clone();
-        double[] b = (double[])noto.Clone();
+        int dimensione = noto.Length;
+        double[,] coefficienti = (double[,])matrice.Clone();
+        double[] termini = (double[])noto.Clone();
 
         double scala = 0.0;
-        for (int i = 0; i < n; i++)
-            scala = Math.Max(scala, Math.Abs(a[i, i]));
+        for (int i = 0; i < dimensione; i++)
+            scala = Math.Max(scala, Math.Abs(coefficienti[i, i]));
         if (scala <= 0.0)
             return null;
 
-        for (int colonna = 0; colonna < n; colonna++)
+        // Eliminazione: su ogni colonna si porta il pivot piu grande e si azzerano le righe sotto.
+        for (int colonna = 0; colonna < dimensione; colonna++)
         {
             int pivot = colonna;
-            for (int r = colonna + 1; r < n; r++)
-                if (Math.Abs(a[r, colonna]) > Math.Abs(a[pivot, colonna]))
-                    pivot = r;
-            if (Math.Abs(a[pivot, colonna]) <= 1e-14 * scala)
+            for (int riga = colonna + 1; riga < dimensione; riga++)
+                if (Math.Abs(coefficienti[riga, colonna]) > Math.Abs(coefficienti[pivot, colonna]))
+                    pivot = riga;
+            if (Math.Abs(coefficienti[pivot, colonna]) <= 1e-14 * scala)
                 return null;
 
             if (pivot != colonna)
             {
-                for (int k = 0; k < n; k++)
-                    (a[colonna, k], a[pivot, k]) = (a[pivot, k], a[colonna, k]);
-                (b[colonna], b[pivot]) = (b[pivot], b[colonna]);
+                for (int k = 0; k < dimensione; k++)
+                    (coefficienti[colonna, k], coefficienti[pivot, k]) = (coefficienti[pivot, k], coefficienti[colonna, k]);
+                (termini[colonna], termini[pivot]) = (termini[pivot], termini[colonna]);
             }
 
-            for (int r = colonna + 1; r < n; r++)
+            for (int riga = colonna + 1; riga < dimensione; riga++)
             {
-                double fattore = a[r, colonna] / a[colonna, colonna];
-                for (int k = colonna; k < n; k++)
-                    a[r, k] -= fattore * a[colonna, k];
-                b[r] -= fattore * b[colonna];
+                double fattore = coefficienti[riga, colonna] / coefficienti[colonna, colonna];
+                for (int k = colonna; k < dimensione; k++)
+                    coefficienti[riga, k] -= fattore * coefficienti[colonna, k];
+                termini[riga] -= fattore * termini[colonna];
             }
         }
 
-        double[] x = new double[n];
-        for (int r = n - 1; r >= 0; r--)
+        // Sostituzione all'indietro, dall'ultima incognita alla prima.
+        double[] soluzione = new double[dimensione];
+        for (int riga = dimensione - 1; riga >= 0; riga--)
         {
-            double somma = b[r];
-            for (int k = r + 1; k < n; k++)
-                somma -= a[r, k] * x[k];
-            x[r] = somma / a[r, r];
+            double somma = termini[riga];
+            for (int k = riga + 1; k < dimensione; k++)
+                somma -= coefficienti[riga, k] * soluzione[k];
+            soluzione[riga] = somma / coefficienti[riga, riga];
         }
-        return x;
+        return soluzione;
     }
 
     #endregion
 
-    #endregion
-
-    #region Naso al bordo d'entrata
+    #region Parametri e tipi del naso tondo al bordo d'entrata
 
     /// <summary>Grado delle Bezier del naso: 8 punti di controllo, 4 per estremo.</summary>
     private const int GradoRaccordo = 7;
@@ -948,6 +972,7 @@ public static partial class RicostruttoreProfilo
     /// <param name="Normale">Normale unitaria al LE, dal LE verso il centro del cerchio.</param>
     private readonly record struct CerchioBordoEntrata(Point3d BordoEntrata, double Raggio, Vector3d Tangente, Vector3d Normale)
     {
+        /// <summary>Curvatura del naso al bordo d'entrata.</summary>
         public double Curvatura => 1.0 / Raggio;
     }
 
@@ -960,6 +985,10 @@ public static partial class RicostruttoreProfilo
     /// <param name="Scarto">Distanza massima dai punti tolti, in unita modello.</param>
     /// <param name="PiccoRelativo">Curvatura massima del mezzo naso divisa per quella del LE.</param>
     private readonly record struct MezzoNaso(NurbsCurve Curva, double BulgeRamo, double BulgeNaso, double Scarto, double PiccoRelativo);
+
+    #endregion
+
+    #region Stima del cerchio del bordo d'entrata
 
     /// <summary>
     /// Stima il cerchio del bordo d'entrata dai punti del file.
@@ -1017,38 +1046,42 @@ public static partial class RicostruttoreProfilo
     }
 
     /// <summary>Risolve un sistema 3x3 con la regola di Cramer. Falso se la matrice e singolare.</summary>
-    private static bool RisolviSistema3x3(double[,] m, double[] t, out double x, out double y, out double z)
+    private static bool RisolviSistema3x3(double[,] matrice, double[] termini, out double x, out double y, out double z)
     {
         static double Determinante(double a, double b, double c, double d, double e, double f, double g, double h, double i) =>
             a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g);
 
-        double det = Determinante(m[0, 0], m[0, 1], m[0, 2], m[1, 0], m[1, 1], m[1, 2], m[2, 0], m[2, 1], m[2, 2]);
+        double determinante = Determinante(matrice[0, 0], matrice[0, 1], matrice[0, 2], matrice[1, 0], matrice[1, 1], matrice[1, 2], matrice[2, 0], matrice[2, 1], matrice[2, 2]);
         x = y = z = 0.0;
-        if (Math.Abs(det) <= RhinoMath.ZeroTolerance)
+        if (Math.Abs(determinante) <= RhinoMath.ZeroTolerance)
             return false;
 
-        // Cramer: ogni incognita e il determinante con la sua colonna sostituita dai termini noti, diviso det.
-        x = Determinante(t[0], m[0, 1], m[0, 2], t[1], m[1, 1], m[1, 2], t[2], m[2, 1], m[2, 2]) / det;
-        y = Determinante(m[0, 0], t[0], m[0, 2], m[1, 0], t[1], m[1, 2], m[2, 0], t[2], m[2, 2]) / det;
-        z = Determinante(m[0, 0], m[0, 1], t[0], m[1, 0], m[1, 1], t[1], m[2, 0], m[2, 1], t[2]) / det;
+        // Cramer: ogni incognita e il determinante con la sua colonna sostituita dai termini noti, diviso quello della matrice.
+        x = Determinante(termini[0], matrice[0, 1], matrice[0, 2], termini[1], matrice[1, 1], matrice[1, 2], termini[2], matrice[2, 1], matrice[2, 2]) / determinante;
+        y = Determinante(matrice[0, 0], termini[0], matrice[0, 2], matrice[1, 0], termini[1], matrice[1, 2], matrice[2, 0], termini[2], matrice[2, 2]) / determinante;
+        z = Determinante(matrice[0, 0], matrice[0, 1], termini[0], matrice[1, 0], matrice[1, 1], termini[1], matrice[2, 0], matrice[2, 1], termini[2]) / determinante;
         return true;
     }
+
+    #endregion
+
+    #region Scelta del mezzo naso
 
     /// <summary>
     /// Come <see cref="ScegliMezzoNaso"/>, ma se il bulge manuale non da un naso valido ripiega sull'automatico.
     /// </summary>
     /// <remarks>Mette <paramref name="manualeScartato"/> a vero quando ripiega, per l'avviso all'utente.</remarks>
     private static MezzoNaso? ScegliMezzoNasoConRipiego(
-        Point3d inizio, Vector3d d1, Vector3d d2, Vector3d d3,
+        Point3d inizio, Vector3d derivataPrima, Vector3d derivataSeconda, Vector3d derivataTerza,
         CerchioBordoEntrata cerchio, Vector3d tangenteArrivo, List<Point3d> puntiTolti,
         double bulgeRichiesto, ref bool manualeScartato)
     {
-        MezzoNaso? mezzo = ScegliMezzoNaso(inizio, d1, d2, d3, cerchio, tangenteArrivo, puntiTolti, bulgeRichiesto);
+        MezzoNaso? mezzo = ScegliMezzoNaso(inizio, derivataPrima, derivataSeconda, derivataTerza, cerchio, tangenteArrivo, puntiTolti, bulgeRichiesto);
         if (mezzo is not null || bulgeRichiesto <= 0.0)
             return mezzo;
 
         manualeScartato = true;
-        return ScegliMezzoNaso(inizio, d1, d2, d3, cerchio, tangenteArrivo, puntiTolti, 0.0);
+        return ScegliMezzoNaso(inizio, derivataPrima, derivataSeconda, derivataTerza, cerchio, tangenteArrivo, puntiTolti, 0.0);
     }
 
     /// <summary>
@@ -1063,11 +1096,11 @@ public static partial class RicostruttoreProfilo
     /// Fra i validi vince lo scarto minore dai punti tolti; a parita, il picco piu basso.
     /// </remarks>
     private static MezzoNaso? ScegliMezzoNaso(
-        Point3d inizio, Vector3d d1, Vector3d d2, Vector3d d3,
+        Point3d inizio, Vector3d derivataPrima, Vector3d derivataSeconda, Vector3d derivataTerza,
         CerchioBordoEntrata cerchio, Vector3d tangenteArrivo, List<Point3d> puntiTolti, double bulgeRamoRichiesto)
     {
         double distanza = inizio.DistanceTo(cerchio.BordoEntrata);
-        double velocitaRamo = d1.Length;
+        double velocitaRamo = derivataPrima.Length;
         if (distanza <= RhinoMath.ZeroTolerance || velocitaRamo <= RhinoMath.ZeroTolerance)
             return null;
 
@@ -1081,7 +1114,7 @@ public static partial class RicostruttoreProfilo
             foreach (double bulgeNaso in BulgeCandidati)
             {
                 // lambda e mu sono le scale delle riparametrizzazioni ai due estremi: la
-                // velocita all'inizio vale bulgeRamo * d, quella all'arrivo bulgeNaso * d.
+                // velocita all'inizio vale bulgeRamo * distanza, quella all'arrivo bulgeNaso * distanza.
                 double lambda = bulgeRamo * distanza / velocitaRamo;
                 double mu = bulgeNaso * distanza;
                 double kappa = cerchio.Curvatura;
@@ -1092,7 +1125,7 @@ public static partial class RicostruttoreProfilo
                 //   C''  = mu^2 kappa N
                 //   C''' = -mu^3 kappa^2 T
                 NurbsCurve? curva = CreaBezierG3(
-                    inizio, lambda * d1, lambda * lambda * d2, lambda * lambda * lambda * d3,
+                    inizio, lambda * derivataPrima, lambda * lambda * derivataSeconda, lambda * lambda * lambda * derivataTerza,
                     cerchio.BordoEntrata,
                     mu * tangenteArrivo,
                     mu * mu * kappa * cerchio.Normale,
@@ -1119,6 +1152,10 @@ public static partial class RicostruttoreProfilo
             || (Math.Abs(nuovo.Scarto - attuale.Scarto) <= RhinoMath.SqrtEpsilon && nuovo.PiccoRelativo < attuale.PiccoRelativo);
     }
 
+    #endregion
+
+    #region Picco di curvatura e costruzione della Bezier G3
+
     /// <summary>
     /// Curvatura massima della curva, oppure null se la curvatura cambia segno.
     /// </summary>
@@ -1132,15 +1169,15 @@ public static partial class RicostruttoreProfilo
         double[] curvature = new double[CampioniMezzoNaso + 1];
         for (int i = 0; i <= CampioniMezzoNaso; i++)
         {
-            double t = curva.Domain.ParameterAt((double)i / CampioniMezzoNaso);
-            Vector3d vettoreCurvatura = curva.CurvatureAt(t);
-            double segno = Math.Sign(Vector3d.CrossProduct(curva.TangentAt(t), vettoreCurvatura).X);
+            double parametro = curva.Domain.ParameterAt((double)i / CampioniMezzoNaso);
+            Vector3d vettoreCurvatura = curva.CurvatureAt(parametro);
+            double segno = Math.Sign(Vector3d.CrossProduct(curva.TangentAt(parametro), vettoreCurvatura).X);
             curvature[i] = segno * vettoreCurvatura.Length;
         }
 
-        double picco = curvature.Max(k => Math.Abs(k));
+        double picco = curvature.Max(curvatura => Math.Abs(curvatura));
         double sogliaZero = 1e-6 * picco;
-        bool senzaFlessi = curvature.All(k => Math.Abs(k) <= sogliaZero || Math.Sign(k) == segnoAtteso);
+        bool senzaFlessi = curvature.All(curvatura => Math.Abs(curvatura) <= sogliaZero || Math.Sign(curvatura) == segnoAtteso);
         return senzaFlessi ? picco : null;
     }
 
@@ -1178,6 +1215,7 @@ public static partial class RicostruttoreProfilo
         Point3d fine, Vector3d e1, Vector3d e2, Vector3d e3)
     {
         const int n = GradoRaccordo;
+        // Fattori delle derivate 1a, 2a e 3a di una Bezier di grado n.
         const double k1 = n, k2 = n * (n - 1), k3 = n * (n - 1) * (n - 2);
 
         Point3d p0 = inizio;
@@ -1262,7 +1300,7 @@ public static partial class RicostruttoreProfilo
 
     #endregion
 
-    #region Misure di qualita
+    #region Bordo d'entrata, scostamenti e ondulazioni della curva ricostruita
 
     /// <summary>
     /// Punto della curva piu lontano da un punto dato: il bordo d'entrata, se il punto e il TE.
@@ -1288,19 +1326,19 @@ public static partial class RicostruttoreProfilo
         }
 
         // Sezione aurea: restringe l'intervallo tenendo la parte con il punto piu lontano.
-        double a = curva.Domain.ParameterAt(Math.Max(0, migliore - 1) / (double)campioni);
-        double b = curva.Domain.ParameterAt(Math.Min(campioni, migliore + 1) / (double)campioni);
+        double inizioIntervallo = curva.Domain.ParameterAt(Math.Max(0, migliore - 1) / (double)campioni);
+        double fineIntervallo = curva.Domain.ParameterAt(Math.Min(campioni, migliore + 1) / (double)campioni);
         double rapporto = (Math.Sqrt(5.0) - 1.0) / 2.0;
         for (int iterazione = 0; iterazione < 60; iterazione++)
         {
-            double c = b - rapporto * (b - a);
-            double d = a + rapporto * (b - a);
-            if (curva.PointAt(c).DistanceToSquared(riferimento) > curva.PointAt(d).DistanceToSquared(riferimento))
-                b = d;
+            double internoSinistro = fineIntervallo - rapporto * (fineIntervallo - inizioIntervallo);
+            double internoDestro = inizioIntervallo + rapporto * (fineIntervallo - inizioIntervallo);
+            if (curva.PointAt(internoSinistro).DistanceToSquared(riferimento) > curva.PointAt(internoDestro).DistanceToSquared(riferimento))
+                fineIntervallo = internoDestro;
             else
-                a = c;
+                inizioIntervallo = internoSinistro;
         }
-        return curva.PointAt(0.5 * (a + b));
+        return curva.PointAt(0.5 * (inizioIntervallo + fineIntervallo));
     }
 
     /// <summary>
@@ -1348,19 +1386,19 @@ public static partial class RicostruttoreProfilo
         if (parametri is null || parametri.Length < 3)
             return 0;
 
-        double[] curvatura = [.. parametri.Select(t =>
+        double[] curvatura = [.. parametri.Select(parametro =>
         {
-            Vector3d vettoreCurvatura = curva.CurvatureAt(t);
+            Vector3d vettoreCurvatura = curva.CurvatureAt(parametro);
             // Il profilo sta nel piano YZ: il prodotto vettoriale tangente x curvatura e
             // lungo X. La curvatura e positiva quando la curva gira in senso antiorario
             // guardando il profilo con il LE a sinistra e il dorso in alto (la mappa
             // x -> Y, y -> Z porta la normale del disegno, x per y, su +X).
-            double segno = Math.Sign(Vector3d.CrossProduct(curva.TangentAt(t), vettoreCurvatura).X);
+            double segno = Math.Sign(Vector3d.CrossProduct(curva.TangentAt(parametro), vettoreCurvatura).X);
             return segno * vettoreCurvatura.Length;
         })];
 
         double[] variazioni = [.. curvatura.Zip(curvatura.Skip(1), (prima, dopo) => dopo - prima)];
-        double soglia = 1e-3 * variazioni.Max(v => Math.Abs(v));
+        double soglia = 1e-3 * variazioni.Max(variazione => Math.Abs(variazione));
 
         int cambi = 0;
         int segnoPrecedente = 0;
@@ -1380,7 +1418,7 @@ public static partial class RicostruttoreProfilo
 
     #endregion
 
-    #region Esportazione .dat
+    #region Punti per l'esportazione .dat
 
     /// <summary>
     /// Punti sulla curva ricostruita, in ordine Selig (TE -> estradosso -> LE -> intradosso -> TE),

@@ -12,7 +12,7 @@ namespace AirCoDe.Componenti;
 /// Legge un parametro dal master dati Excel di AirCoDe.
 /// </summary>
 /// <remarks>
-/// Input: percorso del workbook .xlsx e codice stabile del parametro nel foglio 02_PARAMETRI.
+/// Input: percorso del file Excel .xlsx e codice stabile del parametro nel foglio 02_PARAMETRI.
 /// Output: codice, descrizione, valore testuale e numerico, formula, unita, tipo, revisione,
 /// uso e note. La lettura del file e la mappatura della riga restano in AirCoDe.Aeronautica:
 /// qui c'e solo il cablaggio dei parametri.
@@ -20,15 +20,21 @@ namespace AirCoDe.Componenti;
 [IoId("7c8f8d52-17f9-4c80-81f3-38402e64064e")]
 public sealed class LeggiParametro_Component : ComponenteAirCoDe
 {
+    #region Creazione, lettura da file e icona del componente
+
     public LeggiParametro_Component()
         : base("Leggi Parametro", "Legge un parametro dal master dati Excel AirCoDe.", "Data")
     {
     }
 
-    public LeggiParametro_Component(IReader reader) : base(reader) { }
+    public LeggiParametro_Component(IReader lettore) : base(lettore) { }
 
     /// <inheritdoc />
     protected override string NomeIcona => "master-leggi.png";
+
+    #endregion
+
+    #region Ingressi e uscite del componente
 
     /// <inheritdoc />
     protected override void AddInputs(InputAdder inputs)
@@ -54,23 +60,27 @@ public sealed class LeggiParametro_Component : ComponenteAirCoDe
         /* 9 */ outputs.AddText("Notes", "Notes", "Note del parametro.");
     }
 
+    #endregion
+
+    #region Lettura del parametro dal master dati
+
     /// <inheritdoc />
     protected override void Esegui(IDataAccess accesso, IDiagnostica diagnostica, CancellationToken annullamento)
     {
-        if (!accesso.GetItem(0, out string percorsoWorkbook))
+        if (!accesso.GetItem(0, out string percorsoMaster))
             return;
 
         if (!accesso.GetItem(1, out string codiceParametro))
             return;
 
-        if (!GuardiaMasterDati.ProvaValidaAccesso(percorsoWorkbook, codiceParametro, diagnostica))
+        if (!GuardiaMasterDati.ProvaValidaAccesso(percorsoMaster, codiceParametro, diagnostica))
             return;
 
         ParametroAeronautico parametro;
 
         try
         {
-            parametro = new LettoreMasterDatiExcel().LeggiParametro(percorsoWorkbook, codiceParametro);
+            parametro = new LettoreMasterDatiExcel().LeggiParametro(percorsoMaster, codiceParametro);
         }
         catch (Exception eccezione)
             when (eccezione is IOException or InvalidDataException or KeyNotFoundException or ArgumentException)
@@ -93,4 +103,6 @@ public sealed class LeggiParametro_Component : ComponenteAirCoDe
         accesso.SetItem(8, parametro.UsatoDa);
         accesso.SetItem(9, parametro.Note);
     }
+
+    #endregion
 }

@@ -20,6 +20,8 @@ namespace AirCoDe.Componenti;
 [IoId("b5cd7ae4-8064-4a49-961a-b92801148e50")]
 public sealed class Skin_Component : ComponenteAirCoDe
 {
+    #region Nome, descrizione e icona del componente
+
     public Skin_Component()
         : base(
             "Skin",
@@ -28,10 +30,14 @@ public sealed class Skin_Component : ComponenteAirCoDe
     {
     }
 
-    public Skin_Component(IReader reader) : base(reader) { }
+    public Skin_Component(IReader lettore) : base(lettore) { }
 
     /// <inheritdoc />
     protected override string NomeIcona => "ala.png";
+
+    #endregion
+
+    #region Ingressi e uscite del componente
 
     /// <inheritdoc />
     protected override void AddInputs(InputAdder inputs)
@@ -55,6 +61,10 @@ public sealed class Skin_Component : ComponenteAirCoDe
     {
         /* 0 */ outputs.AddGeneric("Skin", "Skin", "The skin, for the Skins input of Wood Wing Structure.\n(Il rivestimento, per l'ingresso Skins di Wood Wing Structure.)");
     }
+
+    #endregion
+
+    #region Rivestimento e sua massa per unita di superficie
 
     /// <inheritdoc />
     protected override void Esegui(IDataAccess accesso, IDiagnostica diagnostica, CancellationToken annullamento)
@@ -94,4 +104,6 @@ public sealed class Skin_Component : ComponenteAirCoDe
 
         accesso.SetItem(0, rivestimento);
     }
+
+    #endregion
 }

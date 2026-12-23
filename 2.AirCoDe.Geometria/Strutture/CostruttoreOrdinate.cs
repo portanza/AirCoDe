@@ -28,7 +28,7 @@ public sealed record ParametriOrdinate(
 /// </remarks>
 public static class CostruttoreOrdinate
 {
-    #region Costruzione
+    #region Ordinate dal naso alla coda
 
     /// <summary>Le ordinate dal naso alla coda, o null se la superficie non va bene (spiegato in diagnostica).</summary>
     public static IReadOnlyList<PezzoStrutturale>? Costruisci(Brep corpo, ParametriOrdinate ordinate, double tolleranza, IDiagnostica diagnostica)
@@ -83,7 +83,7 @@ public static class CostruttoreOrdinate
 
     #endregion
 
-    #region Una ordinata
+    #region Solido di una ordinata: contorno e foro dell'anello
 
     /// <summary>
     /// Il solido di una ordinata con il piano medio a quota y.
@@ -99,13 +99,13 @@ public static class CostruttoreOrdinate
     {
         piena = true;
         stretta = false;
-        double mezzo = 0.45 * ordinate.Spessore;
-        Curve? davanti = CostruttoreFusoliera.Taglio(corpo, y - mezzo, tolleranza, diagnostica);
-        Curve? dietro = CostruttoreFusoliera.Taglio(corpo, y + mezzo, tolleranza, diagnostica);
+        double mezzaDistanza = 0.45 * ordinate.Spessore;
+        Curve? davanti = CostruttoreFusoliera.Taglio(corpo, y - mezzaDistanza, tolleranza, diagnostica);
+        Curve? dietro = CostruttoreFusoliera.Taglio(corpo, y + mezzaDistanza, tolleranza, diagnostica);
         if (davanti is null || dietro is null)
             return null;
 
-        (Curve contorno, double quota) = Area(davanti) <= Area(dietro) ? (davanti, y - mezzo) : (dietro, y + mezzo);
+        (Curve contorno, double quota) = Area(davanti) <= Area(dietro) ? (davanti, y - mezzaDistanza) : (dietro, y + mezzaDistanza);
         double inizio = y - 0.5 * ordinate.Spessore;
         contorno.Translate(0.0, inizio - quota, 0.0);
 
@@ -119,8 +119,8 @@ public static class CostruttoreOrdinate
         if (piane is not [{ Faces.Count: 1 } lastra])
             return null;
 
-        Point3d base_ = new(0.0, inizio, 0.0);
-        Brep? solido = lastra.Faces[0].CreateExtrusion(new LineCurve(base_, base_ + Vector3d.YAxis * ordinate.Spessore), true);
+        Point3d puntoBase = new(0.0, inizio, 0.0);
+        Brep? solido = lastra.Faces[0].CreateExtrusion(new LineCurve(puntoBase, puntoBase + Vector3d.YAxis * ordinate.Spessore), true);
         if (solido is null || !solido.IsSolid)
             return null;
         if (solido.SolidOrientation == BrepSolidOrientation.Inward)
@@ -158,10 +158,11 @@ public static class CostruttoreOrdinate
 
         return [];
 
-        bool Distante(Curve curva) => curva.DivideByCount(24, true) is { } parametri && parametri.All(t =>
-            contorno.ClosestPoint(curva.PointAt(t), out double vicino) && contorno.PointAt(vicino).DistanceTo(curva.PointAt(t)) > 0.95 * larghezza - tolleranza);
+        bool Distante(Curve curva) => curva.DivideByCount(24, true) is { } parametri && parametri.All(parametro =>
+            contorno.ClosestPoint(curva.PointAt(parametro), out double vicino) && contorno.PointAt(vicino).DistanceTo(curva.PointAt(parametro)) > 0.95 * larghezza - tolleranza);
     }
 
+    /// <summary>Area racchiusa da una curva piana e chiusa; 0 se non si puo calcolare.</summary>
     private static double Area(Curve curva) => AreaMassProperties.Compute(curva)?.Area ?? 0.0;
 
     #endregion

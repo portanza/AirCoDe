@@ -30,6 +30,8 @@ namespace AirCoDe.Componenti;
 [IoId("6a33c6da-700b-45bb-a25d-a2ecbb9d7bfa")]
 public sealed class Fuselage_Component : ComponenteAirCoDe
 {
+    #region Nome, descrizione e icona del componente
+
     public Fuselage_Component()
         : base(
             "Fuselage",
@@ -40,13 +42,17 @@ public sealed class Fuselage_Component : ComponenteAirCoDe
         Threading = ThreadingState.MultiThreaded;
     }
 
-    public Fuselage_Component(IReader reader) : base(reader)
+    public Fuselage_Component(IReader lettore) : base(lettore)
     {
         Threading = ThreadingState.MultiThreaded;
     }
 
     /// <inheritdoc />
     protected override string NomeIcona => "fusoliera.png";
+
+    #endregion
+
+    #region Ingressi e uscite del componente
 
     /// <inheritdoc />
     protected override void AddInputs(InputAdder inputs)
@@ -81,10 +87,14 @@ public sealed class Fuselage_Component : ComponenteAirCoDe
             "Source, frontal area, estimated wetted area, one line per section.\n(Origine, area frontale, superficie bagnata stimata, una riga per sezione.)", Access.Twig);
     }
 
+    #endregion
+
+    #region Fusoliera: dalla superficie o dalle curve alle sezioni
+
     /// <inheritdoc />
     protected override void Esegui(IDataAccess accesso, IDiagnostica diagnostica, CancellationToken annullamento)
     {
-        #region Ingressi
+        #region Lettura del nome e della superficie, o delle curve di sezione
 
         if (!accesso.GetItem(0, out string nome) || string.IsNullOrWhiteSpace(nome))
         {
@@ -93,12 +103,12 @@ public sealed class Fuselage_Component : ComponenteAirCoDe
         }
         nome = nome.Trim();
 
-        object? datoCorpo = accesso.GetIPear(1, out IPear perCorpo) ? perCorpo?.Item : null;
+        object? datoCorpo = accesso.GetIPear(1, out IPear letturaCorpo) ? letturaCorpo?.Item : null;
         bool conCorpo = datoCorpo is not null;
-        Curve[] curve = accesso.GetIPears(2, out IPear[] perCurve) && perCurve is not null
-            ? [.. perCurve.Select(dato => ComeCurva(dato?.Item)).Where(curva => curva is not null).Select(curva => curva!)]
+        Curve[] curve = accesso.GetIPears(2, out IPear[] lettureCurve) && lettureCurve is not null
+            ? [.. lettureCurve.Select(dato => ComeCurva(dato?.Item)).Where(curva => curva is not null).Select(curva => curva!)]
             : [];
-        int scartate = perCurve is null ? 0 : perCurve.Count(dato => dato?.Item is not null) - curve.Length;
+        int scartate = lettureCurve is null ? 0 : lettureCurve.Count(dato => dato?.Item is not null) - curve.Length;
         accesso.GetItem(3, out int stazioni);
         accesso.GetItem(4, out int puntiSezione);
 
@@ -152,7 +162,7 @@ public sealed class Fuselage_Component : ComponenteAirCoDe
 
         #endregion
 
-        #region Uscite
+        #region Sezioni disegnate, ingombri e diario in uscita
 
         CaratteristicheFusoliera caratteristiche = CaratteristicheFusoliera.Calcola(fusoliera);
 
@@ -161,7 +171,7 @@ public sealed class Fuselage_Component : ComponenteAirCoDe
         Curve[] disegno = [.. CostruttoreFusoliera.CurveSezioni(fusoliera)];
         foreach (Curve curva in disegno)
             curva.Transform(inDocumento);
-        MetaData[] perSezione = [.. fusoliera.Sezioni.Where(sezione => !sezione.Degenere).Select(sezione => DatiAggiuntivi.Da(
+        MetaData[] datiPerSezione = [.. fusoliera.Sezioni.Where(sezione => !sezione.Degenere).Select(sezione => DatiAggiuntivi.Da(
             ("stazione", sezione.Stazione),
             ("larghezza", sezione.Larghezza),
             ("altezza", sezione.Altezza),
@@ -173,7 +183,7 @@ public sealed class Fuselage_Component : ComponenteAirCoDe
             : $"  x {sezione.Stazione,7:0.000} m  {sezione.Larghezza:0.000} x {sezione.Altezza:0.000} m  {sezione.Area:0.0000} m2"));
 
         accesso.SetItem(0, fusoliera);
-        accesso.SetTwig(1, disegno, perSezione, null);
+        accesso.SetTwig(1, disegno, datiPerSezione, null);
         accesso.SetItem(2, caratteristiche.Lunghezza);
         accesso.SetItem(3, caratteristiche.LarghezzaMassima);
         accesso.SetItem(4, caratteristiche.AltezzaMassima);
@@ -183,7 +193,9 @@ public sealed class Fuselage_Component : ComponenteAirCoDe
         #endregion
     }
 
-    #region Conversioni dei dati in ingresso
+    #endregion
+
+    #region Curve di sezione dai dati in ingresso
 
     /// <summary>Copia del dato in ingresso come curva (anche da polilinea, cerchio, ellisse); null se non e una curva.</summary>
     private static Curve? ComeCurva(object? dato) => dato switch

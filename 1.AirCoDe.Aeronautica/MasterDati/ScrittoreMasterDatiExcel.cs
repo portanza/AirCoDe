@@ -16,9 +16,15 @@ namespace AirCoDe.Aeronautica.MasterDati;
 /// </remarks>
 public sealed class ScrittoreMasterDatiExcel
 {
-    private static readonly XNamespace RelNs = "http://schemas.openxmlformats.org/package/2006/relationships";
-    private static readonly XNamespace MainNs = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
-    private static readonly XNamespace DocumentRelNs = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+    #region Spazi dei nomi OpenXML
+
+    private static readonly XNamespace SpazioNomiRelazioni = "http://schemas.openxmlformats.org/package/2006/relationships";
+    private static readonly XNamespace SpazioNomiPrincipale = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+    private static readonly XNamespace SpazioNomiRelazioniDocumento = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+
+    #endregion
+
+    #region Scrittura sicura del workbook
 
     /// <summary>
     /// Applica a un foglio del workbook l'insieme di valori richiesto.
@@ -65,6 +71,10 @@ public sealed class ScrittoreMasterDatiExcel
         File.Replace(percorsoTemporaneo, percorsoDestinazione, destinationBackupFileName: null);
     }
 
+    #endregion
+
+    #region Aggiornamento dell'XML del foglio
+
     /// <summary>
     /// Riscrive l'XML di un foglio applicando i valori richiesti.
     /// </summary>
@@ -73,14 +83,14 @@ public sealed class ScrittoreMasterDatiExcel
         using ZipArchive archivio = ZipFile.Open(percorsoWorkbook, ZipArchiveMode.Update);
 
         string percorsoFoglio = TrovaPercorsoFoglio(archivio, nomeFoglio);
-        ZipArchiveEntry entry = archivio.GetEntry(percorsoFoglio)
+        ZipArchiveEntry voceFoglio = archivio.GetEntry(percorsoFoglio)
             ?? throw new InvalidDataException($"Il workbook non contiene il foglio richiesto: {percorsoFoglio}");
 
         XDocument documento;
-        using (Stream lettura = entry.Open())
+        using (Stream lettura = voceFoglio.Open())
             documento = XDocument.Load(lettura);
 
-        XElement datiFoglio = documento.Root?.Element(MainNs + "sheetData")
+        XElement datiFoglio = documento.Root?.Element(SpazioNomiPrincipale + "sheetData")
             ?? throw new InvalidDataException($"Il foglio {nomeFoglio} non contiene sheetData.");
 
         foreach (CellaDaScrivere cella in celle)
@@ -90,9 +100,9 @@ public sealed class ScrittoreMasterDatiExcel
         // si chiede a Excel di ricalcolare all'apertura.
         ForzaRicalcolo(archivio);
 
-        entry.Delete();
-        ZipArchiveEntry nuovaEntry = archivio.CreateEntry(percorsoFoglio, CompressionLevel.Optimal);
-        using Stream scrittura = nuovaEntry.Open();
+        voceFoglio.Delete();
+        ZipArchiveEntry nuovaVoce = archivio.CreateEntry(percorsoFoglio, CompressionLevel.Optimal);
+        using Stream scrittura = nuovaVoce.Open();
         documento.Save(scrittura);
     }
 
@@ -113,30 +123,34 @@ public sealed class ScrittoreMasterDatiExcel
 
         if (cella.Valore is double numero)
         {
-            elementoCella.Add(new XElement(MainNs + "v", numero.ToString("R", CultureInfo.InvariantCulture)));
+            elementoCella.Add(new XElement(SpazioNomiPrincipale + "v", numero.ToString("R", CultureInfo.InvariantCulture)));
             return;
         }
 
         string testo = cella.Valore.ToString() ?? string.Empty;
         elementoCella.SetAttributeValue("t", "inlineStr");
-        elementoCella.Add(new XElement(MainNs + "is",
-            new XElement(MainNs + "t",
+        elementoCella.Add(new XElement(SpazioNomiPrincipale + "is",
+            new XElement(SpazioNomiPrincipale + "t",
                 new XAttribute(XNamespace.Xml + "space", "preserve"),
                 testo)));
     }
+
+    #endregion
+
+    #region Ricerca e inserimento di righe e celle
 
     /// <summary>
     /// Restituisce la riga richiesta, inserendola in ordine se manca.
     /// </summary>
     private static XElement TrovaOCreaRiga(XElement datiFoglio, int numeroRiga)
     {
-        List<XElement> righe = datiFoglio.Elements(MainNs + "row").ToList();
-        XElement? riga = righe.FirstOrDefault(r => LeggiIntero(r.Attribute("r")) == numeroRiga);
+        List<XElement> righe = datiFoglio.Elements(SpazioNomiPrincipale + "row").ToList();
+        XElement? riga = righe.FirstOrDefault(elementoRiga => LeggiIntero(elementoRiga.Attribute("r")) == numeroRiga);
         if (riga is not null)
             return riga;
 
-        riga = new XElement(MainNs + "row", new XAttribute("r", numeroRiga));
-        XElement? successiva = righe.FirstOrDefault(r => LeggiIntero(r.Attribute("r")) > numeroRiga);
+        riga = new XElement(SpazioNomiPrincipale + "row", new XAttribute("r", numeroRiga));
+        XElement? successiva = righe.FirstOrDefault(elementoRiga => LeggiIntero(elementoRiga.Attribute("r")) > numeroRiga);
         if (successiva is not null)
             successiva.AddBeforeSelf(riga);
         else
@@ -151,13 +165,13 @@ public sealed class ScrittoreMasterDatiExcel
     private static XElement TrovaOCreaCella(XElement riga, int numeroRiga, int numeroColonna)
     {
         string riferimento = ComponiRiferimento(numeroRiga, numeroColonna);
-        List<XElement> celle = riga.Elements(MainNs + "c").ToList();
-        XElement? cella = celle.FirstOrDefault(c => string.Equals((string?)c.Attribute("r"), riferimento, StringComparison.OrdinalIgnoreCase));
+        List<XElement> celle = riga.Elements(SpazioNomiPrincipale + "c").ToList();
+        XElement? cella = celle.FirstOrDefault(elementoCella => string.Equals((string?)elementoCella.Attribute("r"), riferimento, StringComparison.OrdinalIgnoreCase));
         if (cella is not null)
             return cella;
 
-        cella = new XElement(MainNs + "c", new XAttribute("r", riferimento));
-        XElement? successiva = celle.FirstOrDefault(c => RicavaIndiceColonna((string?)c.Attribute("r") ?? string.Empty) > numeroColonna);
+        cella = new XElement(SpazioNomiPrincipale + "c", new XAttribute("r", riferimento));
+        XElement? successiva = celle.FirstOrDefault(elementoCella => RicavaIndiceColonna((string?)elementoCella.Attribute("r") ?? string.Empty) > numeroColonna);
         if (successiva is not null)
             successiva.AddBeforeSelf(cella);
         else
@@ -166,69 +180,81 @@ public sealed class ScrittoreMasterDatiExcel
         return cella;
     }
 
+    #endregion
+
+    #region Ricalcolo delle formule all'apertura in Excel
+
     /// <summary>
     /// Chiede a Excel di ricalcolare le formule alla prossima apertura del file.
     /// </summary>
     private static void ForzaRicalcolo(ZipArchive archivio)
     {
-        ZipArchiveEntry? entry = archivio.GetEntry("xl/workbook.xml");
-        if (entry is null)
+        ZipArchiveEntry? voceWorkbook = archivio.GetEntry("xl/workbook.xml");
+        if (voceWorkbook is null)
             return;
 
-        XDocument workbook;
-        using (Stream lettura = entry.Open())
-            workbook = XDocument.Load(lettura);
+        XDocument documentoWorkbook;
+        using (Stream lettura = voceWorkbook.Open())
+            documentoWorkbook = XDocument.Load(lettura);
 
-        XElement? radice = workbook.Root;
+        XElement? radice = documentoWorkbook.Root;
         if (radice is null)
             return;
 
-        XElement? calcPr = radice.Element(MainNs + "calcPr");
-        if (calcPr is null)
+        XElement? proprietaCalcolo = radice.Element(SpazioNomiPrincipale + "calcPr");
+        if (proprietaCalcolo is null)
         {
-            calcPr = new XElement(MainNs + "calcPr");
-            radice.Add(calcPr);
+            proprietaCalcolo = new XElement(SpazioNomiPrincipale + "calcPr");
+            radice.Add(proprietaCalcolo);
         }
 
-        calcPr.SetAttributeValue("fullCalcOnLoad", "1");
+        proprietaCalcolo.SetAttributeValue("fullCalcOnLoad", "1");
 
-        entry.Delete();
-        ZipArchiveEntry nuovaEntry = archivio.CreateEntry("xl/workbook.xml", CompressionLevel.Optimal);
-        using Stream scrittura = nuovaEntry.Open();
-        workbook.Save(scrittura);
+        voceWorkbook.Delete();
+        ZipArchiveEntry nuovaVoce = archivio.CreateEntry("xl/workbook.xml", CompressionLevel.Optimal);
+        using Stream scrittura = nuovaVoce.Open();
+        documentoWorkbook.Save(scrittura);
     }
 
+    #endregion
+
+    #region Ricerca del foglio nel pacchetto
+
+    /// <summary>
+    /// Percorso dell'XML di un foglio dentro il pacchetto, seguendo la relazione dichiarata nel workbook.
+    /// </summary>
     private static string TrovaPercorsoFoglio(ZipArchive archivio, string nomeFoglio)
     {
-        ZipArchiveEntry workbookEntry = archivio.GetEntry("xl/workbook.xml")
+        ZipArchiveEntry voceWorkbook = archivio.GetEntry("xl/workbook.xml")
             ?? throw new InvalidDataException("Il workbook non contiene xl/workbook.xml.");
 
-        ZipArchiveEntry relsEntry = archivio.GetEntry("xl/_rels/workbook.xml.rels")
+        ZipArchiveEntry voceRelazioni = archivio.GetEntry("xl/_rels/workbook.xml.rels")
             ?? throw new InvalidDataException("Il workbook non contiene xl/_rels/workbook.xml.rels.");
 
-        XDocument workbook;
-        using (Stream stream = workbookEntry.Open())
-            workbook = XDocument.Load(stream);
+        XDocument documentoWorkbook;
+        using (Stream flusso = voceWorkbook.Open())
+            documentoWorkbook = XDocument.Load(flusso);
 
-        XDocument rels;
-        using (Stream stream = relsEntry.Open())
-            rels = XDocument.Load(stream);
+        XDocument documentoRelazioni;
+        using (Stream flusso = voceRelazioni.Open())
+            documentoRelazioni = XDocument.Load(flusso);
 
-        XElement sheet = workbook.Descendants(MainNs + "sheet")
-            .FirstOrDefault(s => string.Equals((string?)s.Attribute("name"), nomeFoglio, StringComparison.OrdinalIgnoreCase))
+        XElement elementoFoglio = documentoWorkbook.Descendants(SpazioNomiPrincipale + "sheet")
+            .FirstOrDefault(foglio => string.Equals((string?)foglio.Attribute("name"), nomeFoglio, StringComparison.OrdinalIgnoreCase))
             ?? throw new InvalidDataException($"Foglio non trovato nel workbook: {nomeFoglio}");
 
-        string relId = (string?)sheet.Attribute(DocumentRelNs + "id")
+        string idRelazione = (string?)elementoFoglio.Attribute(SpazioNomiRelazioniDocumento + "id")
             ?? throw new InvalidDataException($"Il foglio {nomeFoglio} non ha un relationship id.");
 
-        XElement rel = rels.Root?.Elements(RelNs + "Relationship")
-            .FirstOrDefault(r => string.Equals((string?)r.Attribute("Id"), relId, StringComparison.OrdinalIgnoreCase))
+        XElement relazione = documentoRelazioni.Root?.Elements(SpazioNomiRelazioni + "Relationship")
+            .FirstOrDefault(candidata => string.Equals((string?)candidata.Attribute("Id"), idRelazione, StringComparison.OrdinalIgnoreCase))
             ?? throw new InvalidDataException($"Relationship non trovata per il foglio {nomeFoglio}.");
 
-        string target = (string?)rel.Attribute("Target")
+        string destinazione = (string?)relazione.Attribute("Target")
             ?? throw new InvalidDataException($"Relationship senza target per il foglio {nomeFoglio}.");
 
-        string percorso = target.Replace('\\', '/');
+        // Il percorso della relazione puo essere assoluto nel pacchetto o relativo alla cartella xl.
+        string percorso = destinazione.Replace('\\', '/');
         if (percorso.StartsWith("/", StringComparison.Ordinal))
             percorso = percorso.TrimStart('/');
         else if (!percorso.StartsWith("xl/", StringComparison.OrdinalIgnoreCase))
@@ -237,6 +263,11 @@ public sealed class ScrittoreMasterDatiExcel
         return percorso;
     }
 
+    #endregion
+
+    #region Riferimenti di riga e colonna
+
+    /// <summary>Valore intero di un attributo; 0 se manca o non e un numero.</summary>
     private static int LeggiIntero(XAttribute? attributo)
     {
         return attributo is not null && int.TryParse(attributo.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int valore)
@@ -244,6 +275,7 @@ public sealed class ScrittoreMasterDatiExcel
             : 0;
     }
 
+    /// <summary>Indice di colonna a base uno dalle lettere di un riferimento in stile A1.</summary>
     private static int RicavaIndiceColonna(string riferimento)
     {
         int colonna = 0;
@@ -280,6 +312,8 @@ public sealed class ScrittoreMasterDatiExcel
 
         return lettere + riga.ToString(CultureInfo.InvariantCulture);
     }
+
+    #endregion
 }
 
 /// <summary>

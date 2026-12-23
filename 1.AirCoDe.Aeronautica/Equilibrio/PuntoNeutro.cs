@@ -42,6 +42,8 @@ public sealed record PuntoNeutro(
     /* Falso se le derivate hanno usato punti fuori dai dati del modello (valori estrapolati). */
     bool NelCampo)
 {
+    #region Margine statico e posizione del punto neutro
+
     /// <summary>Passo delle differenze finite [gradi]: quello del pannello 9.2 degli appunti.</summary>
     public const double PassoDerivataGradi = 0.01;
 
@@ -53,6 +55,10 @@ public sealed record PuntoNeutro(
 
     /// <summary>Ascissa del punto neutro x_PN = x_G + SM cref [m], terna OpenVSP; null senza baricentro.</summary>
     public double? PosizioneX => BaricentroX + DistanzaDalBaricentro;
+
+    #endregion
+
+    #region Calcolo dal modello aerodinamico
 
     /// <summary>
     /// Punto neutro dal modello aerodinamico nel punto (alfa_B, delta_e).
@@ -88,6 +94,10 @@ public sealed record PuntoNeutro(
         return Calcola(modello, punto.AlfaGradi, punto.DeflessioneGradi, baricentroX);
     }
 
+    #endregion
+
+    #region Controllo e riassunto del risultato
+
     /// <summary>Controlla il risultato. Output: problemi in italiano, vuoto se il punto neutro e affidabile.</summary>
     public IReadOnlyList<string> Valida()
     {
@@ -108,4 +118,6 @@ public sealed record PuntoNeutro(
         => $"Neutral point at AoA {AlfaGradi:0.###} deg, elevator {DeflessioneGradi:0.###} deg: SM {MargineStatico * 100.0:0.##}% cref "
            + $"(x_NP - x_CG = {DistanzaDalBaricentro:0.####} m), CL_alpha {PendenzaPortanza:0.#####}/deg, Cm_alpha {PendenzaMomento:0.#####}/deg"
            + (PosizioneX is double x ? $", x_NP {x:0.####} m" : "");
+
+    #endregion
 }

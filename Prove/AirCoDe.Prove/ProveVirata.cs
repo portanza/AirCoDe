@@ -14,9 +14,11 @@ namespace AirCoDe.Prove;
 /// </remarks>
 internal static class ProveVirata
 {
-    private const double Gradi = Math.PI / 180.0, G = 9.80665, S = 15.7378, B = 14.06, C = 1.1193314;
+    #region Dati di VSPAERO e grandezze di riferimento
 
-    private const string Stab = """
+    private const double RadiantiPerGrado = Math.PI / 180.0, Gravita = 9.80665, SuperficieAlare = 15.7378, AperturaAlare = 14.06, CordaRiferimento = 1.1193314;
+
+    private const string RigheStabilita = """
         AIRCODE;STAB;CL_Total;0.472184
         AIRCODE;STAB;CL_p;-0.0010231
         AIRCODE;STAB;CL_q;10.0065
@@ -67,9 +69,15 @@ internal static class ProveVirata
         AIRCODE;STAB;CMz_r;0.0248483
         """;
 
-    private static Vettore3D Giu(double phi, double theta) => TerneVelivolo.DaRhinoACorpo(TerneVelivolo.Terra(phi * Gradi, theta * Gradi, 37 * Gradi).AsseZ);
+    /// <summary>Verso della gravita in assi corpo, con rollio phi e beccheggio theta in gradi (prua a 37 gradi, ininfluente).</summary>
+    private static Vettore3D Giu(double phi, double theta) => TerneVelivolo.DaRhinoACorpo(TerneVelivolo.Terra(phi * RadiantiPerGrado, theta * RadiantiPerGrado, 37 * RadiantiPerGrado).AsseZ);
 
-    private static double Scalare(Vettore3D a, Vettore3D b) => a.X * b.X + a.Y * b.Y + a.Z * b.Z;
+    /// <summary>Prodotto scalare.</summary>
+    private static double Scalare(Vettore3D primo, Vettore3D secondo) => primo.X * secondo.X + primo.Y * secondo.Y + primo.Z * secondo.Z;
+
+    #endregion
+
+    #region Prove della virata e della fessura al centro
 
     public static void Esegui(Esito esito)
     {
@@ -81,7 +89,7 @@ internal static class ProveVirata
         Vettore3D velocita = volo.VelocitaCorpo;
         VirataStazionaria sinistra = VirataStazionaria.DaAssetto(Giu(-30, 0.46), velocita)!, destra = VirataStazionaria.DaAssetto(Giu(30, 0.46), velocita)!;
         esito.Verifica("30 gradi a sinistra a 36.3 m/s: vicino a g tan(phi) / V", sinistra.VelocitaAngolare < 0
-            && Math.Abs(sinistra.VelocitaAngolare / (-G * Math.Tan(30 * Gradi) / 36.3) - 1) < 0.005, $"{sinistra.VelocitaAngolare:0.0000} rad/s, raggio {sinistra.Raggio(sinistra.VelocitaOrizzontale(velocita)):0} m, giro {sinistra.Periodo:0.0} s");
+            && Math.Abs(sinistra.VelocitaAngolare / (-Gravita * Math.Tan(30 * RadiantiPerGrado) / 36.3) - 1) < 0.005, $"{sinistra.VelocitaAngolare:0.0000} rad/s, raggio {sinistra.Raggio(sinistra.VelocitaOrizzontale(velocita)):0} m, giro {sinistra.Periodo:0.0} s");
         esito.Verifica("destra e sinistra sono specchiate", Math.Abs(sinistra.VelocitaAngolare + destra.VelocitaAngolare) < 1e-12
             && Math.Abs(sinistra.VelocitaAngolareCorpo.Y - destra.VelocitaAngolareCorpo.Y) < 1e-12 && sinistra.VelocitaAngolareCorpo.Y > 0, "q uguale e positiva, p e r opposte");
 
@@ -93,15 +101,15 @@ internal static class ProveVirata
                 VirataStazionaria virata = VirataStazionaria.DaAssetto(giu, velocita)!;
                 Vettore3D accelerazione = virata.AccelerazioneBaricentro(velocita);
                 /* Pallina al centro: accelerazione laterale uguale alla gravita laterale. */
-                massimo = Math.Max(massimo, Math.Abs(accelerazione.Y - G * giu.Y));
+                massimo = Math.Max(massimo, Math.Abs(accelerazione.Y - Gravita * giu.Y));
                 verticale = Math.Max(verticale, Math.Abs(Scalare(accelerazione, giu)));
                 lungo = Math.Max(lungo, Math.Abs(Scalare(accelerazione, velocita)));
-                double centrifuga = virata.VelocitaAngolare * virata.VelocitaOrizzontale(velocita) / G;
+                double centrifuga = virata.VelocitaAngolare * virata.VelocitaOrizzontale(velocita) / Gravita;
                 carico = Math.Max(carico, Math.Abs(virata.FattoreCarico(velocita) - Math.Sqrt(1 + centrifuga * centrifuga)));
             }
         esito.Verifica("coordinata: nessuna forza laterale in assi corpo", massimo < 1e-9, $"{massimo:0.0e+0} m/s2");
         esito.Verifica("accelerazione orizzontale e normale alla velocita", verticale < 1e-9 && lungo < 1e-9, $"{verticale:0.0e+0}, {lungo:0.0e+0}");
-        esito.Verifica("n = radice(1 + (Omega V / g)^2)", carico < 1e-12, $"n a 30 gradi {sinistra.FattoreCarico(velocita):0.0000}, 1/cos {1 / Math.Cos(30 * Gradi):0.0000}");
+        esito.Verifica("n = radice(1 + (Omega V / g)^2)", carico < 1e-12, $"n a 30 gradi {sinistra.FattoreCarico(velocita):0.0000}, 1/cos {1 / Math.Cos(30 * RadiantiPerGrado):0.0000}");
         esito.Verifica("rollio nullo, oltre 80 gradi, rovescio o fermo: nessuna virata", VirataStazionaria.DaAssetto(Giu(0, 4), velocita) is null
             && VirataStazionaria.DaAssetto(Giu(85, 4), velocita) is null && VirataStazionaria.DaAssetto(Giu(180, 0), velocita) is null
             && VirataStazionaria.DaAssetto(Giu(30, 0), default) is null && VirataStazionaria.DaAssetto(Giu(30, 90), velocita) is null, "null");
@@ -110,19 +118,19 @@ internal static class ProveVirata
 
         #region Momenti e forze per p, q, r
 
-        DerivateStabilitaVspAero derivate = DerivateStabilitaVspAero.Leggi(Stab)!;
-        double qS = 0.5 * 1.225 * 36.3 * 36.3 * S;
-        Vettore3D adimensionali = sinistra.VelocitaAngolariAdimensionali(36.3, B, C);
+        DerivateStabilitaVspAero derivate = DerivateStabilitaVspAero.Leggi(RigheStabilita)!;
+        double pressionePerSuperficie = 0.5 * 1.225 * 36.3 * 36.3 * SuperficieAlare;
+        Vettore3D adimensionali = sinistra.VelocitaAngolariAdimensionali(36.3, AperturaAlare, CordaRiferimento);
         (Vettore3D forza, Vettore3D momento) = derivate.IncrementiVirata(adimensionali)!.Value;
         CoefficientiVspAero fermo = new(4.1, 0.1, 0.4722, 0, 0, 0.0209, 0, 0, 0.0012735, 0, 0);
-        Vettore3D corpo = (fermo with { CmX = momento.X, Cm = momento.Y, CmZ = momento.Z }).Momenti(0.5 * 1.225 * 36.3 * 36.3, S, B, C, TerneVelivolo.Corpo())!.Value;
+        Vettore3D corpo = (fermo with { CmX = momento.X, Cm = momento.Y, CmZ = momento.Z }).Momenti(0.5 * 1.225 * 36.3 * 36.3, SuperficieAlare, AperturaAlare, CordaRiferimento, TerneVelivolo.Corpo())!.Value;
 
         /* Stessi momenti dalle righe CMl, CMm, CMn, che VSPAERO scrive gia in assi corpo. */
-        Vettore3D diretto = new(qS * B * (derivate.InVirata("CMl", adimensionali)!.Value), qS * C * (derivate.InVirata("CMm", adimensionali)!.Value - 0.0012735), qS * B * derivate.InVirata("CMn", adimensionali)!.Value);
+        Vettore3D diretto = new(pressionePerSuperficie * AperturaAlare * (derivate.InVirata("CMl", adimensionali)!.Value), pressionePerSuperficie * CordaRiferimento * (derivate.InVirata("CMm", adimensionali)!.Value - 0.0012735), pressionePerSuperficie * AperturaAlare * derivate.InVirata("CMn", adimensionali)!.Value);
         esito.Verifica("momenti in assi corpo: CMx, CMy, CMz e CMl, CMm, CMn danno lo stesso", (corpo - diretto).Modulo < 1e-6, $"rollio {corpo.X:0.0}, beccheggio {corpo.Y:0.0}, imbardata {corpo.Z:0.0} N m");
         esito.Verifica("virata a sinistra: l'ala esterna alza (rollio a sinistra), il muso scende, l'imbardata frena la virata", corpo.X is < -300 and > -420 && corpo.Y is < -240 and > -340 && corpo.Z is > 80 and < 140, "segni e ordine di grandezza");
-        esito.Verifica("la rotazione q aggiunge portanza", forza.Z > 0 && Math.Abs(forza.Z - (-0.0011378 * adimensionali.X + 9.94071 * adimensionali.Y - 0.0030033 * adimensionali.Z)) < 1e-12, $"{qS * forza.Z:0} N");
-        esito.Verifica("manca una derivata: niente incrementi", DerivateStabilitaVspAero.Leggi(Stab.Replace("CMz_r", "Altro"))!.IncrementiVirata(adimensionali) is null, "null");
+        esito.Verifica("la rotazione q aggiunge portanza", forza.Z > 0 && Math.Abs(forza.Z - (-0.0011378 * adimensionali.X + 9.94071 * adimensionali.Y - 0.0030033 * adimensionali.Z)) < 1e-12, $"{pressionePerSuperficie * forza.Z:0} N");
+        esito.Verifica("manca una derivata: niente incrementi", DerivateStabilitaVspAero.Leggi(RigheStabilita.Replace("CMz_r", "Altro"))!.IncrementiVirata(adimensionali) is null, "null");
 
         #endregion
 
@@ -130,15 +138,15 @@ internal static class ProveVirata
 
         const double massa = 530;
         CondizioneVolo inVirata = volo with { Virata = sinistra };
-        Vettore3D giuRhino = TerneVelivolo.Terra(-30 * Gradi, 0.46 * Gradi, 0).AsseZ;
-        Vettore3D serve = TerneVelivolo.DaCorpoARhino(sinistra.AccelerazioneBaricentro(velocita)) * massa - giuRhino * (massa * G);
+        Vettore3D giuRhino = TerneVelivolo.Terra(-30 * RadiantiPerGrado, 0.46 * RadiantiPerGrado, 0).AsseZ;
+        Vettore3D serve = TerneVelivolo.DaCorpoARhino(sinistra.AccelerazioneBaricentro(velocita)) * massa - giuRhino * (massa * Gravita);
         BilancioForze esatto = BilancioForze.Calcola(serve, giuRhino, massa, inVirata)!;
         esito.Verifica("forza m a - W: residuo nullo", esatto.Residuo.Modulo < 1e-6, $"R {serve.Modulo:0} N, Fc {esatto.Centripeta.Modulo:0} N");
         /* A sinistra del pilota: X di Rhino positiva. */
         esito.Verifica("Fc orizzontale, verso l'interno della virata (sinistra)", esatto.Centripeta.X > 0 && Math.Abs(Scalare(esatto.Centripeta, giuRhino)) < 1e-6, $"X Rhino {esatto.Centripeta.X:0} N");
 
         /* Le forze lette in Rhino il 22 dic 2026 senza rotazione: L 5999, D 277 N; R + W aveva Y -2598.7, Z -1506.5 N. */
-        TernaRiferimento vento = TerneVelivolo.Vento(4.1 * Gradi, 0);
+        TernaRiferimento vento = TerneVelivolo.Vento(4.1 * RadiantiPerGrado, 0);
         Vettore3D letta = vento.AsseX * -277 + vento.AsseZ * -5999;
         BilancioForze rettilineo = BilancioForze.Calcola(letta, giuRhino, massa, volo)!, curvo = BilancioForze.Calcola(letta, giuRhino, massa, inVirata)!;
         esito.Verifica("senza virata il residuo e quello letto in Rhino", Math.Abs(rettilineo.Residuo.X - 2.8) < 2 && Math.Abs(rettilineo.Residuo.Y + 2598.7) < 1 && Math.Abs(rettilineo.Residuo.Z + 1506.5) < 2,
@@ -163,4 +171,6 @@ internal static class ProveVirata
 
         #endregion
     }
+
+    #endregion
 }

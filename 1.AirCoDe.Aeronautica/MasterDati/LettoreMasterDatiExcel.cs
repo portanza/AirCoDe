@@ -14,19 +14,27 @@ namespace AirCoDe.Aeronautica.MasterDati;
 /// </remarks>
 public sealed class LettoreMasterDatiExcel
 {
-    private static readonly XNamespace RelNs = "http://schemas.openxmlformats.org/package/2006/relationships";
-    private static readonly XNamespace MainNs = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
-    private static readonly XNamespace DocumentRelNs = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+    #region Spazi dei nomi OpenXML
 
+    private static readonly XNamespace SpazioNomiRelazioni = "http://schemas.openxmlformats.org/package/2006/relationships";
+    private static readonly XNamespace SpazioNomiFoglio = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+    private static readonly XNamespace SpazioNomiRelazioniDocumento = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+
+    #endregion
+
+    #region Lettura dei parametri del velivolo
+
+    /// <summary>Foglio dei parametri letto se non se ne indica un altro.</summary>
     public const string FoglioParametriPredefinito = "02_PARAMETRI";
 
+    /// <summary>Legge il parametro con il codice dato (maiuscole e minuscole indifferenti); eccezione se manca.</summary>
     public ParametroAeronautico LeggiParametro(string percorsoWorkbook, string codice, string nomeFoglio = FoglioParametriPredefinito)
     {
         if (string.IsNullOrWhiteSpace(codice))
             throw new ArgumentException("Il codice del parametro non puo essere vuoto.", nameof(codice));
 
         ParametroAeronautico? parametro = LeggiParametri(percorsoWorkbook, nomeFoglio)
-            .FirstOrDefault(p => string.Equals(p.Codice, codice, StringComparison.OrdinalIgnoreCase));
+            .FirstOrDefault(candidato => string.Equals(candidato.Codice, codice, StringComparison.OrdinalIgnoreCase));
 
         if (parametro is null)
             throw new KeyNotFoundException($"Parametro non trovato nel master dati: {codice}");
@@ -34,6 +42,7 @@ public sealed class LettoreMasterDatiExcel
         return parametro;
     }
 
+    /// <summary>Legge tutti i parametri del foglio: le righe sotto l'intestazione che hanno un codice.</summary>
     public IReadOnlyList<ParametroAeronautico> LeggiParametri(string percorsoWorkbook, string nomeFoglio = FoglioParametriPredefinito)
     {
         if (string.IsNullOrWhiteSpace(percorsoWorkbook))
@@ -43,11 +52,11 @@ public sealed class LettoreMasterDatiExcel
             throw new FileNotFoundException("Il workbook master non esiste.", percorsoWorkbook);
 
         using ZipArchive archivio = ZipFile.OpenRead(percorsoWorkbook);
-        List<string> sharedStrings = LeggiSharedStrings(archivio);
+        List<string> stringheCondivise = LeggiStringheCondivise(archivio);
         string percorsoFoglio = TrovaPercorsoFoglio(archivio, nomeFoglio);
-        List<RigaExcel> righe = LeggiRigheFoglio(archivio, percorsoFoglio, sharedStrings);
+        List<RigaExcel> righe = LeggiRigheFoglio(archivio, percorsoFoglio, stringheCondivise);
 
-        int indiceIntestazione = righe.FindIndex(r => r.Celle.Values.Any(c => string.Equals(c.Testo, "Codice", StringComparison.OrdinalIgnoreCase)));
+        int indiceIntestazione = righe.FindIndex(riga => riga.Celle.Values.Any(cella => string.Equals(cella.Testo, "Codice", StringComparison.OrdinalIgnoreCase)));
         if (indiceIntestazione < 0)
             throw new InvalidDataException($"Il foglio {nomeFoglio} non contiene una riga di intestazione con la colonna Codice.");
 
@@ -88,55 +97,62 @@ public sealed class LettoreMasterDatiExcel
         return parametri;
     }
 
-    private static List<string> LeggiSharedStrings(ZipArchive archivio)
+    #endregion
+
+    #region Stringhe condivise e percorso del foglio
+
+    /// <summary>Tabella delle stringhe condivise del workbook: le celle di tipo "s" ne danno solo l'indice.</summary>
+    private static List<string> LeggiStringheCondivise(ZipArchive archivio)
     {
-        ZipArchiveEntry? entry = archivio.GetEntry("xl/sharedStrings.xml");
-        if (entry is null)
+        ZipArchiveEntry? voce = archivio.GetEntry("xl/sharedStrings.xml");
+        if (voce is null)
             return new List<string>();
 
-        using Stream stream = entry.Open();
-        XDocument documento = XDocument.Load(stream);
-        return documento.Descendants(MainNs + "si")
-            .Select(si => string.Concat(si.Descendants(MainNs + "t").Select(t => t.Value)))
+        using Stream flusso = voce.Open();
+        XDocument documento = XDocument.Load(flusso);
+        return documento.Descendants(SpazioNomiFoglio + "si")
+            .Select(elementoStringa => string.Concat(elementoStringa.Descendants(SpazioNomiFoglio + "t").Select(frammento => frammento.Value)))
             .ToList();
     }
 
+    /// <summary>Percorso del foglio dentro l'archivio: dal nome al relationship id, e da questo al file.</summary>
     private static string TrovaPercorsoFoglio(ZipArchive archivio, string nomeFoglio)
     {
-        ZipArchiveEntry workbookEntry = archivio.GetEntry("xl/workbook.xml")
+        ZipArchiveEntry voceWorkbook = archivio.GetEntry("xl/workbook.xml")
             ?? throw new InvalidDataException("Il workbook non contiene xl/workbook.xml.");
 
-        ZipArchiveEntry relsEntry = archivio.GetEntry("xl/_rels/workbook.xml.rels")
+        ZipArchiveEntry voceRelazioni = archivio.GetEntry("xl/_rels/workbook.xml.rels")
             ?? throw new InvalidDataException("Il workbook non contiene xl/_rels/workbook.xml.rels.");
 
-        XDocument workbook;
-        using (Stream stream = workbookEntry.Open())
-            workbook = XDocument.Load(stream);
+        XDocument documentoWorkbook;
+        using (Stream flusso = voceWorkbook.Open())
+            documentoWorkbook = XDocument.Load(flusso);
 
-        XDocument rels;
-        using (Stream stream = relsEntry.Open())
-            rels = XDocument.Load(stream);
+        XDocument documentoRelazioni;
+        using (Stream flusso = voceRelazioni.Open())
+            documentoRelazioni = XDocument.Load(flusso);
 
-        XElement sheet = workbook.Descendants(MainNs + "sheet")
-            .FirstOrDefault(s => string.Equals((string?)s.Attribute("name"), nomeFoglio, StringComparison.OrdinalIgnoreCase))
+        XElement elementoFoglio = documentoWorkbook.Descendants(SpazioNomiFoglio + "sheet")
+            .FirstOrDefault(elemento => string.Equals((string?)elemento.Attribute("name"), nomeFoglio, StringComparison.OrdinalIgnoreCase))
             ?? throw new InvalidDataException($"Foglio non trovato nel workbook: {nomeFoglio}");
 
-        string relId = (string?)sheet.Attribute(DocumentRelNs + "id")
+        string identificativoRelazione = (string?)elementoFoglio.Attribute(SpazioNomiRelazioniDocumento + "id")
             ?? throw new InvalidDataException($"Il foglio {nomeFoglio} non ha un relationship id.");
 
-        XElement rel = rels.Root?.Elements(RelNs + "Relationship")
-            .FirstOrDefault(r => string.Equals((string?)r.Attribute("Id"), relId, StringComparison.OrdinalIgnoreCase))
+        XElement relazione = documentoRelazioni.Root?.Elements(SpazioNomiRelazioni + "Relationship")
+            .FirstOrDefault(elemento => string.Equals((string?)elemento.Attribute("Id"), identificativoRelazione, StringComparison.OrdinalIgnoreCase))
             ?? throw new InvalidDataException($"Relationship non trovata per il foglio {nomeFoglio}.");
 
-        string target = (string?)rel.Attribute("Target")
+        string destinazione = (string?)relazione.Attribute("Target")
             ?? throw new InvalidDataException($"Relationship senza target per il foglio {nomeFoglio}.");
 
-        return NormalizzaPercorsoFoglio(target);
+        return NormalizzaPercorsoFoglio(destinazione);
     }
 
-    private static string NormalizzaPercorsoFoglio(string target)
+    /// <summary>Porta la destinazione della relazione, relativa o assoluta, al percorso dentro l'archivio (xl/...).</summary>
+    private static string NormalizzaPercorsoFoglio(string destinazione)
     {
-        string percorso = target.Replace('\\', '/');
+        string percorso = destinazione.Replace('\\', '/');
         if (percorso.StartsWith("/", StringComparison.Ordinal))
             percorso = percorso.TrimStart('/');
         else if (!percorso.StartsWith("xl/", StringComparison.OrdinalIgnoreCase))
@@ -145,6 +161,10 @@ public sealed class LettoreMasterDatiExcel
         return percorso;
     }
 
+    #endregion
+
+    #region Righe e celle del foglio
+
     /// <summary>
     /// Legge le righe di un foglio conservando il numero di riga dichiarato dal file.
     /// </summary>
@@ -152,34 +172,34 @@ public sealed class LettoreMasterDatiExcel
     /// Input: archivio del workbook, percorso del foglio e stringhe condivise. Output: righe presenti nel file, ciascuna con il proprio numero.
     /// Le righe vuote non compaiono nell'XML: il numero va letto dall'attributo e non dedotto dalla posizione nell'elenco.
     /// </remarks>
-    private static List<RigaExcel> LeggiRigheFoglio(ZipArchive archivio, string percorsoFoglio, IReadOnlyList<string> sharedStrings)
+    private static List<RigaExcel> LeggiRigheFoglio(ZipArchive archivio, string percorsoFoglio, IReadOnlyList<string> stringheCondivise)
     {
-        ZipArchiveEntry entry = archivio.GetEntry(percorsoFoglio)
+        ZipArchiveEntry voce = archivio.GetEntry(percorsoFoglio)
             ?? throw new InvalidDataException($"Il workbook non contiene il foglio richiesto: {percorsoFoglio}");
 
         XDocument documento;
-        using (Stream stream = entry.Open())
-            documento = XDocument.Load(stream);
+        using (Stream flusso = voce.Open())
+            documento = XDocument.Load(flusso);
 
         List<RigaExcel> righe = new();
         int numeroDedotto = 0;
-        foreach (XElement row in documento.Descendants(MainNs + "row"))
+        foreach (XElement elementoRiga in documento.Descendants(SpazioNomiFoglio + "row"))
         {
             numeroDedotto++;
-            int numero = int.TryParse((string?)row.Attribute("r"), NumberStyles.Integer, CultureInfo.InvariantCulture, out int letto)
+            int numero = int.TryParse((string?)elementoRiga.Attribute("r"), NumberStyles.Integer, CultureInfo.InvariantCulture, out int letto)
                 ? letto
                 : numeroDedotto;
             numeroDedotto = numero;
 
             Dictionary<int, CellaExcel> celle = new();
-            foreach (XElement cell in row.Elements(MainNs + "c"))
+            foreach (XElement elementoCella in elementoRiga.Elements(SpazioNomiFoglio + "c"))
             {
-                string riferimento = (string?)cell.Attribute("r") ?? string.Empty;
+                string riferimento = (string?)elementoCella.Attribute("r") ?? string.Empty;
                 int colonna = RicavaIndiceColonna(riferimento);
                 if (colonna <= 0)
                     continue;
 
-                celle[colonna] = LeggiCella(cell, sharedStrings);
+                celle[colonna] = LeggiCella(elementoCella, stringheCondivise);
             }
 
             righe.Add(new RigaExcel(numero, celle));
@@ -188,28 +208,34 @@ public sealed class LettoreMasterDatiExcel
         return righe;
     }
 
-    private static CellaExcel LeggiCella(XElement cell, IReadOnlyList<string> sharedStrings)
+    /// <summary>Testo e formula di una cella, secondo il suo tipo: stringa condivisa, testo in linea, booleano o numero.</summary>
+    private static CellaExcel LeggiCella(XElement elementoCella, IReadOnlyList<string> stringheCondivise)
     {
-        string? tipo = (string?)cell.Attribute("t");
-        string? formula = cell.Element(MainNs + "f")?.Value;
-        string? raw = cell.Element(MainNs + "v")?.Value;
+        string? tipo = (string?)elementoCella.Attribute("t");
+        string? formula = elementoCella.Element(SpazioNomiFoglio + "f")?.Value;
+        string? valoreGrezzo = elementoCella.Element(SpazioNomiFoglio + "v")?.Value;
         string? testo = tipo switch
         {
-            "s" when int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out int indice) && indice >= 0 && indice < sharedStrings.Count => sharedStrings[indice],
-            "inlineStr" => string.Concat(cell.Descendants(MainNs + "t").Select(t => t.Value)),
-            "b" => raw == "1" ? "TRUE" : raw == "0" ? "FALSE" : raw,
-            _ => raw
+            "s" when int.TryParse(valoreGrezzo, NumberStyles.Integer, CultureInfo.InvariantCulture, out int indice) && indice >= 0 && indice < stringheCondivise.Count => stringheCondivise[indice],
+            "inlineStr" => string.Concat(elementoCella.Descendants(SpazioNomiFoglio + "t").Select(frammento => frammento.Value)),
+            "b" => valoreGrezzo == "1" ? "TRUE" : valoreGrezzo == "0" ? "FALSE" : valoreGrezzo,
+            _ => valoreGrezzo
         };
 
         return new CellaExcel(testo, formula);
     }
 
+    #endregion
+
+    #region Colonne per etichetta e conversione dei valori
+
+    /// <summary>Indice di colonna per etichetta dell'intestazione; se un'etichetta si ripete vale la prima.</summary>
     private static Dictionary<string, int> CostruisciMappaColonne(Dictionary<int, CellaExcel> rigaIntestazione)
     {
         return rigaIntestazione
-            .Where(c => !string.IsNullOrWhiteSpace(c.Value.Testo))
-            .GroupBy(c => NormalizzaEtichetta(c.Value.Testo!))
-            .ToDictionary(g => g.Key, g => g.First().Key, StringComparer.OrdinalIgnoreCase);
+            .Where(cella => !string.IsNullOrWhiteSpace(cella.Value.Testo))
+            .GroupBy(cella => NormalizzaEtichetta(cella.Value.Testo!))
+            .ToDictionary(gruppo => gruppo.Key, gruppo => gruppo.First().Key, StringComparer.OrdinalIgnoreCase);
     }
 
     private static string? Testo(Dictionary<int, CellaExcel> riga, Dictionary<string, int> colonne, string nomeColonna)
@@ -230,6 +256,7 @@ public sealed class LettoreMasterDatiExcel
         return valore.Trim();
     }
 
+    /// <summary>Numero della colonna (A = 1, AA = 27) dalle lettere del riferimento di cella; 0 se non ce ne sono.</summary>
     private static int RicavaIndiceColonna(string riferimento)
     {
         int colonna = 0;
@@ -249,6 +276,11 @@ public sealed class LettoreMasterDatiExcel
         return double.TryParse(testo, NumberStyles.Float, CultureInfo.InvariantCulture, out numero);
     }
 
+    #endregion
+
+    #region Cella e riga lette dal foglio
+
+    /// <summary>Testo e formula di una cella; entrambi null se la cella e vuota.</summary>
     private readonly record struct CellaExcel(string? Testo, string? Formula)
     {
         public static readonly CellaExcel Vuota = new(null, null);
@@ -258,4 +290,6 @@ public sealed class LettoreMasterDatiExcel
     /// Riga di un foglio con il numero dichiarato dal file e le celle presenti.
     /// </summary>
     private readonly record struct RigaExcel(int Numero, Dictionary<int, CellaExcel> Celle);
+
+    #endregion
 }

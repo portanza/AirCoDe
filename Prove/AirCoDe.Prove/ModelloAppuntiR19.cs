@@ -3,7 +3,7 @@ using AirCoDe.Aeronautica.Aerodinamica;
 namespace AirCoDe.Prove;
 
 /// <summary>
-/// Porting in C# della funzione aero() degli appunti R19 (cella 1 del notebook): modello
+/// Traduzione in C# della funzione aero() degli appunti R19 (cella 1 del notebook): modello
 /// longitudinale ridotto di ala e coda dell'aliante MDM-01, usato come SORGENTE dei dati.
 /// </summary>
 /// <remarks>
@@ -22,6 +22,9 @@ namespace AirCoDe.Prove;
 ///   CL = F_W.z,  CD = F_W.x,  Cm = M.y / mac,  mac = S/b
 /// Ry(a) e la rotazione attorno a y di a gradi (scipy Rotation.from_rotvec([0, rad(a), 0])):
 ///   Ry(a) [x, 0, z] = [x cos a + z sin a, 0, -x sin a + z cos a].
+/// Nomi nel codice: aw, ah = pendenzaAla, pendenzaCoda; cw, ch = portanzaAla, portanzaCoda; dw, dh = resistenzaAla,
+/// resistenzaCoda; ai = incidenzaIndotta; eps = deflusso; FW_W, FW_B = forzaAlaVento, forzaAlaCorpo;
+/// FH_H, FH_W, FH_B = forzaCodaPropria, forzaCodaVento, forzaCodaCorpo; mac = cordaMedia.
 /// Il modello e definito per ogni alfa: <see cref="CoefficientiAerodinamici.NelCampo"/> e sempre vero.
 /// </remarks>
 public sealed record ModelloAppuntiR19(
@@ -29,70 +32,82 @@ public sealed record ModelloAppuntiR19(
     double Iw = 0.0, double Ih = 0.0, double E = 0.85, double Cd0 = 0.014, double A0 = 0.1097, double Alpha0 = -3.15,
     double ZW = 0.0, double ZH = 0.0) : IModelloAerodinamico
 {
+    #region Superficie e corda di riferimento degli appunti
+
     /// <summary>Superficie di riferimento: quella dell'ala, S.</summary>
     public double SuperficieRiferimento => S;
 
     /// <summary>Corda di riferimento degli appunti: mac = S/b (non la MAC del trapezio).</summary>
     public double CordaRiferimento => S / B;
 
+    #endregion
+
+    #region Coefficienti di ala e coda, come aero()
+
     /// <summary>wing_slope(S, b, a0) degli appunti: a0 / (1 + deg(a0) / AR), pendenze per grado.</summary>
-    public static double PendenzaAla(double s, double b, double a0 = 0.1097)
-        => a0 / (1.0 + a0 * 180.0 / Math.PI / (Math.PI * b * b / s));
+    public static double PendenzaAla(double superficie, double apertura, double pendenzaProfilo = 0.1097)
+        => pendenzaProfilo / (1.0 + pendenzaProfilo * 180.0 / Math.PI / (Math.PI * apertura * apertura / superficie));
 
     /// <summary>Coefficienti di aero(alfa, de) con la geometria del record.</summary>
     public CoefficientiAerodinamici Coefficienti(double alfaGradi, double deflessioneGradi)
     {
         double allungamento = B * B / S;
-        double aw = PendenzaAla(S, B, A0);
-        double ah = PendenzaAla(SH, BH);
-        double ag = alfaGradi + Iw;
-        double cw = aw * (ag - Alpha0);
-        double ai = cw / (Math.PI * allungamento) * 180.0 / Math.PI;
-        double eps = 2.0 * ai;
-        double at = alfaGradi + Ih - eps;
-        double ch = ah * (at + 0.55 * deflessioneGradi);
-        double dh = 0.008 + ch * ch / (Math.PI * (BH * BH / SH) * E);
-        double dw = Cd0 + cw * cw / (Math.PI * allungamento * E);
+        double pendenzaAla = PendenzaAla(S, B, A0);
+        double pendenzaCoda = PendenzaAla(SH, BH);
+        double alfaAla = alfaGradi + Iw;
+        double portanzaAla = pendenzaAla * (alfaAla - Alpha0);
+        double incidenzaIndotta = portanzaAla / (Math.PI * allungamento) * 180.0 / Math.PI;
+        double deflusso = 2.0 * incidenzaIndotta;
+        double alfaCoda = alfaGradi + Ih - deflusso;
+        double portanzaCoda = pendenzaCoda * (alfaCoda + 0.55 * deflessioneGradi);
+        double resistenzaCoda = 0.008 + portanzaCoda * portanzaCoda / (Math.PI * (BH * BH / SH) * E);
+        double resistenzaAla = Cd0 + portanzaAla * portanzaAla / (Math.PI * allungamento * E);
 
-        (double X, double Z) fwW = (dw, cw);
+        (double X, double Z) forzaAlaVento = (resistenzaAla, portanzaAla);
         double fattoreCoda = 0.9 * SH / S;
-        (double X, double Z) fhH = (fattoreCoda * dh, fattoreCoda * ch);
-        (double X, double Z) fhW = Ry(eps, fhH);
-        (double X, double Z) fwB = Ry(-alfaGradi, fwW);
-        (double X, double Z) fhB = Ry(-alfaGradi, fhW);
+        (double X, double Z) forzaCodaPropria = (fattoreCoda * resistenzaCoda, fattoreCoda * portanzaCoda);
+        (double X, double Z) forzaCodaVento = RuotaAttornoY(deflusso, forzaCodaPropria);
+        (double X, double Z) forzaAlaCorpo = RuotaAttornoY(-alfaGradi, forzaAlaVento);
+        (double X, double Z) forzaCodaCorpo = RuotaAttornoY(-alfaGradi, forzaCodaVento);
 
-        double cl = fwW.Z + fhW.Z;
-        double cd = fwW.X + fhW.X;
+        double cl = forzaAlaVento.Z + forzaCodaVento.Z;
+        double cd = forzaAlaVento.X + forzaCodaVento.X;
 
         /* Componente y di r x F con r = (rx, 0, rz), F = (Fx, 0, Fz): rz Fx - rx Fz. */
-        static double MomentoY(double rx, double rz, (double X, double Z) f) => rz * f.X - rx * f.Z;
-        double mac = S / B;
-        double momento = -0.06 * mac + MomentoY(-Cg, ZW, fwB) + MomentoY(Lh - Cg, ZH, fhB);
+        static double MomentoY(double braccioX, double braccioZ, (double X, double Z) forza) => braccioZ * forza.X - braccioX * forza.Z;
+        double cordaMedia = S / B;
+        double momento = -0.06 * cordaMedia + MomentoY(-Cg, ZW, forzaAlaCorpo) + MomentoY(Lh - Cg, ZH, forzaCodaCorpo);
 
-        return new CoefficientiAerodinamici(cl, cd, momento / mac, true);
+        return new CoefficientiAerodinamici(cl, cd, momento / cordaMedia, true);
     }
 
     /// <summary>Ry(a) applicata a un vettore del piano xz, a in gradi.</summary>
-    private static (double X, double Z) Ry(double gradi, (double X, double Z) v)
+    private static (double X, double Z) RuotaAttornoY(double gradi, (double X, double Z) vettore)
     {
-        double a = gradi * Math.PI / 180.0;
-        double c = Math.Cos(a), s = Math.Sin(a);
-        return (c * v.X + s * v.Z, -s * v.X + c * v.Z);
+        double radianti = gradi * Math.PI / 180.0;
+        double coseno = Math.Cos(radianti), seno = Math.Sin(radianti);
+        return (coseno * vettore.X + seno * vettore.Z, -seno * vettore.X + coseno * vettore.Z);
     }
+
+    #endregion
+
+    #region Atmosfera e gravita degli appunti
 
     /// <summary>
     /// isa(h) degli appunti, identica: g = 9.81, R = 287.05.
     /// </summary>
     /// <remarks>Output: (T [K], p [Pa], rho [kg/m3], mu [Pa s]).</remarks>
-    public static (double T, double P, double Rho, double Mu) IsaAppunti(double h)
+    public static (double T, double P, double Rho, double Mu) IsaAppunti(double quota)
     {
-        double t = 288.15 - 0.0065 * h;
-        double p = 101325.0 * Math.Pow(t / 288.15, GravitaAppunti / (287.05 * 0.0065));
-        double rho = p / (287.05 * t);
-        double mu = 1.458e-6 * Math.Pow(t, 1.5) / (t + 110.4);
-        return (t, p, rho, mu);
+        double temperatura = 288.15 - 0.0065 * quota;
+        double pressione = 101325.0 * Math.Pow(temperatura / 288.15, GravitaAppunti / (287.05 * 0.0065));
+        double rho = pressione / (287.05 * temperatura);
+        double mu = 1.458e-6 * Math.Pow(temperatura, 1.5) / (temperatura + 110.4);
+        return (temperatura, pressione, rho, mu);
     }
 
     /// <summary>G degli appunti [m/s2].</summary>
     public const double GravitaAppunti = 9.81;
+
+    #endregion
 }

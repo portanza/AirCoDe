@@ -48,10 +48,10 @@ namespace AirCoDe.Componenti;
 [IoId("b9ef6b2e-0f58-4816-9d18-0aefe021378b")]
 public sealed class VspAeroPolar_Component : ComponenteAirCoDe
 {
+    #region Calcoli di VSPAERO in secondo piano e casi gia calcolati
+
     /// <summary>Radice fissa dei file nella cartella di lavoro: lo script resta uguale a parita di dati.</summary>
     private const string NomeFile = "AirCoDe_VSPAERO_Polar";
-
-    #region Calcoli e memoria
 
     /// <summary>Un caso calcolato: polare e diario; Errore se non e riuscito.</summary>
     private sealed record CasoCalcolato(PolareVspAero? Polare, string[] Diario, string? Errore);
@@ -70,6 +70,8 @@ public sealed class VspAeroPolar_Component : ComponenteAirCoDe
 
     #endregion
 
+    #region Nome, descrizione e icona del componente
+
     public VspAeroPolar_Component()
         : base(
             "VSPAERO Polar",
@@ -78,10 +80,14 @@ public sealed class VspAeroPolar_Component : ComponenteAirCoDe
     {
     }
 
-    public VspAeroPolar_Component(IReader reader) : base(reader) { }
+    public VspAeroPolar_Component(IReader lettore) : base(lettore) { }
 
     /// <inheritdoc />
     protected override string NomeIcona => "polare-vspaero.png";
+
+    #endregion
+
+    #region Ingressi e uscite del componente
 
     /// <inheritdoc />
     protected override void AddInputs(InputAdder inputs)
@@ -149,10 +155,14 @@ public sealed class VspAeroPolar_Component : ComponenteAirCoDe
             "ParasiteDrag of every component: CD0 on Sref, Swet, reference length, fineness, form factor, Reynolds, Cf; and whether it is added (fuselage) or already in the VSPAERO CDo (lifting surfaces).\n(ParasiteDrag di ogni componente: CD0 su Sref, Swet, lunghezza di riferimento, snellezza, fattore di forma, Reynolds, Cf; e se si aggiunge, la fusoliera, o se e gia nel CDo di VSPAERO, le superfici portanti.)", Access.Twig);
     }
 
+    #endregion
+
+    #region Polare del velivolo: dagli ingressi alle uscite
+
     /// <inheritdoc />
     protected override void Esegui(IDataAccess accesso, IDiagnostica diagnostica, CancellationToken annullamento)
     {
-        #region Ingressi
+        #region Lettura di superfici, condizione di volo e sweep
 
         if (!accesso.GetIPears(0, out IPear[] datiSuperfici)) return;
         List<DefinizioneAla> superfici = [];
@@ -173,8 +183,8 @@ public sealed class VspAeroPolar_Component : ComponenteAirCoDe
             return;
         }
 
-        accesso.GetItem(2, out Angle alfaDa);
-        accesso.GetItem(3, out Angle alfaA);
+        accesso.GetItem(2, out Angle alfaIniziale);
+        accesso.GetItem(3, out Angle alfaFinale);
         accesso.GetItem(4, out int numeroAlfa);
         double[] deflessioni = accesso.GetItemArray(5, out Angle[] angoli) ? [.. angoli.Select(angolo => angolo.Degrees)] : [];
         string? gruppo = accesso.GetItem(6, out string testoGruppo) && !string.IsNullOrWhiteSpace(testoGruppo) ? testoGruppo.Trim() : null;
@@ -202,7 +212,7 @@ public sealed class VspAeroPolar_Component : ComponenteAirCoDe
         ScriptPolareVspAero script;
         try
         {
-            script = ScrittoreScriptVspAero.ScriviPolare(superfici, condizione, alfaDa.Degrees, alfaA.Degrees, numeroAlfa,
+            script = ScrittoreScriptVspAero.ScriviPolare(superfici, condizione, alfaIniziale.Degrees, alfaFinale.Degrees, numeroAlfa,
                 deflessioni, gruppo, cartellaLavoro, calcolaDerivate: stabilita, nomeFile: NomeFile, fusoliera: fusoliera);
         }
         catch (ArgumentException eccezione)
@@ -239,7 +249,7 @@ public sealed class VspAeroPolar_Component : ComponenteAirCoDe
 
         #endregion
 
-        #region Uscite
+        #region Tabella aerodinamica, curve, stabilita e sintesi in uscita
 
         /* Resistenza dei componenti che VSPAERO non vede: la fusoliera, da ParasiteDrag. */
         double cd0Corpi = polare.CD0Aggiunto;
@@ -262,27 +272,27 @@ public sealed class VspAeroPolar_Component : ComponenteAirCoDe
         accesso.SetItem(1, polare);
 
         IReadOnlyList<double> valoriDeflessione = polare.Deflessioni;
-        RigaPolareVspAero[][] curve = [.. valoriDeflessione.Select(d => polare.Curva(d).ToArray())];
-        accesso.SetTree(2, Garden.TreeFromArrays(curve.Select(c => c.Select(r => r.IncidenzaGradi).ToArray()).ToArray(), null, null));
-        accesso.SetTree(3, Garden.TreeFromArrays(curve.Select(c => c.Select(r => r.CL).ToArray()).ToArray(), null, null));
-        accesso.SetTree(4, Garden.TreeFromArrays(curve.Select(c => c.Select(r => r.CD).ToArray()).ToArray(), null, null));
-        accesso.SetTree(5, Garden.TreeFromArrays(curve.Select(c => c.Select(r => r.CMy).ToArray()).ToArray(), null, null));
+        RigaPolareVspAero[][] curve = [.. valoriDeflessione.Select(deflessione => polare.Curva(deflessione).ToArray())];
+        accesso.SetTree(2, Garden.TreeFromArrays(curve.Select(curva => curva.Select(rigaPolare => rigaPolare.IncidenzaGradi).ToArray()).ToArray(), null, null));
+        accesso.SetTree(3, Garden.TreeFromArrays(curve.Select(curva => curva.Select(rigaPolare => rigaPolare.CL).ToArray()).ToArray(), null, null));
+        accesso.SetTree(4, Garden.TreeFromArrays(curve.Select(curva => curva.Select(rigaPolare => rigaPolare.CD).ToArray()).ToArray(), null, null));
+        accesso.SetTree(5, Garden.TreeFromArrays(curve.Select(curva => curva.Select(rigaPolare => rigaPolare.CMy).ToArray()).ToArray(), null, null));
         accesso.SetItem(6, polare.Riferimenti.Sref);
         accesso.SetItem(7, polare.Riferimenti.Bref);
         accesso.SetItem(8, polare.Riferimenti.Cref);
 
         /* Curve con meno incidenze di quelle chieste: punti che VSPAERO non ha restituito (righe "nan" saltate). */
-        int incompleti = curve.Count(c => c.Length != numeroAlfa);
+        int incompleti = curve.Count(curva => curva.Length != numeroAlfa);
         if (incompleti > 0)
             diagnostica.Avviso("Polar", $"{incompleti} curve su {curve.Length} non hanno tutte le {numeroAlfa} incidenze: vedi il diario.");
 
         if (stabilita)
         {
-            PuntoDerivateVspAero[][] punti = [.. valoriDeflessione.Select(d => polare.Derivate
-                .Where(p => Math.Abs(p.DeflessioneGradi - d) < 1e-9).OrderBy(p => p.IncidenzaGradi).ToArray())];
-            accesso.SetTree(9, Garden.TreeFromArrays(punti.Select(c => c.Select(p => p.PuntoNeutroX ?? double.NaN).ToArray()).ToArray(), null, null));
-            accesso.SetTree(10, Garden.TreeFromArrays(punti.Select(c => c.Select(p => p.MargineStatico ?? double.NaN).ToArray()).ToArray(), null, null));
-            if (punti.Any(c => c.Length == 0 || c.Any(p => p.PuntoNeutroX is null || p.MargineStatico is null)))
+            PuntoDerivateVspAero[][] punti = [.. valoriDeflessione.Select(deflessione => polare.Derivate
+                .Where(punto => Math.Abs(punto.DeflessioneGradi - deflessione) < 1e-9).OrderBy(punto => punto.IncidenzaGradi).ToArray())];
+            accesso.SetTree(9, Garden.TreeFromArrays(punti.Select(serie => serie.Select(punto => punto.PuntoNeutroX ?? double.NaN).ToArray()).ToArray(), null, null));
+            accesso.SetTree(10, Garden.TreeFromArrays(punti.Select(serie => serie.Select(punto => punto.MargineStatico ?? double.NaN).ToArray()).ToArray(), null, null));
+            if (punti.Any(serie => serie.Length == 0 || serie.Any(punto => punto.PuntoNeutroX is null || punto.MargineStatico is null)))
                 diagnostica.Avviso("Stability", "VSPAERO non ha restituito X_np e SM in tutti i punti: vedi il diario (righe AIRCODE;DERIV).");
         }
 
@@ -295,6 +305,8 @@ public sealed class VspAeroPolar_Component : ComponenteAirCoDe
 
         #endregion
     }
+
+    #endregion
 
     #region Esecuzione di VSPAERO
 
@@ -335,7 +347,7 @@ public sealed class VspAeroPolar_Component : ComponenteAirCoDe
 
     #endregion
 
-    #region Sintesi
+    #region Testo di sintesi della polare
 
     /// <summary>
     /// Testo di sintesi: riferimenti, condizione di volo e una riga per deflessione.
@@ -368,15 +380,15 @@ public sealed class VspAeroPolar_Component : ComponenteAirCoDe
         {
             if (curva.Length == 0) continue;
             double deflessione = curva[0].DeflessioneGradi;
-            double pendenzaCL = curva.Length > 1 ? Pendenza(curva.Select(r => r.IncidenzaGradi), curva.Select(r => r.CL)) : double.NaN;
-            double pendenzaCm = curva.Length > 1 ? Pendenza(curva.Select(r => r.CL), curva.Select(r => r.CMy)) : double.NaN;
-            RigaPolareVspAero migliore = curva.Where(r => r.CD > 0).MaxBy(r => r.CL / r.CD) ?? curva[0];
-            double efficienzaConCorpi = curva.Where(r => r.CD + cd0Corpi > 0).Select(r => r.CL / (r.CD + cd0Corpi)).DefaultIfEmpty(double.NaN).Max();
+            double pendenzaCL = curva.Length > 1 ? Pendenza(curva.Select(rigaPolare => rigaPolare.IncidenzaGradi), curva.Select(rigaPolare => rigaPolare.CL)) : double.NaN;
+            double pendenzaCm = curva.Length > 1 ? Pendenza(curva.Select(rigaPolare => rigaPolare.CL), curva.Select(rigaPolare => rigaPolare.CMy)) : double.NaN;
+            RigaPolareVspAero migliore = curva.Where(rigaPolare => rigaPolare.CD > 0).MaxBy(rigaPolare => rigaPolare.CL / rigaPolare.CD) ?? curva[0];
+            double efficienzaConCorpi = curva.Where(rigaPolare => rigaPolare.CD + cd0Corpi > 0).Select(rigaPolare => rigaPolare.CL / (rigaPolare.CD + cd0Corpi)).DefaultIfEmpty(double.NaN).Max();
 
             string riga = $"  {deflessione,7:0.##}   {pendenzaCL,12:F5}     {-pendenzaCm,8:F4}   {migliore.CL / migliore.CD,8:F2}  {migliore.IncidenzaGradi,6:0.##}   {efficienzaConCorpi,8:F2}";
-            PuntoDerivateVspAero[] punti = [.. polare.Derivate.Where(p => Math.Abs(p.DeflessioneGradi - deflessione) < 1e-9 && p.PuntoNeutroX is not null && p.MargineStatico is not null)];
+            PuntoDerivateVspAero[] punti = [.. polare.Derivate.Where(punto => Math.Abs(punto.DeflessioneGradi - deflessione) < 1e-9 && punto.PuntoNeutroX is not null && punto.MargineStatico is not null)];
             if (punti.Length > 0)
-                riga += $"   {punti.Average(p => p.PuntoNeutroX!.Value),8:F4}   {punti.Average(p => p.MargineStatico!.Value),6:F4}";
+                riga += $"   {punti.Average(punto => punto.PuntoNeutroX!.Value),8:F4}   {punti.Average(punto => punto.MargineStatico!.Value),6:F4}";
             testo.AppendLine(riga);
         }
 
@@ -395,7 +407,7 @@ public sealed class VspAeroPolar_Component : ComponenteAirCoDe
         testo.AppendLine($"  ParasiteDrag (OpenVSP, SI): rho {parassita.Densita:F5} kg/m3, T {parassita.Temperatura:F2} K, Vinf {parassita.Vinf:F2} m/s, Mach {parassita.Mach:F4}, Sref {parassita.Sref:F3} m2; Cf turbulent unless PercLam > 0");
         foreach (VoceResistenzaParassita voce in parassita.Voci)
             testo.AppendLine($"    {(voce.SuperficiePortante ? "not added" : "ADDED    ")}  {voce.Nome}: CD0 {voce.CD:F6}, Swet {voce.SuperficieBagnata:F3} m2, f = CD0 Sref {voce.CD * parassita.Sref:F4} m2");
-        double cdoMinimo = polare.Righe.Min(r => r.CDo);
+        double cdoMinimo = polare.Righe.Min(rigaPolare => rigaPolare.CDo);
         testo.AppendLine($"  Lifting surfaces / superfici portanti: VSPAERO CDo min {cdoMinimo:F6} vs ParasiteDrag {parassita.CDSuperficiPortanti:F6} (comparison only / solo confronto)");
         testo.Append(parassita.CDCorpi > 0.0
             ? "  Fuselage: drag only; its lift and pitching moment are NOT in CL, Cm (not supported as a VSPAERO thick body) / fusoliera: solo resistenza, portanza e momento NON in CL, Cm"
@@ -409,11 +421,11 @@ public sealed class VspAeroPolar_Component : ComponenteAirCoDe
     /// <summary>Pendenza della retta dei minimi quadrati y = a + b x; NaN se le x coincidono.</summary>
     private static double Pendenza(IEnumerable<double> x, IEnumerable<double> y)
     {
-        double[] xs = [.. x], ys = [.. y];
-        double mediaX = xs.Average(), mediaY = ys.Average();
-        double sxx = xs.Sum(v => (v - mediaX) * (v - mediaX));
-        double sxy = xs.Zip(ys, (a, b) => (a - mediaX) * (b - mediaY)).Sum();
-        return sxx > 0.0 ? sxy / sxx : double.NaN;
+        double[] valoriX = [.. x], valoriY = [.. y];
+        double mediaX = valoriX.Average(), mediaY = valoriY.Average();
+        double sommaScartiXX = valoriX.Sum(valore => (valore - mediaX) * (valore - mediaX));
+        double sommaScartiXY = valoriX.Zip(valoriY, (valoreX, valoreY) => (valoreX - mediaX) * (valoreY - mediaY)).Sum();
+        return sommaScartiXX > 0.0 ? sommaScartiXY / sommaScartiXX : double.NaN;
     }
 
     #endregion

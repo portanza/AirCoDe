@@ -20,7 +20,7 @@ namespace AirCoDe.Geometria.Masse;
 /// </remarks>
 public static class MassaPezzo
 {
-    #region Solidi
+    #region Massa dei pezzi solidi
 
     /// <summary>
     /// Massa e baricentro di un pezzo fatto di uno o piu solidi dello stesso materiale.
@@ -55,7 +55,7 @@ public static class MassaPezzo
 
     #endregion
 
-    #region Gusci sottili
+    #region Massa dei gusci sottili
 
     /// <summary>
     /// Massa e baricentro di un guscio sottile (rivestimento) dalla sua superficie.
@@ -86,7 +86,7 @@ public static class MassaPezzo
 
     #endregion
 
-    #region Supporto
+    #region Terna OpenVSP e somma delle parti
 
     /// <summary>Un punto Rhino (metri) nella terna OpenVSP, quella dei dati di massa.</summary>
     internal static Punto3D InTernaVsp(Point3d puntoRhino)

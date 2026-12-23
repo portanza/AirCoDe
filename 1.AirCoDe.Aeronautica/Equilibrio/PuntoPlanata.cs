@@ -75,6 +75,8 @@ public sealed record PuntoPlanata(
     bool Ammissibile,
     IReadOnlyList<string> Motivi)
 {
+    #region Assetto, velocita ed efficienza ricavati dalla planata
+
     /// <summary>Angolo di discesa gamma [gradi], positivo in discesa.</summary>
     public double GammaGradi => GammaRadianti * 180.0 / Math.PI;
 
@@ -89,6 +91,8 @@ public sealed record PuntoPlanata(
 
     /// <summary>Efficienza E = CL / CD.</summary>
     public double Efficienza => CL / CD;
+
+    #endregion
 
     /// <summary>Riassunto leggibile, mostrato da Grasshopper.</summary>
     public override string ToString()
@@ -111,11 +115,11 @@ public sealed record PuntoPlanata(
 public sealed record CurvaPlanata(IReadOnlyList<PuntoPlanata> Punti)
 {
     /// <summary>Solo i punti ammissibili.</summary>
-    public IReadOnlyList<PuntoPlanata> Ammissibili => [.. Punti.Where(p => p.Ammissibile)];
+    public IReadOnlyList<PuntoPlanata> Ammissibili => [.. Punti.Where(punto => punto.Ammissibile)];
 
     /// <summary>Punto ammissibile di efficienza massima della lista; null se nessuno e ammissibile.</summary>
-    public PuntoPlanata? EfficienzaMassima => Ammissibili.MaxBy(p => p.Efficienza);
+    public PuntoPlanata? EfficienzaMassima => Ammissibili.MaxBy(punto => punto.Efficienza);
 
     /// <summary>Punto ammissibile di velocita di discesa minima della lista; null se nessuno e ammissibile.</summary>
-    public PuntoPlanata? DiscesaMinima => Ammissibili.MinBy(p => p.VelocitaDiscesa);
+    public PuntoPlanata? DiscesaMinima => Ammissibili.MinBy(punto => punto.VelocitaDiscesa);
 }
