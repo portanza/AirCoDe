@@ -608,7 +608,7 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
 
         /* Etichette delle due distribuzioni, sulla semiala destra (le polilinee vanno da -y a +y):
            a 3/4 della lunghezza per la curva di VSPAERO, a 2/3 per l'ellisse, cosi non si sovrappongono. */
-        etichette.Add(new TextDot("VSPAERO cl*c", distribuzione.PointAtNormalizedLength(0.75)));
+        etichette.Add(new TextDot("cl*c", distribuzione.PointAtNormalizedLength(0.75)));
         if (ellittica is not null)
             etichette.Add(new TextDot("Elliptic (same CL)", ellittica.PointAtNormalizedLength(0.62)));
 
