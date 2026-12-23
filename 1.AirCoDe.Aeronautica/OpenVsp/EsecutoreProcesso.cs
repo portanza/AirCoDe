@@ -8,7 +8,8 @@ namespace AirCoDe.Aeronautica.OpenVsp;
 /// Esegue un programma a riga di comando senza finestra, con tempo massimo e annullamento.
 /// </summary>
 /// <remarks>
-/// Input: eseguibile, argomenti, cartella di lavoro, secondi massimi, gettone di annullamento.
+/// Input: eseguibile, argomenti, cartella di lavoro, secondi massimi, gettone di annullamento e, per i programmi
+/// che leggono i comandi dalla tastiera (XFOIL), il testo da dare al loro posto.
 /// Output: <see cref="EsitoVspScript"/> con il testo stampato.
 /// Garanzie, perche chi chiama non resti mai fermo:
 ///   annullamento: il programma e i suoi figli vengono chiusi e si lancia OperationCanceledException;
@@ -32,7 +33,7 @@ public static class EsecutoreProcesso
 
     /// <summary>Esegue il programma e aspetta che finisca, scada il tempo o arrivi l'annullamento.</summary>
     public static EsitoVspScript Esegui(string eseguibile, IEnumerable<string> argomenti, string cartellaLavoro,
-        double secondiMassimi, CancellationToken annullamento = default)
+        double secondiMassimi, CancellationToken annullamento = default, string? comandi = null)
     {
         annullamento.ThrowIfCancellationRequested();
 
@@ -44,6 +45,11 @@ public static class EsecutoreProcesso
             RedirectStandardOutput = true,
             RedirectStandardError = true,
         };
+        if (comandi is not null)
+        {
+            avvio.RedirectStandardInput = true;
+            avvio.StandardInputEncoding = Encoding.ASCII;
+        }
         foreach (string argomento in argomenti)
             avvio.ArgumentList.Add(argomento);
 
@@ -79,6 +85,8 @@ public static class EsecutoreProcesso
         {
             processo.BeginOutputReadLine();
             processo.BeginErrorReadLine();
+            if (comandi is not null)
+                ScriviComandi(processo, comandi);
 
             Stopwatch orologio = Stopwatch.StartNew();
             while (!processo.WaitForExit(PassoControllo))
@@ -106,6 +114,24 @@ public static class EsecutoreProcesso
         finally
         {
             AppDomain.CurrentDomain.ProcessExit -= ChiudiConRhino;
+        }
+    }
+
+    #endregion
+
+    #region Comandi al posto della tastiera
+
+    /// <summary>Consegna i comandi e chiude il canale: un programma che ne chiede altri trova la fine, non resta ad aspettare.</summary>
+    private static void ScriviComandi(Process processo, string comandi)
+    {
+        try
+        {
+            processo.StandardInput.Write(comandi);
+            processo.StandardInput.Close();
+        }
+        catch (IOException)
+        {
+            // Il programma e finito prima di leggere tutto: lo dice il suo esito.
         }
     }
 

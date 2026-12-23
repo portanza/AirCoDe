@@ -21,6 +21,15 @@ public enum RuoloSerie
     /// <summary>Terza curva (tratto pieno, arancio).</summary>
     Terziaria,
 
+    /// <summary>Quarta curva (tratto pieno, viola).</summary>
+    Quarta,
+
+    /// <summary>Quinta curva (tratto pieno, rosso scuro).</summary>
+    Quinta,
+
+    /// <summary>Sesta curva (tratto pieno, ottanio).</summary>
+    Sesta,
+
     /// <summary>Linea di costruzione o di riferimento (tratteggio grigio).</summary>
     Riferimento,
 
@@ -44,7 +53,8 @@ public enum RuoloSerie
 public readonly record struct PuntoDiagramma(double X, double Y, string Descrizione);
 
 /// <summary>Una curva del diagramma: spezzata per i punti nell'ordine dato.</summary>
-public sealed record SerieDiagramma(string Nome, RuoloSerie Ruolo, IReadOnlyList<PuntoDiagramma> Punti);
+/// <remarks>Tratteggiata: stesso colore del ruolo ma a tratti, per distinguere due curve della stessa famiglia.</remarks>
+public sealed record SerieDiagramma(string Nome, RuoloSerie Ruolo, IReadOnlyList<PuntoDiagramma> Punti, bool Tratteggiata = false);
 
 /// <summary>Punto notevole: pallino colorato, unito al suo nome da una linea.</summary>
 public sealed record PuntoNotevoleDiagramma(string Nome, PuntoDiagramma Punto);

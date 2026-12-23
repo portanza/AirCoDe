@@ -21,6 +21,18 @@ using AirCoDe.Prove;
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 var esito = new Esito();
 
+/* Lanciato da ProveXfoil al posto di XFOIL. */
+if (Environment.GetEnvironmentVariable(ProveXfoil.VariabileFinto) is string modoXfoil)
+    return ProveXfoil.FaiFintaDiEssereXfoil(modoXfoil);
+
+/* --xfoil <cartella di XFOIL> <cartella di lavoro> <file di un profilo>: polare vera, solo su richiesta. */
+if (args is ["--xfoil", string cartellaXfoil, string lavoroXfoil, string profiloXfoil])
+{
+    ProveXfoil.EseguiVero(esito, cartellaXfoil, lavoroXfoil, profiloXfoil);
+    Console.WriteLine($"PROVE: {esito.Passate} passate, {esito.Fallite} fallite.");
+    return esito.Fallite == 0 ? 0 : 1;
+}
+
 /* --vspaero <cartella OpenVSP> <cartella di lavoro> <file di un profilo> [a, b o c: un caso solo]: calcoli VSPAERO veri, solo su richiesta. */
 if (args is ["--vspaero", string cartellaOpenVsp, string cartellaLavoro, string fileProfilo, .. string[] casoScelto])
 {
@@ -43,6 +55,7 @@ ProveVirata.Esegui(esito);
 ProveAssetto.Esegui(esito);
 ProveStruttura.Esegui(esito);
 ProveCalcolo.Esegui(esito);
+ProveXfoil.Esegui(esito);
 
 Console.WriteLine();
 Console.WriteLine($"PROVE: {esito.Passate} passate, {esito.Fallite} fallite.");

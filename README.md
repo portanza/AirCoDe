@@ -31,6 +31,7 @@ fa piacere sapere come lo usi e cosa ti servirebbe.
 | Move Group | Layout | `AirCoDe.Geometria.Posizionamento.PosizionamentoVelivolo` |
 | Bake Aircraft | Layout | `AirCoDe.Geometria.Documento.LivelliVelivolo` |
 | Flight Attitudes | Analysis | `AirCoDe.Aeronautica.Equilibrio.SolutoreAssetto` |
+| Airfoil Polar | Analysis | `AirCoDe.Aeronautica.Xfoil.EsecutoreXfoil` (XFOIL va installato a parte) + `Diagrammi.DiagrammiProfilo` |
 | Moment Arms | Layout | `AirCoDe.Aeronautica.Equilibrio.BracciMomento` + `Geometria.Equilibrio.GeometriaQuote` |
 | Leggi Parametro | Data | `AirCoDe.Aeronautica.MasterDati.LettoreMasterDatiExcel` |
 | Scrivi Parametro | Data | `AirCoDe.Aeronautica.MasterDati.ServizioScritturaParametro` |

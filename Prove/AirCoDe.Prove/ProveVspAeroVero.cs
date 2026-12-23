@@ -39,6 +39,9 @@ internal static class ProveVspAeroVero
             if (soloCaso == sigla)
                 ProveAssetto.EseguiVero(esito, openVsp, lavoro, [Ala(0, alettone), coda, derivaConTimone], rollio, derapata);
 
+        if (soloCaso == "coda")
+            CaricoStabilizzatore(esito, openVsp, lavoro, profilo);
+
         void Caso(string nome, string sigla, IReadOnlyList<DefinizioneAla> superfici, params int[] numeriStrisce)
         {
             if (soloCaso is not null && soloCaso != sigla)
@@ -120,4 +123,52 @@ internal static class ProveVspAeroVero
             }
         }
     }
+
+    #region Da dove viene la forma del carico sullo stabilizzatore
+
+    /// <summary>
+    /// Virata a 30 gradi di FileGH2.ghz (23 dic 2026), poi lo stesso caso cambiando una cosa alla volta: strisce, timone,
+    /// equilibratore, ala, deriva. Stampa cl c dello stabilizzatore: si vede quale elemento fa gradini, avvallamento e asimmetria.
+    /// </summary>
+    private static void CaricoStabilizzatore(Esito esito, string openVsp, string lavoro, string profilo)
+    {
+        SuperficieMobile Mobile(string nome, TipoSuperficieMobile tipo, double inizio, double larghezza, double cerniera, double gradi)
+            => new(nome, tipo, inizio, larghezza, cerniera, cerniera, 0.015, gradi);
+        DefinizioneAla ala = new("Wing", 1.72, 0, profilo, 0.25,
+            [new TrattoAla(6.75, 0.58, -2, 0.25, 0, 0, profilo), new TrattoAla(0.28, 0.18, 37.33, 0.25, 0, 0, profilo)], new Punto3D(2.54, 0, 0), 1.0, true, 0,
+            [Mobile("Aileron", TipoSuperficieMobile.Aileron, 0.6, 0.35, 0.75, 0.4)]);
+        DefinizioneAla Coda(double gradi) => new("Horizontal Tail", 0.88, 0, profilo, 0.25, [new TrattoAla(1.39, 0.45, 0, 0.25, 0, 0, profilo)],
+            new Punto3D(6.34, 0, 0.05), 0, true, 0, [Mobile("Elevator", TipoSuperficieMobile.Elevator, 0, 1, 0.6, gradi)]);
+        DefinizioneAla Deriva(double gradi) => new("Vertical Tail", 1.0, 0, profilo, 0.25, [new TrattoAla(1.3, 0.73, 36, 0.25, 0, 0, profilo)],
+            new Punto3D(5.85, 0, 0.05), 0, false, 90, [Mobile("Rudder", TipoSuperficieMobile.Rudder, 0.18, 0.82, 0.6, gradi)]);
+        CondizioneVolo volo = new(4.0, 0, new CorrenteAsintotica(36.3, 1.225), new Punto3D(2.836, 0, 0));
+
+        Esito.Titolo("CARICO DELLO STABILIZZATORE, cl c x 1000");
+        (string Nome, int Strisce, DefinizioneAla[] Superfici)[] casi =
+        [
+            ("canvas", 15, [ala, Coda(-3.1), Deriva(2.2)]),
+            ("strisce30", 30, [ala, Coda(-3.1), Deriva(2.2)]),
+            ("timone0", 15, [ala, Coda(-3.1), Deriva(0)]),
+            ("equilibratore0", 15, [ala, Coda(0), Deriva(2.2)]),
+            ("senzaderiva", 15, [ala, Coda(-3.1)]),
+            ("solocoda", 15, [Coda(-3.1)]),
+        ];
+        foreach ((string nome, int strisce, DefinizioneAla[] superfici) in casi)
+        {
+            string cartella = Path.Combine(lavoro, "coda_" + nome), modello = Path.Combine(cartella, "AirCoDe_VSPAERO.vsp3");
+            string script = ScrittoreScriptVspAero.ScriviCaricoApertura(superfici[0], volo, modello, strisce, calcolaDerivate: false, altreSuperfici: [.. superfici.Skip(1)]);
+            Stopwatch orologio = Stopwatch.StartNew();
+            (EsitoVspScript uscita, _) = EsecutoreVspScript.ScriviEdEsegui(openVsp, Path.Combine(cartella, "AirCoDe_VSPAERO.vspscript"), script, modello,
+                Path.ChangeExtension(modello, ".polar"), 600, CancellationToken.None);
+            int indice = Array.FindIndex(superfici, superficie => superficie.Nome == "Horizontal Tail");
+            RisultatoCaricoApertura? stabilizzatore = uscita.Riuscita ? LettoreUscitaVspAero.Leggi(uscita.Uscita)?.PerSuperficie(superfici)?[indice] : null;
+            esito.Verifica(nome, stabilizzatore is not null, $"{orologio.Elapsed.TotalSeconds:0} s");
+            if (stabilizzatore is null) continue;
+            IReadOnlyList<SezioneAla> sezioni = CalcolatoreSezioniAla.Calcola(superfici[indice]);
+            Console.WriteLine($"    L = {stabilizzatore.Forze(volo.Corrente.PressioneDinamica)!.Value.Portanza:0.0} N   " + string.Join(" ", stabilizzatore.Stazioni.OrderBy(stazione => stazione.Y)
+                .Select(stazione => $"{stazione.Y:0.00}:{1000 * stazione.Cl * CaricoApertura.Stazione(sezioni, stazione.Y).Corda:0.0}")));
+        }
+    }
+
+    #endregion
 }

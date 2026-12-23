@@ -311,7 +311,7 @@ public sealed class DisegnoDiagramma
             return;
         }
 
-        using Pen penna = PennaDi(serie.Ruolo);
+        using Pen penna = PennaDi(serie);
         for (int i = 1; i < serie.Punti.Count; i++)
         {
             PuntoDiagramma precedente = serie.Punti[i - 1], successivo = serie.Punti[i];
@@ -553,7 +553,7 @@ public sealed class DisegnoDiagramma
             }
             else
             {
-                using Pen penna = PennaDi(serie.Ruolo);
+                using Pen penna = PennaDi(serie);
                 grafica.DrawLine(penna, posizione.X, posizione.Y + 7, posizione.X + 22, posizione.Y + 7);
             }
             grafica.DrawText(Carattere, ColoreTesto, posizione.X + SimboloLegenda, posizione.Y, serie?.Nome ?? NomeEsercizio);
@@ -571,7 +571,8 @@ public sealed class DisegnoDiagramma
         if (_diagramma is null) return;
 
         float x = MargineSinistro, y = 30;
-        IEnumerable<SerieDiagramma?> voci = _diagramma.Serie;
+        /* Una curva divisa in piu tratti con lo stesso nome (lo stallo) ha una voce sola. */
+        IEnumerable<SerieDiagramma?> voci = _diagramma.Serie.DistinctBy(serie => (serie.Nome, serie.Ruolo, serie.Tratteggiata));
         foreach (SerieDiagramma? serie in _diagramma.PuntoEsercizio is null ? voci : voci.Append(null))
         {
             float larghezza = SimboloLegenda + Carattere.MeasureString(serie?.Nome ?? NomeEsercizio).Width;
@@ -637,12 +638,23 @@ public sealed class DisegnoDiagramma
 
     #region Colore e tratto delle curve
 
+    /// <summary>Colore e tratto di una curva.</summary>
+    private static Pen PennaDi(SerieDiagramma serie)
+    {
+        Pen penna = PennaDi(serie.Ruolo);
+        if (serie.Tratteggiata) penna.DashStyle = DashStyles.Dash;
+        return penna;
+    }
+
     /// <summary>Colore e tratto di ogni ruolo.</summary>
     private static Pen PennaDi(RuoloSerie ruolo) => ruolo switch
     {
         RuoloSerie.Principale => new Pen(Color.FromArgb(20, 90, 200), 2.2f),
         RuoloSerie.Secondaria => new Pen(Color.FromArgb(30, 150, 70), 1.8f),
         RuoloSerie.Terziaria => new Pen(Color.FromArgb(230, 130, 0), 1.8f),
+        RuoloSerie.Quarta => new Pen(Color.FromArgb(130, 60, 180), 1.8f),
+        RuoloSerie.Quinta => new Pen(Color.FromArgb(170, 30, 40), 1.8f),
+        RuoloSerie.Sesta => new Pen(Color.FromArgb(0, 140, 150), 1.8f),
         RuoloSerie.PuntiCalcolati => new Pen(ColorePuntiCalcolati, 1.2f),
         _ => new Pen(Color.FromArgb(130, 130, 130), 1.2f) { DashStyle = DashStyles.Dash },
     };
