@@ -30,6 +30,7 @@ fa piacere sapere come lo usi e cosa ti servirebbe.
 | VSPAERO Polar | VSP | `AirCoDe.Aeronautica.OpenVsp.ScrittoreScriptVspAero.ScriviPolare` + `PolareVspAero` (tabella per `Aeronautica.Equilibrio.SolutorePlanata`); con la fusoliera, ParasiteDrag di OpenVSP in SI (`ResistenzaParassitaVsp`): il CD0 della fusoliera, meno l'attrito delle superfici dentro di lei, si aggiunge alla tabella |
 | Move Group | Layout | `AirCoDe.Geometria.Posizionamento.PosizionamentoVelivolo` |
 | Bake Aircraft | Layout | `AirCoDe.Geometria.Documento.LivelliVelivolo` |
+| Flight Attitudes | Analysis | `AirCoDe.Aeronautica.Equilibrio.SolutoreAssetto` |
 | Moment Arms | Layout | `AirCoDe.Aeronautica.Equilibrio.BracciMomento` + `Geometria.Equilibrio.GeometriaQuote` |
 | Leggi Parametro | Data | `AirCoDe.Aeronautica.MasterDati.LettoreMasterDatiExcel` |
 | Scrivi Parametro | Data | `AirCoDe.Aeronautica.MasterDati.ServizioScritturaParametro` |

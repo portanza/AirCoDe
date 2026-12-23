@@ -1,7 +1,10 @@
+using AirCoDe.Aeronautica.Diagnostica;
 using AirCoDe.Aeronautica.Riferimenti;
+using AirCoDe.Geometria.Riferimenti;
 using Grasshopper2.Components;
 using Grasshopper2.Types.Numeric;
 using GrasshopperIO;
+using Rhino.Geometry;
 
 namespace AirCoDe.Componenti;
 
@@ -55,6 +58,22 @@ public sealed class BodyFrame_Component : ComponenteTerna
         accesso.GetItem(PrimoIngressoAngoli, out Angle angoloDatum);
         return TerneVelivolo.Corpo(angoloDatum.Radians);
     }
+
+    #endregion
+
+    #region Simbolo del baricentro
+
+    /// <inheritdoc />
+    protected override void AggiungiUscite(OutputAdder outputs)
+    {
+        /* 4 */ outputs.AddMesh("CG Symbol", "CG",
+            "Centre of gravity symbol, the circle in four black and white quarters, at the origin of the frame; seen from the side, the front or above it is always the same. Its diameter is Arrow Size.\n(Simbolo del baricentro, il cerchio in quattro quarti bianchi e neri, nell'origine della terna; di lato, di fronte o dall'alto e sempre lo stesso. Il diametro e Arrow Size.)");
+    }
+
+    /// <inheritdoc />
+    protected override void CompletaUscite(IDataAccess accesso, IDiagnostica diagnostica, TernaRiferimento terna,
+        Point3d origine, double lunghezza, double lunghezzaPunta, int altezzaEtichette)
+        => accesso.SetItem(4, GeometriaTerne.SimboloBaricentro(terna, origine, 0.5 * lunghezzaPunta));
 
     #endregion
 }

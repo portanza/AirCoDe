@@ -33,6 +33,12 @@ internal static class ProveVspAeroVero
         Caso("flap 10, alettone 5, equilibratore -5", "b", [Ala(0, flap, alettone), coda, deriva], 24, 31);
         Caso("ala dal fianco della fusoliera, flap 10, alettone 5", "c", [Ala(0.32, flap, alettone), coda, deriva], 24, 31);
 
+        /* Assetto in equilibrio: solo se chiesto per nome, sono piu calcoli con le derivate. */
+        DefinizioneAla derivaConTimone = deriva with { SuperficiMobili = [Mobile("Rudder", TipoSuperficieMobile.Rudder, 0, 1, 0)] };
+        foreach ((string sigla, double rollio, double derapata) in new[] { ("virata", 30.0, 0.0), ("scivolata", 0.0, 5.0) })
+            if (soloCaso == sigla)
+                ProveAssetto.EseguiVero(esito, openVsp, lavoro, [Ala(0, alettone), coda, derivaConTimone], rollio, derapata);
+
         void Caso(string nome, string sigla, IReadOnlyList<DefinizioneAla> superfici, params int[] numeriStrisce)
         {
             if (soloCaso is not null && soloCaso != sigla)

@@ -40,6 +40,7 @@ ProveCaricoApertura.Esegui(esito);
 ProveMomenti.Esegui(esito);
 ProveBilancio.Esegui(esito);
 ProveVirata.Esegui(esito);
+ProveAssetto.Esegui(esito);
 ProveStruttura.Esegui(esito);
 ProveCalcolo.Esegui(esito);
 

@@ -91,6 +91,51 @@ public static class GeometriaTerne
     }
 
     /// <summary>
+    /// Simbolo del baricentro: il cerchio diviso in quattro, bianco e nero, fatto in tre dimensioni.
+    /// </summary>
+    /// <remarks>
+    /// Input: terna su cui allineare gli spicchi, centro, raggio. Output: una sfera (mesh) con gli otto ottanti bianchi e
+    /// neri alternati: di lato, di fronte e dall'alto si vede sempre il simbolo classico a quattro quarti.
+    /// Ogni ottante ha i suoi vertici, cosi il confine fra i colori e netto. Un ottante e nero se il prodotto dei segni
+    /// delle tre coordinate e positivo: due ottanti vicini hanno sempre colori diversi.
+    /// </remarks>
+    public static Mesh SimboloBaricentro(TernaRiferimento terna, Point3d centro, double raggio)
+    {
+        const int Divisioni = 10;
+        Vector3d[] assi = Direzioni(terna);
+        Mesh simbolo = new();
+        foreach (int segnoX in new[] { 1, -1 })
+            foreach (int segnoY in new[] { 1, -1 })
+                foreach (int segnoZ in new[] { 1, -1 })
+                {
+                    System.Drawing.Color colore = segnoX * segnoY * segnoZ > 0 ? System.Drawing.Color.Black : System.Drawing.Color.White;
+                    int primo = simbolo.Vertices.Count;
+                    for (int i = 0; i <= Divisioni; i++)
+                        for (int j = 0; j <= Divisioni; j++)
+                        {
+                            double longitudine = 0.5 * Math.PI * i / Divisioni, latitudine = 0.5 * Math.PI * j / Divisioni;
+                            Vector3d raggioVettore = assi[0] * (segnoX * Math.Cos(latitudine) * Math.Cos(longitudine))
+                                + assi[1] * (segnoY * Math.Cos(latitudine) * Math.Sin(longitudine)) + assi[2] * (segnoZ * Math.Sin(latitudine));
+                            simbolo.Vertices.Add(centro + raggioVettore * raggio);
+                            simbolo.VertexColors.Add(colore);
+                        }
+                    for (int i = 0; i < Divisioni; i++)
+                        for (int j = 0; j < Divisioni; j++)
+                        {
+                            int a = primo + i * (Divisioni + 1) + j, b = a + Divisioni + 1;
+                            bool dritto = segnoX * segnoY * segnoZ > 0;
+                            /* Al polo i due vertici in alto coincidono: triangolo. */
+                            if (j == Divisioni - 1)
+                                simbolo.Faces.AddFace(dritto ? new MeshFace(a, b, a + 1) : new MeshFace(a, a + 1, b));
+                            else
+                                simbolo.Faces.AddFace(dritto ? new MeshFace(a, b, b + 1, a + 1) : new MeshFace(a, a + 1, b + 1, b));
+                        }
+                }
+        simbolo.Normals.ComputeNormals();
+        return simbolo;
+    }
+
+    /// <summary>
     /// Punta doppia: due coni in fila sulla stessa freccia, il simbolo del vettore momento.
     /// </summary>
     /// <remarks>

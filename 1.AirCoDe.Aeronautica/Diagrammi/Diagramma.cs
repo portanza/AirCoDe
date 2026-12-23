@@ -49,6 +49,9 @@ public sealed record SerieDiagramma(string Nome, RuoloSerie Ruolo, IReadOnlyList
 /// <summary>Punto notevole: pallino colorato, unito al suo nome da una linea.</summary>
 public sealed record PuntoNotevoleDiagramma(string Nome, PuntoDiagramma Punto);
 
+/// <summary>Secondo asse verticale, a destra: valore = Inizio + Pendenza * Y dell'asse di sinistra.</summary>
+public sealed record AsseDestro(string Nome, double Inizio, double Pendenza);
+
 /// <summary>
 /// Diagramma completo: assi, curve, punti notevoli, punto di lavoro e avviso.
 /// </summary>
@@ -56,6 +59,7 @@ public sealed record PuntoNotevoleDiagramma(string Nome, PuntoDiagramma Punto);
 /// AsseYVersoIlBasso: true per l'odografa, dove Vz (discesa) cresce verso il basso come
 /// negli appunti. Avviso: testo che la finestra fa lampeggiare in alto a destra (punto
 /// notevole raggiunto, limite superato); null se non c'e niente da segnalare.
+/// Destro: secondo asse verticale, facoltativo.
 /// </remarks>
 public sealed record Diagramma(
     string Titolo,
@@ -65,4 +69,5 @@ public sealed record Diagramma(
     IReadOnlyList<SerieDiagramma> Serie,
     IReadOnlyList<PuntoNotevoleDiagramma> PuntiNotevoli,
     PuntoDiagramma? PuntoEsercizio,
-    string? Avviso);
+    string? Avviso,
+    AsseDestro? Destro = null);

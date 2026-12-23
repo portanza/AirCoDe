@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24">
+  <!-- Flight Attitudes: orizzonte artificiale inclinato (cielo azzurro, terra ambra) con la sagoma dell'aereo. -->
+  <circle cx="12" cy="12" r="10" fill="#4FB3D9"/>
+  <path d="M3.34 7 A10 10 0 0 0 20.66 17 Z" fill="#F2A33C"/>
+  <path d="M3.34 7 L20.66 17" stroke="#FFFFFF" stroke-width="1.2"/>
+  <path d="M5 12H9.5M14.5 12H19" stroke="#4A4A4A" stroke-width="2" stroke-linecap="round"/>
+  <circle cx="12" cy="12" r="1.7" fill="#4A4A4A"/>
+</svg>

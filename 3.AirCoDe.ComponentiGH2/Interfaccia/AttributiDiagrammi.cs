@@ -27,6 +27,9 @@ public sealed class AttributiDiagrammi(Component componente, Action azione) : At
     /* Riquadro di un diagramma e spazio attorno, in unita del canvas. */
     private const float Larghezza = 470, Altezza = 320, Spazio = 8;
 
+    /* Oltre questo zoom del canvas i diagrammi si ingrandiscono e basta. */
+    private const float IngrandimentoMassimo = 12;
+
     /* Striscia libera sopra i diagrammi, per la scritta "in aggiornamento". */
     private const float Fascia = 28;
 
@@ -112,8 +115,18 @@ public sealed class AttributiDiagrammi(Component componente, Action azione) : At
 
         for (int i = 0; i < _disegni.Count; i++)
         {
+            float sinistra = ContentBox.X + Spazio + i % Colonne * (Larghezza + Spazio), alto = ContentBox.Y + Fascia + Spazio + i / Colonne * (Altezza + Spazio);
+            /* Avvicinandosi col canvas il diagramma si ridisegna piu grande e si rimpicciolisce della stessa misura: tratti,
+               pallini e testi restano uguali sullo schermo, la maglia si infittisce e fra le curve si legge meglio. */
+            float ingrandimento = Math.Clamp(MathF.Round(4 * context.Zoom) / 4, 1, IngrandimentoMassimo);
+            RectangleF visibile = grafica.ClipBounds;
+            _disegni[i].Dimensioni = new SizeF(Larghezza * ingrandimento, Altezza * ingrandimento);
+            _disegni[i].ParteVisibile = visibile.Width > 0 && visibile.Height > 0
+                ? new RectangleF((visibile.X - sinistra) * ingrandimento, (visibile.Y - alto) * ingrandimento, visibile.Width * ingrandimento, visibile.Height * ingrandimento) : null;
+
             grafica.SaveTransform();
-            grafica.TranslateTransform(ContentBox.X + Spazio + i % Colonne * (Larghezza + Spazio), ContentBox.Y + Fascia + Spazio + i / Colonne * (Altezza + Spazio));
+            grafica.TranslateTransform(sinistra, alto);
+            grafica.ScaleTransform(1 / ingrandimento, 1 / ingrandimento);
             _disegni[i].Disegna(grafica, null, true);
             grafica.RestoreTransform();
         }

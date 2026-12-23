@@ -15,7 +15,7 @@ namespace AirCoDe.Componenti;
 
 /// <summary>
 /// Diagrammi di analisi del velivolo sul canvas e in una finestra: polare parabolica, odografa,
-/// resistenze, diagramma V-n. Ogni diagramma si accende con il suo ingresso.
+/// CL in funzione di velocita e incidenza, resistenze, diagramma V-n. Ogni diagramma si accende con il suo ingresso.
 /// </summary>
 /// <remarks>
 /// Input: polare (CDmin, CL di CDmin, AR, e, CLmax, CLmin), massa e superficie, densita,
@@ -63,6 +63,7 @@ public sealed class Diagrams_Component : ComponenteAirCoDe
     private const int IngressoApriFinestra = 18;
     private const int IngressoPlanata = 19;
     private const int IngressoSulCanvas = 20;
+    private const int IngressoPortanza = 21;
 
     #endregion
 
@@ -166,6 +167,8 @@ public sealed class Diagrams_Component : ComponenteAirCoDe
 
         /* 20 */ inputs.AddBoolean("On Canvas", "Cnv",
             "Draw the diagrams on the canvas, inside this component; off = window only.\n(Disegna i diagrammi sul canvas, dentro questo componente; spento = solo nella finestra.)").Set(true);
+        /* 21 */ inputs.AddBoolean("CL - V - AoA", "CLV",
+            "Show the lift coefficient needed at each speed, wings level and in 30 and 60 degree turns; with Glide Trim the right axis gives the angle of attack.\n(Mostra il coefficiente di portanza che serve a ogni velocita, ad ali livellate e in virata a 30 e 60 gradi; con Glide Trim l'asse di destra da l'incidenza.)").Set(true);
     }
 
     /// <inheritdoc />
@@ -250,6 +253,7 @@ public sealed class Diagrams_Component : ComponenteAirCoDe
         List<Diagramma> diagrammi = [];
         if (Interruttore(accesso, IngressoPolare)) diagrammi.Add(DiagrammiPrestazioni.Polare(dati));
         if (Interruttore(accesso, IngressoOdografa)) diagrammi.Add(DiagrammiPrestazioni.Odografa(dati));
+        if (Interruttore(accesso, IngressoPortanza)) diagrammi.Add(DiagrammiPrestazioni.Portanza(dati));
         if (Interruttore(accesso, IngressoResistenze)) diagrammi.Add(DiagrammiPrestazioni.Resistenze(dati));
 
         /* Il V-n serve anche per l'uscita n: si calcola sempre, si mostra solo se acceso. */

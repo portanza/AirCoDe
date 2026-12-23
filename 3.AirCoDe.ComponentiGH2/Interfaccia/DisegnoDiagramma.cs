@@ -19,7 +19,7 @@ public sealed class DisegnoDiagramma
     #region Costanti di aspetto
 
     private const float MargineSinistro = 78;
-    private const float MargineDestro = 24;
+    private const float MargineDestroSemplice = 24, MargineConAsseDestro = 62;
     private const float MargineAlto = 56;
     private const float MargineBasso = 52;
     private const float RaggioPunto = 5;
@@ -81,6 +81,13 @@ public sealed class DisegnoDiagramma
             DisponiLegenda();
         }
     }
+
+
+    /// <summary>Parte del rettangolo che si vede sullo schermo; null = tutta. I numeri degli assi restano dentro.</summary>
+    public RectangleF? ParteVisibile { get; set; }
+
+    /// <summary>Margine a destra: piu largo se c'e il secondo asse, con i suoi numeri.</summary>
+    private float MargineDestro => _diagramma?.Destro is null ? MargineDestroSemplice : MargineConAsseDestro;
 
     private float Larghezza => _dimensioni.Width;
     private float Altezza => _dimensioni.Height;
@@ -208,27 +215,68 @@ public sealed class DisegnoDiagramma
     #region Griglia e assi
 
     /// <summary>Griglia, assi con tacche e numeri, nomi degli assi.</summary>
+    /// <remarks>
+    /// La maglia segue la vista: con lo zoom della finestra cambia la finestra dati, con quello del canvas crescono le
+    /// <see cref="Dimensioni"/>. Se il bordo del grafico e fuori dallo schermo, i numeri stanno sul bordo della parte visibile.
+    /// </remarks>
     private void DisegnaGrigliaEAssi(Graphics grafica)
     {
         RectangleF area = AreaGrafico;
         Diagramma diagramma = _diagramma!;
 
-        foreach (double x in Tacche(_xMinimo, _xMassimo, area.Width / 90))
+
+        /* Dove finisce la parte che si vede; senza ritaglio, il rettangolo intero. */
+        RectangleF visibile = ParteVisibile is { } parte ? RectangleF.Intersect(parte, new RectangleF(_dimensioni)) : new RectangleF(_dimensioni);
+        if (visibile.Width <= 0 || visibile.Height <= 0) return;
+
+        void Scrivi(string testo, SizeF misura, float x, float y, bool sulGrafico)
         {
-            PointF posizione = ASchermo(x, _yMinimo);
-            grafica.DrawLine(ColoreGriglia, posizione.X, area.Top, posizione.X, area.Bottom);
-            string testo = Numero(x);
-            SizeF misura = grafica.MeasureString(Carattere, testo);
-            grafica.DrawText(Carattere, ColoreTesto, posizione.X - misura.Width / 2, area.Bottom + 4, testo);
+            /* Sopra il grafico il numero ha uno sfondo, altrimenti si confonde con le curve. */
+            if (sulGrafico) grafica.FillRectangle(Sfondo, x - 1, y, misura.Width + 2, misura.Height);
+            grafica.DrawText(Carattere, ColoreTesto, x, y, testo);
         }
 
-        foreach (double y in Tacche(_yMinimo, _yMassimo, area.Height / 45))
+        IReadOnlyList<double> tacche = Tacche(_xMinimo, _xMassimo, area.Width / 90, out double passo);
+        foreach (double x in tacche)
         {
-            PointF posizione = ASchermo(_xMinimo, y);
-            grafica.DrawLine(ColoreGriglia, area.Left, posizione.Y, area.Right, posizione.Y);
-            string testo = Numero(y);
+            float posizione = ASchermo(x, _yMinimo).X;
+            if (posizione < visibile.Left || posizione > visibile.Right) continue;
+            grafica.DrawLine(ColoreGriglia, posizione, area.Top, posizione, area.Bottom);
+            string testo = Numero(x, passo);
             SizeF misura = grafica.MeasureString(Carattere, testo);
-            grafica.DrawText(Carattere, ColoreTesto, area.Left - misura.Width - 6, posizione.Y - misura.Height / 2, testo);
+            float alto = Math.Min(area.Bottom + 4, visibile.Bottom - misura.Height - 2);
+            Scrivi(testo, misura, posizione - misura.Width / 2, alto, alto < area.Bottom);
+        }
+
+        tacche = Tacche(_yMinimo, _yMassimo, area.Height / 45, out passo);
+        foreach (double y in tacche)
+        {
+            float posizione = ASchermo(_xMinimo, y).Y;
+            if (posizione < visibile.Top || posizione > visibile.Bottom) continue;
+            grafica.DrawLine(ColoreGriglia, area.Left, posizione, area.Right, posizione);
+            string testo = Numero(y, passo);
+            SizeF misura = grafica.MeasureString(Carattere, testo);
+            float sinistra = Math.Max(area.Left - misura.Width - 6, visibile.Left + 2);
+            Scrivi(testo, misura, sinistra, posizione - misura.Height / 2, sinistra + misura.Width > area.Left);
+        }
+
+        /* Secondo asse: tacche tonde nella sua unita, senza maglia per non confonderla con quella di sinistra. */
+        if (diagramma.Destro is { Pendenza: not 0.0 } destro)
+        {
+            double primo = destro.Inizio + destro.Pendenza * _yMinimo, ultimo = destro.Inizio + destro.Pendenza * _yMassimo;
+            tacche = Tacche(Math.Min(primo, ultimo), Math.Max(primo, ultimo), area.Height / 45, out passo);
+            foreach (double valore in tacche)
+            {
+                float posizione = ASchermo(_xMinimo, (valore - destro.Inizio) / destro.Pendenza).Y;
+                if (posizione < visibile.Top || posizione > visibile.Bottom) continue;
+                string testo = Numero(valore, passo);
+                SizeF misura = grafica.MeasureString(Carattere, testo);
+                float sinistra = Math.Min(area.Right + 8, visibile.Right - misura.Width - 2);
+                grafica.DrawLine(ColoreAssi, area.Right, posizione, area.Right + 5, posizione);
+                Scrivi(testo, misura, sinistra, posizione - misura.Height / 2, sinistra < area.Right);
+            }
+            SizeF misuraDestra = grafica.MeasureString(Carattere, destro.Nome);
+            grafica.DrawText(Carattere, ColoreTesto, Larghezza - misuraDestra.Width - 4, area.Top - 18, destro.Nome);
         }
 
         // Assi per l'origine (se visibile), altrimenti il bordo dell'area.
@@ -564,7 +612,10 @@ public sealed class DisegnoDiagramma
         if (_diagramma is null || !AreaGrafico.Contains(mouse)) return;
 
         (double x, double y) = ADati(mouse);
-        string coordinate = $"{_diagramma!.AsseX} = {Numero(x)}   {_diagramma.AsseY} = {Numero(y)}";
+        /* Un millesimo della vista: le cifre crescono con lo zoom. */
+        double passoX = (_xMassimo - _xMinimo) / 1000, passoY = (_yMassimo - _yMinimo) / 1000;
+        string coordinate = $"{_diagramma!.AsseX} = {Numero(x, passoX)}   {_diagramma.AsseY} = {Numero(y, passoY)}"
+            + (_diagramma.Destro is { } destro ? $"   {destro.Nome} = {Numero(destro.Inizio + destro.Pendenza * y, passoY * Math.Abs(destro.Pendenza))}" : string.Empty);
         SizeF misura = grafica.MeasureString(Carattere, coordinate);
         grafica.DrawText(Carattere, ColoreTesto, Larghezza - MargineDestro - misura.Width, Altezza - 18, coordinate);
 
@@ -636,26 +687,34 @@ public sealed class DisegnoDiagramma
     /// <summary>
     /// Valori delle tacche: passo "tondo" 1, 2 o 5 x 10^k, circa <paramref name="quante"/> tacche.
     /// </summary>
-    private static IEnumerable<double> Tacche(double minimo, double massimo, double quante)
+    private static IReadOnlyList<double> Tacche(double minimo, double massimo, double quante, out double passo)
     {
+        passo = 0;
         double ampiezza = massimo - minimo;
-        if (!(ampiezza > 0) || quante < 1) yield break;
+        if (!(ampiezza > 0) || quante < 1) return [];
 
         double grezzo = ampiezza / quante;
         double potenza = Math.Pow(10, Math.Floor(Math.Log10(grezzo)));
-        double passo = (grezzo / potenza) switch { < 1.5 => 1, < 3.5 => 2, < 7.5 => 5, _ => 10 } * potenza;
+        passo = (grezzo / potenza) switch { < 1.5 => 1, < 3.5 => 2, < 7.5 => 5, _ => 10 } * potenza;
 
-        for (double valore = Math.Ceiling(minimo / passo) * passo; valore <= massimo; valore += passo)
-            yield return Math.Abs(valore) < passo * 1e-9 ? 0 : valore;
+        /* Multipli interi del passo: sommando il passo ogni volta l'errore crescerebbe. */
+        List<double> valori = [];
+        for (double multiplo = Math.Ceiling(minimo / passo); multiplo * passo <= massimo && valori.Count < 2000; multiplo++)
+            valori.Add(multiplo * passo);
+        return valori;
     }
 
-    /// <summary>Numero compatto: notazione normale con 4 cifre significative, esponenziale se molto piccolo o grande.</summary>
-    private static string Numero(double valore)
+    /// <summary>
+    /// Numero con i decimali che servono a distinguere due valori lontani un passo; esponenziale se enorme o minuscolo.
+    /// </summary>
+    /// <remarks>Con un numero fisso di cifre, dopo un forte zoom due tacche vicine avrebbero lo stesso testo.</remarks>
+    private static string Numero(double valore, double passo)
     {
-        double assoluto = Math.Abs(valore);
-        if (assoluto != 0 && (assoluto < 1e-3 || assoluto >= 1e5))
-            return valore.ToString("0.###E0", Formato);
-        return valore.ToString("G4", Formato);
+        if (Math.Abs(valore) >= 1e5 || (passo > 0 && passo < 1e-7))
+            return valore.ToString("0.#####E0", Formato);
+        int decimali = passo > 0 ? Math.Clamp((int)Math.Ceiling(-Math.Log10(passo) - 1e-9), 0, 8) : 4;
+        string testo = valore.ToString("F" + decimali, Formato);
+        return testo.Trim('-', '0', '.').Length == 0 ? "0" : testo;
     }
 
     #endregion

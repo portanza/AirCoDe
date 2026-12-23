@@ -152,6 +152,81 @@ public static class DiagrammiPrestazioni
 
     #endregion
 
+    #region Coefficiente di portanza, velocita e incidenza
+
+    /// <summary>Rolli delle curve [gradi]: ali livellate e due virate.</summary>
+    private static readonly (double Rollio, RuoloSerie Ruolo)[] RolliPortanza = [(0.0, RuoloSerie.Principale), (30.0, RuoloSerie.Secondaria), (60.0, RuoloSerie.Terziaria)];
+
+    /// <summary>
+    /// CL necessario a ogni velocita, ad ali livellate e in virata, e l'incidenza che lo da.
+    /// </summary>
+    /// <remarks>
+    /// Portanza = n W, con n = 1 / cos(rollio): CL = 2 n (W/S) / (rho V^2). Ogni curva comincia allo stallo, V = VS1 radice(n),
+    /// dove CL = CLmax, e finisce alla VNE (se data) o a 3 VS1. In planata n = cos(gamma), meno dell'1% sotto 1 oltre E = 7.
+    /// Asse di destra: alfa, legata a CL dalla retta dei minimi quadrati sulle planate in trim (equilibratore compreso);
+    /// senza Glide Trim non c'e, perche la polare parabolica non sa nulla dell'incidenza.
+    /// </remarks>
+    public static Diagramma Portanza(DatiPrestazioni dati)
+    {
+        PolareParabolica polare = dati.Polare;
+        double velocitaStallo = VelocitaOrizzontale(dati, polare.CLmax);
+        double velocitaFinale = Math.Max(dati.VNE ?? 3.0 * velocitaStallo, 1.5 * velocitaStallo);
+        (double Inizio, double Pendenza)? retta = RettaIncidenza(dati);
+
+        PuntoDiagramma ComePunto(string titolo, double velocita, double cl) => new(velocita, cl, titolo + string.Format(Formato,
+            "\nV = {0:0.0} m/s ({1:0} km/h)\nCL = {2:0.000}", velocita, velocita * 3.6, cl)
+            + (retta is { } r ? string.Format(Formato, "\nAoA = {0:0.00} deg", r.Inizio + r.Pendenza * cl) : string.Empty));
+        double CLa(double velocita, double n) => 2.0 * n * polare.CaricoAlare / (polare.Densita * velocita * velocita);
+
+        List<SerieDiagramma> serie = [];
+        List<PuntoNotevoleDiagramma> notevoli = [];
+        foreach ((double rollio, RuoloSerie ruolo) in RolliPortanza)
+        {
+            double n = 1.0 / Math.Cos(rollio * Math.PI / 180.0), inizio = velocitaStallo * Math.Sqrt(n);
+            if (inizio >= velocitaFinale)
+                continue;
+            string nome = rollio == 0.0 ? "Wings level (n = 1)" : string.Format(Formato, "Bank {0:0} deg (n = {1:0.00})", rollio, n);
+            const int NumeroPunti = 200;
+            serie.Add(new SerieDiagramma(nome, ruolo, [.. Enumerable.Range(0, NumeroPunti).Select(i =>
+            {
+                double velocita = inizio + (velocitaFinale - inizio) * i / (NumeroPunti - 1.0);
+                return ComePunto(nome, velocita, CLa(velocita, n));
+            })]));
+            notevoli.Add(new(rollio == 0.0 ? "Stall VS1" : string.Format(Formato, "Stall {0:0} deg", rollio), ComePunto("Stall, " + nome, inizio, polare.CLmax)));
+        }
+        serie.Add(new SerieDiagramma("CLmax", RuoloSerie.Riferimento, [new(0.0, polare.CLmax, "CLmax"), new(velocitaFinale, polare.CLmax, "CLmax")]));
+
+        double clEfficienzaMassima = polare.CLIndiceMassimo(1.0), clDiscesaMinima = polare.DiscesaMinima().CL;
+        notevoli.Add(new("Emax", ComePunto("Emax", VelocitaOrizzontale(dati, clEfficienzaMassima), clEfficienzaMassima)));
+        notevoli.Add(new("Min sink", ComePunto("Min sink", VelocitaOrizzontale(dati, clDiscesaMinima), clDiscesaMinima)));
+
+        PuntoDiagramma? esercizio = dati.CLEsercizio > 0.0 || dati.VelocitaEsercizio is not null
+            ? ComePunto("Operating point", dati.VelocitaEsercizio ?? VelocitaOrizzontale(dati, dati.CLEsercizio), dati.CLEsercizio) : null;
+
+        return new Diagramma("Lift Coefficient, Speed and AoA", "V [m/s]", "CL", false,
+            [.. serie, .. SerieTrim(dati, punto => (punto.VelocitaVera, punto.CL))], notevoli, esercizio,
+            dati.CLEsercizio > polare.CLmax ? "STALL: CL > CLmax" : null,
+            retta is { } asse ? new AsseDestro("AoA [deg]", asse.Inizio, asse.Pendenza) : null);
+    }
+
+    /// <summary>
+    /// Retta alfa(CL) dei minimi quadrati sulle planate in trim ammissibili.
+    /// </summary>
+    /// <remarks>Output: alfa a CL = 0 [gradi] e gradi per unita di CL; null senza planata o con meno di due CL diversi.</remarks>
+    private static (double Inizio, double Pendenza)? RettaIncidenza(DatiPrestazioni dati)
+    {
+        if (dati.Planata?.Curva.Ammissibili is not { Count: >= 2 } punti)
+            return null;
+        double clMedio = punti.Average(punto => punto.CL), alfaMedia = punti.Average(punto => punto.AlfaGradi);
+        double varianza = punti.Sum(punto => (punto.CL - clMedio) * (punto.CL - clMedio));
+        if (varianza < 1e-9)
+            return null;
+        double pendenza = punti.Sum(punto => (punto.CL - clMedio) * (punto.AlfaGradi - alfaMedia)) / varianza;
+        return (alfaMedia - pendenza * clMedio, pendenza);
+    }
+
+    #endregion
+
     #region Resistenze in volo orizzontale
 
     /// <summary>

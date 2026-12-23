@@ -216,6 +216,18 @@ internal static class ProveDiagrammiEquilibrati
         double scartoAdattamento = planata.Curva.Ammissibili.Max(punto => Math.Abs(polare.CD(punto.CL) / punto.CD - 1));
         esito.Verifica("parabola equilibrata vs punti in trim (CD)", scartoAdattamento < 0.02, $"scarto relativo max su CD {scartoAdattamento:0.0e+0}, rms {adattamento.ScartoQuadraticoMedio:0.0e+0}");
 
+        /* CL - V - alfa: la curva passa per le planate in trim e l'asse di destra ne da l'incidenza. */
+        Diagramma portanza = DiagrammiPrestazioni.Portanza(dati);
+        PuntoDiagramma[] inTrim = [.. portanza.Serie.First(serie => serie.Ruolo == RuoloSerie.PuntiCalcolati).Punti];
+        double erroreCL = inTrim.Max(punto => Math.Abs(punto.Y / (2 * polare.CaricoAlare / (polare.Densita * punto.X * punto.X)) - 1));
+        esito.Verifica("CL-V: i punti in trim stanno sulla curva ad ali livellate", erroreCL < 0.02, $"scarto massimo {erroreCL * 100:0.00}%");
+        double erroreAlfa = portanza.Destro is { } destro
+            ? planata.Curva.Ammissibili.Max(punto => Math.Abs(destro.Inizio + destro.Pendenza * punto.CL - punto.AlfaGradi)) : double.NaN;
+        esito.Verifica("CL-V: l'asse di destra da l'incidenza delle planate", erroreAlfa < 0.3, $"scarto massimo {erroreAlfa:0.000} gradi");
+        esito.Verifica("CL-V: stallo a 60 gradi = VS1 radice(2); senza Glide Trim niente asse di destra",
+            Math.Abs(portanza.PuntiNotevoli.First(notevole => notevole.Nome == "Stall 60 deg").Punto.X / portanza.PuntiNotevoli.First(notevole => notevole.Nome == "Stall VS1").Punto.X - Math.Sqrt(2)) < 1e-9
+            && DiagrammiPrestazioni.Portanza(datiAMano).Destro is null, "ok");
+
         Diagramma? equilibratore = DiagrammiPrestazioni.Equilibratore(dati);
         SerieDiagramma? curvaEquilibratore = equilibratore?.Serie.FirstOrDefault(serie => serie.Ruolo == RuoloSerie.Principale);
         bool crescente = curvaEquilibratore is not null && curvaEquilibratore.Punti.Count > 2 && curvaEquilibratore.Punti.Zip(curvaEquilibratore.Punti.Skip(1)).All(coppia => coppia.Second.X > coppia.First.X && coppia.Second.Y > coppia.First.Y);
