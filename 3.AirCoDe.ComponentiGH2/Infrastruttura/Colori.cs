@@ -15,6 +15,19 @@ internal static class Colori
     }
 
     /// <summary>
+    /// Metadati di un disegno colorato, anche trasparente.
+    /// </summary>
+    /// <remarks>
+    /// Input: colore, opacita da 0 a 1. Vale per linee e mesh senza colori ai vertici: su quelli la trasparenza non si applica.
+    /// Un Assign Display a valle puo cambiarli.
+    /// </remarks>
+    internal static MetaData ConColore(this MetaData dati, System.Drawing.Color colore, double opacita = 1.0)
+    {
+        Eto.Drawing.Color tinta = Eto.Drawing.Color.FromArgb(colore.R, colore.G, colore.B, (int)Math.Round(255.0 * Math.Clamp(opacita, 0.0, 1.0)));
+        return dati.Add(StandardNames.Display.Colour, tinta).Add(StandardNames.Display.Diffuse, Colour.FromEto(tinta));
+    }
+
+    /// <summary>
     /// Metadati con cui Grasshopper disegna la geometria del colore del materiale, e Rhino la colora al bake.
     /// </summary>
     /// <remarks>Sono quelli di Assign Display: un componente a valle puo cambiarli. Senza colore non cambia nulla.</remarks>

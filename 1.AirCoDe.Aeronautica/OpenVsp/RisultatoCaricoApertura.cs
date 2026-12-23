@@ -13,7 +13,7 @@ namespace AirCoDe.Aeronautica.OpenVsp;
 /// vspscript 3.57.1: "Span load distribution set", "Section span increment", "Section area increment").
 /// Output: valore immutabile. Coordinate nella terna OpenVSP (x verso coda, y verso l'ala destra,
 /// z in alto) e nelle unita del modello (per AirCoDe: metri). cl, cdi e cd sono riferiti alla
-/// corda locale. Foglio = 0, Larghezza = 0 o Area = 0 vogliono dire "non stampato".
+/// corda locale. Foglio = 0, Larghezza = 0 o Area = 0 vogliono dire "non stampato"; Cdo null lo stesso.
 /// </remarks>
 public sealed record StazioneCarico(
     /* Yavg: posizione in apertura del centro della striscia. */
@@ -37,7 +37,9 @@ public sealed record StazioneCarico(
     Vettore3D? Forza = null,
     /* Momento della striscia intera attorno al polo del calcolo, diviso per q [m3], assi OpenVSP; null se non stampato.
        E una quantita della striscia, non un coefficiente: se cambia l'area di riferimento non cambia. */
-    Vettore3D? Momento = null);
+    Vettore3D? Momento = null,
+    /* cdo: la parte di Cd dovuta al profilo (attrito e pressione), senza l'indotta. */
+    double? Cdo = null);
 
 /// <summary>
 /// Esito di un calcolo VSPAERO a un punto: CL del velivolo e carico striscia per striscia.
@@ -162,10 +164,16 @@ public sealed record RisultatoCaricoApertura(double CL, IReadOnlyList<StazioneCa
         /* Sezioni fra due tratti, sulle semiali presenti. */
         double[] cambi = [.. sezioni.Skip(1).SkipLast(1).Select(sezione => sezione.BordoEntrata.Y)
             .SelectMany(y => superficie.Simmetrica ? new[] { y, -y } : [y])];
-        RisultatoCaricoApertura corretto = ConLarghezzeVere(superficie.PosizioneRadice.Y, superficie.Simmetrica, y => CaricoApertura.CosenoDiedro(sezioni, y))
-            .ConBordiUniti(BordiMobili(superficie), Corda, cambi);
+        RisultatoCaricoApertura corretto = ConLarghezzeVere(superficie).ConBordiUniti(BordiMobili(superficie), Corda, cambi);
         troncate = corretto.StrisceTroncate(Corda);
         return corretto;
+    }
+
+    /// <summary>Le strisce di una superficie con la larghezza vera, una per una nello stesso ordine di Y; vedi l'altra forma.</summary>
+    public RisultatoCaricoApertura ConLarghezzeVere(DefinizioneAla superficie)
+    {
+        IReadOnlyList<SezioneAla> sezioni = CalcolatoreSezioniAla.Calcola(superficie);
+        return ConLarghezzeVere(superficie.PosizioneRadice.Y, superficie.Simmetrica, y => CaricoApertura.CosenoDiedro(sezioni, y));
     }
 
     #endregion
@@ -316,6 +324,7 @@ public sealed record RisultatoCaricoApertura(double CL, IReadOnlyList<StazioneCa
                         Cl = striscia.Cl / rapporto,
                         Cdi = striscia.Cdi / rapporto,
                         Cd = striscia.Cd / rapporto,
+                        Cdo = striscia.Cdo / rapporto,
                         Forza = striscia.Forza * (1.0 / rapporto),
                     });
                     bordo = 2.0 * centro - bordo;
@@ -451,7 +460,8 @@ public sealed record RisultatoCaricoApertura(double CL, IReadOnlyList<StazioneCa
             pezzi.All(pezzo => pezzo.Forza is not null)
                 ? new Vettore3D(Pesato(pezzo => pezzo.Forza!.Value.X), Pesato(pezzo => pezzo.Forza!.Value.Y), Pesato(pezzo => pezzo.Forza!.Value.Z)) : null,
             pezzi.All(pezzo => pezzo.Momento is not null)
-                ? pezzi.Aggregate(new Vettore3D(0.0, 0.0, 0.0), (somma, pezzo) => somma + pezzo.Momento!.Value) : null);
+                ? pezzi.Aggregate(new Vettore3D(0.0, 0.0, 0.0), (somma, pezzo) => somma + pezzo.Momento!.Value) : null,
+            pezzi.All(pezzo => pezzo.Cdo is not null) ? Pesato(pezzo => pezzo.Cdo!.Value) : null);
     }
 
     #endregion

@@ -1,4 +1,6 @@
+using AirCoDe.Aeronautica.Aerodinamica;
 using AirCoDe.Aeronautica.Riferimenti;
+using AirCoDe.Geometria.Unita;
 using Rhino.Geometry;
 
 namespace AirCoDe.Geometria.Riferimenti;
@@ -387,6 +389,43 @@ public static class GeometriaTerne
         if (parametri is null) { yield return curva; yield break; }
         for (int i = 0; i + 1 < parametri.Length; i += 2)
             if (curva.Trim(parametri[i], parametri[i + 1]) is { } pezzo) yield return pezzo;
+    }
+
+    /// <summary>Tratti pieni piu numerosi di cosi rallentano il disegno: con traiettorie lunghe i tratti si allungano.</summary>
+    private const int TrattiPieniMassimi = 300;
+
+    /// <summary>
+    /// Traiettoria del baricentro, tratteggiata, prima e dopo la posizione attuale.
+    /// </summary>
+    /// <remarks>
+    /// Input: traiettoria in assi corpo, posizione del baricentro e lunghezza di un tratto nelle unita del documento, durata [s]
+    /// avanti e indietro. Output: i tratti pieni, simmetrici rispetto al velivolo, che sta al centro di uno di loro.
+    /// </remarks>
+    public static Curve[] TraiettoriaTratteggiata(Traiettoria traiettoria, Point3d origine, double durata, double tratto)
+    {
+        double unMetro = UnitaDocumento.UnMetro(), strada = traiettoria.Velocita.Modulo * unMetro * durata;
+        if (!(strada > 0.0))
+            return [];
+
+        /* Velocita costante: tempi uguali, tratti uguali. Mezzo tratto pieno al centro, poi vuoto, pieno... */
+        double passo = durata * Math.Max(tratto / strada, 1.0 / TrattiPieniMassimi);
+        Point3d Posizione(double tempo) => origine + TerneVelivolo.DaCorpoARhino(traiettoria.Spostamento(tempo)).AlVettore3d() * unMetro;
+        Curve Pezzo(double da, double a)
+        {
+            /* Un punto ogni 2 gradi di virata al massimo: la spezzata non si distingue dall'elica. */
+            int parti = Math.Max(1, (int)Math.Ceiling(Math.Abs(traiettoria.VelocitaAngolare) * (a - da) / (Math.PI / 90.0)));
+            return parti == 1 ? new LineCurve(Posizione(da), Posizione(a))
+                : new PolylineCurve(Enumerable.Range(0, parti + 1).Select(i => Posizione(da + (a - da) * i / parti)));
+        }
+
+        List<Curve> tratti = [Pezzo(-Math.Min(0.5 * passo, durata), Math.Min(0.5 * passo, durata))];
+        for (double inizio = 1.5 * passo; inizio < durata * (1.0 - 1e-9); inizio += 2.0 * passo)
+        {
+            double fine = Math.Min(inizio + passo, durata);
+            tratti.Insert(0, Pezzo(-fine, -inizio));
+            tratti.Add(Pezzo(inizio, fine));
+        }
+        return [.. tratti];
     }
 
     /// <summary>Settore circolare pieno (ventaglio di triangoli) tra il centro dell'arco e l'arco.</summary>

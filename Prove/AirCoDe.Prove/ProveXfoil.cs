@@ -65,15 +65,16 @@ internal static class ProveXfoil
             righe[0] == "ACD 0012 prova" && punti.Length == 17 && punti[0][0] > 0.99 && punti[^1][0] > 0.99 && punti[..naso].All(punto => punto[1] > -1e-9) && punti.Count(punto => punto[0] < 1e-6) == 1,
             $"{punti.Length} punti");
 
-        string[] comandi = richiesta.Comandi(1.5e6, "profilo.dat", "polare1.txt").Split("\r\n");
+        string[] comandi = richiesta.Comandi(1.5e6, "profilo.dat", "polare1.txt", 0).Split("\r\n");
         esito.Verifica("comandi: grafica spenta prima di tutto, Reynolds intero, polare nel file, uscita alla fine",
             comandi is ["PLOP", "G", "", "LOAD profilo.dat", ..] && comandi.Contains("VISC 1500000") && comandi.Contains("N 9")
             && comandi[Array.IndexOf(comandi, "PACC") + 1] == "polare1.txt" && comandi is [.., "PACC", "", "QUIT", ""], $"{comandi.Length} righe");
-        esito.Verifica("incidenze da zero verso i due estremi, con lo strato limite azzerato in mezzo",
-            comandi[Array.IndexOf(comandi, "INIT") - 1] == "ASEQ 0 4 0.5" && comandi[Array.IndexOf(comandi, "INIT") + 1] == "ASEQ -0.5 -2 0.5" && richiesta.NumeroIncidenze == 13, "ASEQ 0 4, ASEQ -0.5 -2");
-        string soloPositive = (richiesta with { AlfaDaGradi = 2.0, AlfaAGradi = 5.0 }).Comandi(1e6, "a", "b"), soloNegative = (richiesta with { AlfaDaGradi = -5.0, AlfaAGradi = -2.0 }).Comandi(1e6, "a", "b");
+        esito.Verifica("incidenze da zero verso i due estremi, in due lanci",
+            richiesta.NumeroSerie == 2 && comandi.Contains("ASEQ 0 4 0.5") && richiesta.Comandi(1.5e6, "a", "b", 1).Contains("ASEQ -0.5 -2 0.5") && richiesta.NumeroIncidenze == 13, "ASEQ 0 4, ASEQ -0.5 -2");
+        RichiestaPolareProfilo soloPositive = richiesta with { AlfaDaGradi = 2.0, AlfaAGradi = 5.0 }, soloNegative = richiesta with { AlfaDaGradi = -5.0, AlfaAGradi = -2.0 };
         esito.Verifica("incidenze tutte positive o tutte negative: si parte dalla piu vicina a zero",
-            soloPositive.Contains("ASEQ 2 5 0.5") && !soloPositive.Contains("INIT") && soloNegative.Contains("ASEQ -2 -2 0.5") && soloNegative.Contains("ASEQ -2.5 -5 0.5"), "2..5 e -2..-5");
+            soloPositive.NumeroSerie == 1 && soloPositive.Comandi(1e6, "a", "b", 0).Contains("ASEQ 2 5 0.5") && soloNegative.NumeroSerie == 2
+            && soloNegative.Comandi(1e6, "a", "b", 0).Contains("ASEQ -2 -2 0.5") && soloNegative.Comandi(1e6, "a", "b", 1).Contains("ASEQ -2.5 -5 0.5"), "2..5 e -2..-5");
 
         esito.Verifica("dati impossibili rifiutati", richiesta.Valida().Count == 0 && Richiesta().Valida().Count == 1 && Richiesta(500).Valida().Count == 1 && Richiesta(double.NaN).Valida().Count == 1
             && (richiesta with { Ncrit = 0 }).Valida().Count == 1 && (richiesta with { PassoGradi = 0 }).Valida().Count == 1 && (richiesta with { AlfaAGradi = -3 }).Valida().Count == 1, "Reynolds, Ncrit, passo, incidenze");
@@ -113,7 +114,7 @@ internal static class ProveXfoil
 
             EsitoPolariProfilo ripetuto = EsecutoreXfoil.Calcola(richiesta, programma, cartella);
             esito.Verifica("seconda volta nella stessa cartella: i punti vecchi non si sommano", ripetuto.Polari.All(polare => polare.Punti.Count == 13)
-                && File.ReadAllLines(Path.Combine(cartella, "polare1.txt")).Length == 12 + 13, $"{ripetuto.Polari[0].Punti.Count} punti");
+                && File.ReadAllLines(Path.Combine(cartella, "polare1su.txt")).Length == 12 + 9, $"{ripetuto.Polari[0].Punti.Count} punti");
             esito.Verifica("polari rilette dai testi salvati", EsecutoreXfoil.Rileggi(esitoPolari.Testi, richiesta) is { Count: 3 }
                 && EsecutoreXfoil.Rileggi(["rotto", "", ""], richiesta) is null && EsecutoreXfoil.Rileggi([esitoPolari.Testi[0]], richiesta) is null, "3 polari");
             EsitoPolariProfilo basso = EsecutoreXfoil.Calcola(Richiesta(12_400, 12_000), programma, cartella);
@@ -128,7 +129,14 @@ internal static class ProveXfoil
             /* XFOIL che si rompe a meta: i punti gia scritti restano buoni. */
             Environment.SetEnvironmentVariable(VariabileFinto, "rotto");
             EsitoPolariProfilo rotto = EsecutoreXfoil.Calcola(Richiesta(1e6), programma, cartella);
-            esito.Verifica("XFOIL che si interrompe: si tengono i punti fatti e lo si dice", rotto is { Errore: null, Completo: false, Polari: [{ Punti.Count: 4 }] } && rotto.Diario[^1].Contains("exit code"), rotto.Diario[^1]);
+            esito.Verifica("XFOIL che si interrompe: si tengono i punti fatti e lo si dice", rotto is { Errore: null, Completo: false, Polari: [{ Punti.Count: 8 }] } && rotto.Diario[^1].Contains("exit code"), rotto.Diario[^1]);
+
+            /* XFOIL che non risponde piu a meta di una serie: la serie finisce li, l'altra si tiene tutta. */
+            Environment.SetEnvironmentVariable(VariabileFinto, "fermo");
+            Stopwatch attesa = Stopwatch.StartNew();
+            EsitoPolariProfilo fermo = EsecutoreXfoil.Calcola(Richiesta(1e6), programma, cartella, default, 2.0);
+            esito.Verifica("XFOIL che si blocca: chiuso presto, la serie finisce li e il diario lo dice", fermo is { Errore: null, Completo: true, Polari: [{ Punti.Count: 9 }] }
+                && fermo.Diario[^1].Contains("after 2 deg") && attesa.Elapsed.TotalSeconds < 15, $"{attesa.Elapsed.TotalSeconds:0.0} s; {fermo.Diario[^1]}");
 
             Environment.SetEnvironmentVariable(VariabileFinto, "muto");
             EsitoPolariProfilo muto = EsecutoreXfoil.Calcola(Richiesta(1e6), programma, cartella);
@@ -167,7 +175,7 @@ internal static class ProveXfoil
 
     /// <summary>
     /// Legge i comandi come farebbe XFOIL e scrive una polare inventata; "rotto" si ferma dopo 4 punti, "muto" non scrive
-    /// niente, "bloccato" non finisce mai.
+    /// niente, "bloccato" non finisce mai, "fermo" si blocca dopo 5 punti.
     /// </summary>
     public static int FaiFintaDiEssereXfoil(string modo)
     {
@@ -192,6 +200,7 @@ internal static class ProveXfoil
             for (int i = 0; i <= passi; i++)
             {
                 if (modo == "rotto" && scritti == 4) return 157;
+                if (modo == "fermo" && scritti == 5) Thread.Sleep(60_000);
                 double alfa = valori[0] + i * valori[2] * Math.Sign(valori[1] - valori[0]), cl = 0.1 * (alfa + 1.0);
                 File.AppendAllText(percorso, string.Format(CultureInfo.InvariantCulture, " {0,7:0.000}{1,9:0.0000}{2,10:0.00000}{3,10:0.00000}{4,9:0.0000}{5,8:0.0000}{6,8:0.0000}\r\n",
                     alfa, cl, 0.006 * Math.Pow(1e6 / reynolds, 0.15) + 0.01 * cl * cl, 0.001, -0.02, 0.5, 0.6));

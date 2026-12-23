@@ -1,3 +1,4 @@
+using AirCoDe.Aeronautica.Aerodinamica;
 using AirCoDe.Aeronautica.Diagnostica;
 using AirCoDe.Aeronautica.Riferimenti;
 using AirCoDe.Geometria.Riferimenti;
@@ -18,6 +19,8 @@ namespace AirCoDe.Componenti;
 /// Angoli canonici: gli angoli di Eulero dell'assetto, sequenza 3-2-1 (imbardata psi,
 /// beccheggio theta, rollio phi), che portano la terra nella terna corpo. Con angoli nulli
 /// la terra coincide con la terna corpo. Colore marrone, lunghezza 1 x scala.
+/// Con Flight Condition disegna anche la traiettoria del baricentro (<see cref="Traiettoria"/>): e l'unica terna che ha
+/// insieme l'assetto e la velocita, e segue gli slider senza calcoli.
 /// </remarks>
 [IoId("967d90a7-aaac-48b7-b209-44471721abfa")]
 public sealed class EarthFrame_Component : ComponenteTerna
@@ -60,6 +63,26 @@ public sealed class EarthFrame_Component : ComponenteTerna
 
     #endregion
 
+    #region Durata della traiettoria in ingresso
+
+    /// <summary>Durata predefinita [s], avanti e indietro: qualche decina di metri attorno al velivolo.</summary>
+    private const double DurataPredefinita = 2.0;
+
+    /// <summary>Durata massima [s], avanti e indietro.</summary>
+    private const double DurataMassima = 600.0;
+
+    /// <inheritdoc />
+    protected override int IngressiInCoda => 1;
+
+    /// <inheritdoc />
+    protected override void AggiungiIngressiInCoda(InputAdder inputs)
+    {
+        /* 8 */ inputs.AddNumber("Trajectory Time", "tTr",
+            "Seconds of flight drawn ahead of and behind the aircraft, at true scale; it needs Flight Condition. 0 = no trajectory.\n(Secondi di volo disegnati davanti e dietro al velivolo, in scala vera; serve Flight Condition. 0 = nessuna traiettoria.)").Set(DurataPredefinita);
+    }
+
+    #endregion
+
     #region Colori del diagramma degli angoli di Eulero
 
     /// <summary>Colori di psi (arancio), theta (blu) e phi (verde), per linee ed etichette.</summary>
@@ -86,6 +109,8 @@ public sealed class EarthFrame_Component : ComponenteTerna
             "Semi-transparent angular sectors of psi, theta and phi.\n(Settori angolari semitrasparenti di psi, theta e phi.)", Access.Twig);
         /* 6 */ outputs.AddDot("Euler Labels", "ELbl",
             "Labels of the intermediate axes and of the angles.\n(Etichette degli assi intermedi e degli angoli.)", Access.Twig);
+        /* 7 */ outputs.AddCurve("Trajectory", "Traj",
+            "Dashed path of the centre of gravity at constant attitude and speed, in still air: straight, or a helix in a banked turn without sideslip. Same colour as Body Frame.\n(Traiettoria tratteggiata del baricentro con assetto e velocita costanti, in aria ferma: una retta, o un'elica in virata, cioe con rollio e senza derapata. Stesso colore di Body Frame.)", Access.Twig);
     }
 
     #endregion
@@ -116,6 +141,31 @@ public sealed class EarthFrame_Component : ComponenteTerna
             [.. diagramma.Settori.Select(parte => MetadatiColore(Trasparente(ColoriAngoli[parte.Angolo])))], null);
         Etichette.Scrivi(accesso, 6, [.. diagramma.Etichette.Select(parte => parte.Etichetta)],
             [.. diagramma.Etichette.Select(parte => MetadatiColore(ColoriAngoli[parte.Angolo]))], altezzaEtichette);
+
+        if (LeggiTraiettoria(accesso, diagnostica, terna) is not (Traiettoria traiettoria, double durata))
+            return;
+        Curve[] tratti = GeometriaTerne.TraiettoriaTratteggiata(traiettoria, origine, durata, 0.25 * lunghezza);
+        accesso.SetTwig(7, tratti, DatiAggiuntivi.Ripeti(tratti.Length, MetadatiColore(BodyFrame_Component.ColoreCorpo)), null);
+    }
+
+    /// <summary>Traiettoria in assi corpo e sua durata [s]; null se manca Flight Condition, se la durata e 0 o se la virata non si calcola.</summary>
+    private (Traiettoria Traiettoria, double Durata)? LeggiTraiettoria(IDataAccess accesso, IDiagnostica diagnostica, TernaRiferimento terna)
+    {
+        if (!accesso.GetItem(IngressoCondizione!.Value, out object dato) || dato is not CondizioneVolo condizione)
+            return null;
+        if (!accesso.GetItem(Parameters.InputCount - 1, out double durata)) durata = DurataPredefinita;
+        if (durata == 0.0)
+            return null;
+        if (!(durata > 0.0 && durata <= DurataMassima))
+        {
+            diagnostica.Avviso("Trajectory Time", $"La durata va da 0 a {DurataMassima:0} s: uso {DurataPredefinita:0} s.");
+            durata = DurataPredefinita;
+        }
+
+        if (Traiettoria.DaAssetto(TerneVelivolo.DaRhinoACorpo(terna.AsseZ), condizione) is { } traiettoria)
+            return (traiettoria, durata);
+        diagnostica.Avviso("Trajectory", $"Rollio oltre {VirataStazionaria.RollioMassimoGradi:0} gradi, o traiettoria quasi verticale: la virata coordinata non si calcola e la traiettoria non si disegna.");
+        return null;
     }
 
     /// <summary>Rollio, beccheggio e imbardata in radianti.</summary>

@@ -21,7 +21,7 @@ namespace AirCoDe.Componenti;
 /// <remarks>
 /// Input comuni: origine della terna, scala e lunghezza delle punte; dopo questi ogni terna aggiunge
 /// i propri angoli canonici (<see cref="AggiungiAngoli"/>) e li legge in <see cref="CreaTerna"/>.
-/// L'ultimo ingresso di tutte e tre e Label Size. Terra e corpo hanno, prima di lui, Flight Condition (<see cref="IngressoCondizione"/>): il baricentro si
+/// L'ultimo ingresso comune e Label Size; dopo di lui solo quelli aggiunti in seguito (<see cref="AggiungiIngressiInCoda"/>). Terra e corpo hanno, prima di lui, Flight Condition (<see cref="IngressoCondizione"/>): il baricentro si
 /// inserisce una volta sola, nel Wind Frame, e le tre terne restano nella stessa origine.
 /// Output comuni: il piano della terna, i fusti degli assi (X, Y, Z), le punte delle frecce
 /// (coni) e le etichette, tutti con il colore di anteprima della terna.
@@ -84,8 +84,15 @@ public abstract class ComponenteTerna : ComponenteAirCoDe
             inputs.AddGeneric("Flight Condition", "FC",
                 "Optional: Flight Condition from Wind Frame. The frame takes its origin (the CG) from it, so the CG is entered only once; Origin is then ignored.\n(Facoltativa: Flight Condition del Wind Frame. La terna ne prende l'origine, il baricentro, che cosi si inserisce una volta sola; Origin allora non si usa.)",
                 Access.Item, Requirement.MayBeMissing);
-        /* ultimo */ Etichette.AggiungiIngresso(inputs);
+        /* poi */ Etichette.AggiungiIngresso(inputs);
+        /* in coda */ AggiungiIngressiInCoda(inputs);
     }
+
+    /// <summary>Ingressi propri della terna aggiunti dopo Label Size, <see cref="IngressiInCoda"/> in tutto. Di base nessuno.</summary>
+    protected virtual void AggiungiIngressiInCoda(InputAdder inputs) { }
+
+    /// <summary>Quanti ingressi aggiunge <see cref="AggiungiIngressiInCoda"/>.</summary>
+    protected virtual int IngressiInCoda => 0;
 
     /// <inheritdoc />
     protected sealed override void AddOutputs(OutputAdder outputs)
@@ -140,7 +147,7 @@ public abstract class ComponenteTerna : ComponenteAirCoDe
         Curve[] assi = [.. terna.Assi(origine, lunghezza, lunghezzaPunta).Select(asse => (Curve)new LineCurve(asse))];
         Mesh[] punte = terna.PunteFrecce(origine, lunghezza, lunghezzaPunta);
         TextDot[] etichette = terna.Etichette(origine, lunghezza);
-        int altezzaEtichette = Etichette.LeggiAltezza(accesso, Parameters.InputCount - 1, diagnostica);
+        int altezzaEtichette = Etichette.LeggiAltezza(accesso, Parameters.InputCount - 1 - IngressiInCoda, diagnostica);
 
         accesso.SetItem(0, terna.AlPiano(origine));
         accesso.SetTwig(1, assi, DatiAggiuntivi.Ripeti(assi.Length, metadati), null);

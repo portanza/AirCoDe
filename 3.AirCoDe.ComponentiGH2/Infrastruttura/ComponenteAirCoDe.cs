@@ -237,7 +237,8 @@ public abstract class ComponenteAirCoDe : Component
     /// salva nel file: senza, una voce nuova di un menu non si vedrebbe.
     /// Regola del progetto: i parametri nuovi si aggiungono sempre in coda. Si aggiorna quindi
     /// solo se ingressi e uscite salvati sono l'inizio esatto (stessi nomi, stesso accesso, stesso
-    /// ordine) di quelli attuali. Se qualcosa e stato tolto, rinominato o spostato, non si tocca
+    /// ordine) di quelli attuali. Solo un'uscita puo passare da un valore a piu valori: prende l'accesso nuovo e
+    /// tiene i suoi fili. Se qualcosa e stato tolto, rinominato o spostato, non si tocca
     /// nulla e resta il blocco di <see cref="IngressiAggiornati"/>, che chiede di sostituire il
     /// componente a mano.
     /// I parametri mancanti si prendono da un componente nuovo dello stesso tipo: si staccano da
@@ -259,13 +260,17 @@ public abstract class ComponenteAirCoDe : Component
                 if (!Uguale(Parameters.Input(i), nuovo.Parameters.Input(i)))
                     return;
             for (int i = 0; i < Parameters.OutputCount; i++)
-                if (!Uguale(Parameters.Output(i), nuovo.Parameters.Output(i)))
+                if (Parameters.Output(i).Nomen.Name != nuovo.Parameters.Output(i).Nomen.Name)
                     return;
 
             for (int i = 0; i < Parameters.InputCount; i++)
                 Riallinea(Parameters.Input(i), nuovo.Parameters.Input(i));
             for (int i = 0; i < Parameters.OutputCount; i++)
+            {
                 RiallineaTesto(Parameters.Output(i), nuovo.Parameters.Output(i));
+                if (Parameters.Output(i).Access != nuovo.Parameters.Output(i).Access && Parameters.Output(i) is Grasshopper2.Parameters.AbstractParameter uscita)
+                    uscita.OverrideAccess(nuovo.Parameters.Output(i).Access);
+            }
 
             var ingressi = Enumerable.Range(Parameters.InputCount, ingressiNuovi).Select(i => nuovo.Parameters.Input(i)).ToList();
             var uscite = Enumerable.Range(Parameters.OutputCount, usciteNuove).Select(i => nuovo.Parameters.Output(i)).ToList();

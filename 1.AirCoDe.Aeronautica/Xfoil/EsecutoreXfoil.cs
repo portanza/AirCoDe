@@ -7,13 +7,15 @@ namespace AirCoDe.Aeronautica.Xfoil;
 /// </summary>
 /// <remarks>
 /// Polari: una per Reynolds riuscito, nell'ordine chiesto. Testi: i file scritti da XFOIL, da conservare. Diario: cosa e
-/// successo. Errore: null se c'e almeno una polare. Completo: vero se tutti i Reynolds sono arrivati in fondo.
+/// successo. Errore: null se c'e almeno una polare. Completo: vero se tutti i Reynolds sono arrivati in fondo; una serie
+/// di incidenze che XFOIL lascia a meta bloccandosi e finita li, come quando non converge, e il diario lo dice.
 /// </remarks>
 public sealed record EsitoPolariProfilo(
     IReadOnlyList<PolareProfilo> Polari, IReadOnlyList<string> Testi, IReadOnlyList<string> Diario, string? Errore, bool Completo);
 
 /// <summary>
-/// Esegue xfoil.exe (Mark Drela, MIT, licenza GPL) senza aprire finestre, una volta per numero di Reynolds.
+/// Esegue xfoil.exe (Mark Drela, MIT, licenza GPL) senza aprire finestre, due volte per numero di Reynolds: incidenze in
+/// su e in giu.
 /// </summary>
 /// <remarks>
 /// XFOIL resta un prerequisito che installa l'utente: AirCoDe non lo ridistribuisce. Riceve i comandi al posto della
@@ -55,8 +57,14 @@ public static class EsecutoreXfoil
 
     #region Calcolo delle polari
 
-    /// <summary>Secondi massimi per una polare: di solito ne bastano pochi.</summary>
+    /// <summary>Secondi massimi per una serie di incidenze: di solito ne bastano pochi.</summary>
     private const int SecondiMassimi = 180;
+
+    /// <summary>
+    /// Secondi senza un punto nuovo dopo i quali XFOIL e bloccato. Un punto prende decimi di secondo, quattro non
+    /// convergenti di fila pochi secondi; oltre lo stallo a volte XFOIL non finisce piu.
+    /// </summary>
+    private const double SecondiFermo = 15.0;
 
     /// <summary>Parole con cui XFOIL segnala un file non letto o un profilo non caricato (aread.f, xfoil.f).</summary>
     private static readonly string[] SegniErrore = ["OPEN error", "READ error", "NOT COMPLETED", "size exceeded", "not available", "No airfoil", "forrtl", "runtime error"];
@@ -68,14 +76,18 @@ public static class EsecutoreXfoil
     /// Calcola una polare per ogni Reynolds.
     /// </summary>
     /// <remarks>
-    /// Input: richiesta valida, percorso di xfoil.exe, cartella dei file (creata se manca), gettone di annullamento.
+    /// Input: richiesta valida, percorso di xfoil.exe, cartella dei file (creata se manca), gettone di annullamento,
+    /// secondi senza punti nuovi dopo i quali chiudere XFOIL.
     /// Output: <see cref="EsitoPolariProfilo"/>. Con l'annullamento XFOIL viene chiuso e si lancia OperationCanceledException.
     /// La cartella e riservata per tutto il calcolo (<see cref="CartellaEsclusiva"/>).
     /// </remarks>
-    public static EsitoPolariProfilo Calcola(RichiestaPolareProfilo richiesta, string eseguibile, string cartella, CancellationToken annullamento = default)
+    public static EsitoPolariProfilo Calcola(RichiestaPolareProfilo richiesta, string eseguibile, string cartella, CancellationToken annullamento = default,
+        double secondiFermo = SecondiFermo)
     {
         const string FileProfilo = "profilo.dat";
-        int numero = richiesta.Reynolds.Count;
+        int numero = richiesta.Reynolds.Count, serie = richiesta.NumeroSerie;
+        string?[] testiSerie = new string?[numero * serie];
+        EsitoVspScript[] esiti = new EsitoVspScript[numero * serie];
         string?[] testi = new string?[numero];
         PolareProfilo?[] polari = new PolareProfilo?[numero];
         string[] note = new string[numero];
@@ -87,21 +99,28 @@ public static class EsecutoreXfoil
             Directory.CreateDirectory(cartella);
             File.WriteAllText(Path.Combine(cartella, FileProfilo), richiesta.FileProfilo());
 
-            Parallel.For(0, numero, new ParallelOptions { MaxDegreeOfParallelism = PolariInsieme, CancellationToken = annullamento }, i =>
+            Parallel.For(0, numero * serie, new ParallelOptions { MaxDegreeOfParallelism = PolariInsieme, CancellationToken = annullamento }, lancio =>
             {
-                double reynolds = richiesta.Reynolds[i];
-                string nomePolare = $"polare{i + 1}.txt", percorsoPolare = Path.Combine(cartella, nomePolare);
+                int i = lancio / serie, quale = lancio % serie;
+                string nomePolare = $"polare{i + 1}{(quale == 0 ? "su" : "giu")}.txt", percorsoPolare = Path.Combine(cartella, nomePolare);
                 /* XFOIL aggiunge i punti a un file che esiste gia: quello vecchio va tolto. */
                 CartellaEsclusiva.Elimina(percorsoPolare);
-
-                EsitoVspScript esito = EsecutoreProcesso.Esegui(eseguibile, [], cartella, SecondiMassimi, annullamento,
-                    richiesta.Comandi(reynolds, FileProfilo, nomePolare));
-
-                testi[i] = File.Exists(percorsoPolare) ? File.ReadAllText(percorsoPolare) : null;
-                polari[i] = testi[i] is string testo ? Leggi(testo, richiesta, i) : null;
-                finiti[i] = esito.Riuscita && polari[i] is not null;
-                note[i] = Nota(richiesta, reynolds, polari[i], esito);
+                esiti[lancio] = EsecutoreProcesso.Esegui(eseguibile, [], cartella, SecondiMassimi, annullamento,
+                    richiesta.Comandi(richiesta.Reynolds[i], FileProfilo, nomePolare, quale), percorsoPolare, secondiFermo);
+                testiSerie[lancio] = File.Exists(percorsoPolare) ? File.ReadAllText(percorsoPolare) : null;
             });
+
+            for (int i = 0; i < numero; i++)
+            {
+                /* Le due serie una dopo l'altra: chi legge prende la prima intestazione e tutte le righe di punti. */
+                string?[] insieme = testiSerie[(i * serie)..((i + 1) * serie)];
+                testi[i] = insieme.Any(testo => testo is not null) ? string.Concat(insieme) : null;
+                polari[i] = testi[i] is string testo ? Leggi(testo, richiesta, i) : null;
+                EsitoVspScript[] lanci = esiti[(i * serie)..((i + 1) * serie)];
+                finiti[i] = polari[i] is not null && Enumerable.Range(0, serie).All(quale =>
+                    lanci[quale].Riuscita || (lanci[quale].CodiceUscita == EsecutoreProcesso.CodiceFermo && insieme[quale] is string parte && Leggi(parte, richiesta, i) is not null));
+                note[i] = Nota(richiesta, richiesta.Reynolds[i], polari[i], lanci);
+            }
         }
         catch (Exception eccezione) when (eccezione is IOException or UnauthorizedAccessException or NotSupportedException or AggregateException)
         {
@@ -132,11 +151,15 @@ public static class EsecutoreXfoil
             : null;
 
     /// <summary>Riga del diario per un Reynolds: punti ottenuti e, se qualcosa non va, le ultime righe di XFOIL.</summary>
-    private static string Nota(RichiestaPolareProfilo richiesta, double reynolds, PolareProfilo? polare, EsitoVspScript esito)
+    private static string Nota(RichiestaPolareProfilo richiesta, double reynolds, PolareProfilo? polare, EsitoVspScript[] lanci)
     {
         string nota = FormattableString.Invariant($"Re {reynolds:0}: {polare?.Punti.Count ?? 0} of {richiesta.NumeroIncidenze} angles converged");
-        if (esito.Riuscita && polare is not null)
+        for (int serie = 0; serie < lanci.Length; serie++)
+            if (lanci[serie].CodiceUscita == EsecutoreProcesso.CodiceFermo)
+                nota += FormattableString.Invariant($"; XFOIL stopped answering after {(serie == 0 ? polare?.Punti[^1].AlfaGradi : polare?.Punti[0].AlfaGradi):0.##} deg, series ended there");
+        if (polare is not null && lanci.All(lancio => lancio.Riuscita || lancio.CodiceUscita == EsecutoreProcesso.CodiceFermo))
             return nota;
+        EsitoVspScript esito = lanci.FirstOrDefault(lancio => !lancio.Riuscita) ?? lanci[0];
         /* Se il profilo non si carica XFOIL rifiuta tutti i comandi seguenti: conta il primo errore, non le ultime righe. */
         string[] righe = [.. esito.Uscita.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)];
         string[] errori = [.. righe.Where(riga => SegniErrore.Any(segno => riga.Contains(segno, StringComparison.OrdinalIgnoreCase))).Distinct().Take(4)];

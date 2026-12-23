@@ -81,6 +81,31 @@ public sealed record DerivateStabilitaVspAero(IReadOnlyDictionary<string, double
 
     #endregion
 
+    #region Correzione della resistenza
+
+    /// <summary>
+    /// Le stesse derivate con forza e momento del caso base cambiati (resistenza di profilo di XFOIL).
+    /// </summary>
+    /// <remarks>
+    /// Input: variazione di CD e di (CFx, CFy, CFz), (CMx, CMy, CMz) in assi OpenVSP, con le lunghezze del .stab (bref, cref, bref).
+    /// Output: cambiano solo le colonne Total, le derivate restano quelle di VSPAERO. CMl = -CMx, CMm = CMy, CMn = -CMz
+    /// (vspaero.C 3.57.1); CL e CS non cambiano, perche la resistenza e lungo la corrente.
+    /// </remarks>
+    public DerivateStabilitaVspAero ConVariazione(double cd, Vettore3D forza, Vettore3D momento)
+    {
+        Dictionary<string, double> valori = new(Valori);
+        foreach ((string coefficiente, double variazione) in new[]
+        {
+            ("CD", cd), ("CFx", forza.X), ("CFy", forza.Y), ("CFz", forza.Z), ("CMx", momento.X), ("CMy", momento.Y), ("CMz", momento.Z),
+            ("CMl", -momento.X), ("CMm", momento.Y), ("CMn", -momento.Z),
+        })
+            if (valori.TryGetValue($"{coefficiente}_Total", out double valore))
+                valori[$"{coefficiente}_Total"] = valore + variazione;
+        return new DerivateStabilitaVspAero(valori);
+    }
+
+    #endregion
+
     #region Lettura dell'uscita dello script
 
     /// <summary>

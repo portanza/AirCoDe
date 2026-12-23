@@ -19,10 +19,11 @@ public readonly record struct PuntoPolareProfilo(
 /// Polare di un profilo a un numero di Reynolds, con i punti in ordine crescente di incidenza.
 /// </summary>
 /// <remarks>
-/// Input: nome del profilo, Reynolds sulla corda, Ncrit (e^n: quanto e calma l'aria), punti calcolati.
+/// Input: nome del profilo, Reynolds sulla corda, Ncrit (e^n: quanto e calma l'aria), punti calcolati, percorso del
+/// file del profilo (null se non si sa): e quello che lega la polare alle sezioni dell'ala con lo stesso profilo.
 /// Output: i punti e i valori notevoli. Sono coefficienti di sezione (2D): non c'e resistenza indotta.
 /// </remarks>
-public sealed record PolareProfilo(string Nome, double Reynolds, double Ncrit, IReadOnlyList<PuntoPolareProfilo> Punti)
+public sealed record PolareProfilo(string Nome, double Reynolds, double Ncrit, IReadOnlyList<PuntoPolareProfilo> Punti, string? File = null)
 {
     #region Valori notevoli della polare
 
@@ -34,6 +35,9 @@ public sealed record PolareProfilo(string Nome, double Reynolds, double Ncrit, I
     /// il cl cresce ancora: il massimo vero e piu alto (incidenze finite, o XFOIL non converge oltre).
     /// </summary>
     public bool StalloRaggiunto => Punti[^1].Cl < ClMassimo.Cl - 1e-3;
+
+    /// <summary>Vero se la polare comincia oltre lo stallo a portanza negativa: il cl minimo e dentro la polare, non al suo inizio.</summary>
+    public bool StalloRovescioRaggiunto => Punti[0].Cl > Punti.Min(punto => punto.Cl) + 1e-3;
 
     /// <summary>Punto di resistenza minima.</summary>
     public PuntoPolareProfilo CdMinimo => Punti.MinBy(punto => punto.Cd);

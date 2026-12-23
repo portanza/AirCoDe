@@ -79,17 +79,30 @@ public sealed record RichiestaPolareProfilo(
     #region Comandi
 
     /// <summary>
-    /// I comandi per una polare, come si scriverebbero a mano.
+    /// Serie di incidenze in cui si divide la polare: dalla piu vicina a zero in su, e poi in giu. Ognuna e un lancio di
+    /// XFOIL a parte: se una si blocca oltre lo stallo l'altra non si perde.
+    /// </summary>
+    public int NumeroSerie => Partenza > 0 ? 2 : 1;
+
+    /// <summary>Indice dell'ultima incidenza.</summary>
+    private int Ultimo => (int)Math.Floor((AlfaAGradi - AlfaDaGradi) / PassoGradi + 1e-6);
+
+    /// <summary>Indice dell'incidenza piu vicina a zero.</summary>
+    private int Partenza => Math.Clamp((int)Math.Round(-AlfaDaGradi / PassoGradi), 0, Ultimo);
+
+    /// <summary>
+    /// I comandi per una serie di una polare, come si scriverebbero a mano.
     /// </summary>
     /// <remarks>
-    /// Input: Reynolds, nomi del file del profilo e della polare, corti e nella cartella di lavoro (XFOIL si ferma agli spazi).
+    /// Input: Reynolds, nomi del file del profilo e della polare, corti e nella cartella di lavoro (XFOIL si ferma agli
+    /// spazi), serie: 0 in su, 1 in giu.
     /// PLOP, G: spegne la finestra dei grafici. PACC: ogni punto convergente va subito nel file, quindi si salva
     /// anche se XFOIL si ferma prima della fine.
     /// Le incidenze partono da quella piu vicina a zero e vanno verso i due estremi: ogni punto comincia dallo strato
-    /// limite del precedente, e partendo da uno stallo XFOIL non converge. INIT azzera lo strato limite prima della
-    /// seconda serie. Dopo 4 punti non convergenti di fila XFOIL passa alla serie successiva da solo.
+    /// limite del precedente, e partendo da uno stallo XFOIL non converge. Dopo 4 punti non convergenti di fila XFOIL
+    /// smette da solo.
     /// </remarks>
-    public string Comandi(double reynolds, string fileProfilo, string filePolare)
+    public string Comandi(double reynolds, string fileProfilo, string filePolare, int serie)
     {
         List<string> righe =
         [
@@ -103,20 +116,16 @@ public sealed record RichiestaPolareProfilo(
             "PACC", filePolare, "",
         ];
 
-        int ultimo = (int)Math.Floor((AlfaAGradi - AlfaDaGradi) / PassoGradi + 1e-6);
-        int partenza = Math.Clamp((int)Math.Round(-AlfaDaGradi / PassoGradi), 0, ultimo);
         string Alfa(int indice) => (AlfaDaGradi + indice * PassoGradi).ToString("0.####", Formato);
         string passo = PassoGradi.ToString("0.####", Formato);
 
-        righe.Add($"ASEQ {Alfa(partenza)} {Alfa(ultimo)} {passo}");
-        if (partenza > 0)
-            righe.AddRange(["INIT", $"ASEQ {Alfa(partenza - 1)} {Alfa(0)} {passo}"]);
+        righe.Add(serie == 0 ? $"ASEQ {Alfa(Partenza)} {Alfa(Ultimo)} {passo}" : $"ASEQ {Alfa(Partenza - 1)} {Alfa(0)} {passo}");
         righe.AddRange(["PACC", "", "QUIT", ""]);
         return string.Join("\r\n", righe);
     }
 
     /// <summary>Quante incidenze si chiedono per ogni Reynolds.</summary>
-    public int NumeroIncidenze => (int)Math.Floor((AlfaAGradi - AlfaDaGradi) / PassoGradi + 1e-6) + 1;
+    public int NumeroIncidenze => Ultimo + 1;
 
     #endregion
 }

@@ -46,7 +46,9 @@ public static class CostruttoreAla
     /// </summary>
     /// <remarks>
     /// Input: sezioni (NumeroSezioni), profili e corde (una coppia per sezione, oppure una
-    /// sola coppia valida per tutte), simmetria, superficie si/no, tolleranza del documento.
+    /// sola coppia valida per tutte), simmetria, superficie si/no, tolleranza del documento; tratti del progettista
+    /// (<see cref="RaccordoEstremita.Gruppi"/>), null se ogni tratto e dritto: una punta raccordata diventa una superficie
+    /// curva sola, e le sue sezioni intermedie si prendono da li.
     /// Output: risultato, o null se un dato impedisce di costruire (spiegato in diagnostica).
     /// </remarks>
     public static RisultatoAla? Costruisci(
@@ -56,7 +58,8 @@ public static class CostruttoreAla
         bool simmetrica,
         bool costruisciSuperficie,
         double tolleranza,
-        IDiagnostica diagnostica)
+        IDiagnostica diagnostica,
+        IReadOnlyList<(int Primo, int Numero)>? gruppi = null)
     {
         if (profili.Count != lineeCorda.Count)
         {
@@ -103,18 +106,21 @@ public static class CostruttoreAla
             corde.Add(new Line(pianoSezione.Origin, pianoSezione.Origin + pianoSezione.XAxis * sezioni[i].Corda));
         }
 
-        /* I bordi sono rettilinei su ogni tratto: una polilinea li descrive esattamente. */
-        Curve bordoEntrata = new PolylineCurve(corde.Select(corda => corda.From));
-        Curve bordoUscita = new PolylineCurve(corde.Select(corda => corda.To));
+        gruppi ??= [.. Enumerable.Range(0, sezioni.Count - 1).Select(i => (i, 1))];
+        Dictionary<int, PuntaCurva> punte = Punte(profiliDestra, corde, gruppi, diagnostica);
+
+        /* Rettilinei su ogni tratto, curvi sulle punte raccordate. */
+        Curve bordoEntrata = LineaApertura([.. corde.Select(corda => corda.From)], punte);
+        Curve bordoUscita = LineaApertura([.. corde.Select(corda => corda.To)], punte);
 
         /* Linea dei fuochi dei profili: il quarto di corda di ogni sezione (teoria dei profili
-           sottili, subsonico). Anche lei e rettilinea su ogni tratto. */
-        Curve lineaQuartiCorda = new PolylineCurve(corde.Select(corda => corda.PointAt(0.25)));
+           sottili, subsonico). */
+        Curve lineaQuartiCorda = LineaApertura([.. corde.Select(corda => corda.PointAt(0.25))], punte);
 
         List<Curve> profiliSinistra = simmetrica ? [.. profiliDestra.Select(Specchia)] : [];
 
         List<Brep> superfici = costruisciSuperficie
-            ? CostruisciSuperfici(profiliDestra, profiliSinistra, corde, diagnostica)
+            ? CostruisciSuperfici(profiliDestra, profiliSinistra, corde, punte, diagnostica)
             : [];
 
         return new RisultatoAla(profiliDestra, profiliSinistra, piani, corde, bordoEntrata, bordoUscita, lineaQuartiCorda, superfici);
@@ -155,7 +161,8 @@ public static class CostruttoreAla
 
         sezioni = CalcolatoreSezioniAla.Calcola(ala.Definizione);
 
-        return Costruisci(sezioni, profiliMetri, lineeCorda, ala.Definizione.Simmetrica, costruisciSuperficie, tolleranzaDocumento / unMetro, diagnostica);
+        return Costruisci(sezioni, profiliMetri, lineeCorda, ala.Definizione.Simmetrica, costruisciSuperficie, tolleranzaDocumento / unMetro, diagnostica,
+            RaccordoEstremita.Gruppi(ala.Definizione.Tratti));
     }
 
     #endregion
@@ -240,9 +247,11 @@ public static class CostruttoreAla
     /// <remarks>
     /// Rigata (<see cref="Rigata"/>) o, se le curve non sono confrontabili, loft "Straight": fra due
     /// sezioni consecutive la superficie e rigata, cioe varia in modo lineare come un tratto trapezio di OpenVSP. Serve da controllo: per la
-    /// superficie di dettaglio si usano i profili in uscita con i propri loft.
+    /// superficie di dettaglio si usano i profili in uscita con i propri loft. Le punte raccordate (<see cref="Punte"/>) sono
+    /// una superficie curva sola, specchiata a sinistra.
     /// </remarks>
-    private static List<Brep> CostruisciSuperfici(List<Curve> profiliDestra, List<Curve> profiliSinistra, IReadOnlyList<Line> corde, IDiagnostica diagnostica)
+    private static List<Brep> CostruisciSuperfici(
+        List<Curve> profiliDestra, List<Curve> profiliSinistra, IReadOnlyList<Line> corde, IReadOnlyDictionary<int, PuntaCurva> punte, IDiagnostica diagnostica)
     {
         List<Brep> superfici = [];
 
@@ -255,7 +264,7 @@ public static class CostruttoreAla
             if (semiala.Count < 2)
                 continue;
 
-            if (Rigata(semiala) is Brep rigata)
+            if (Rigata(semiala, punte, semiala == profiliSinistra) is Brep rigata)
             {
                 superfici.Add(rigata);
                 continue;
@@ -305,14 +314,15 @@ public static class CostruttoreAla
     /// Superficie rigata che unisce i punti allo stesso parametro di sezioni consecutive.
     /// </summary>
     /// <remarks>
-    /// Input: sezioni dalla radice all'estremita. Output: una superficie sola, oppure null se le curve non hanno
+    /// Input: sezioni dalla radice all'estremita; punte raccordate della semiala destra, con la sezione da cui partono; vero se
+    /// le sezioni sono della sinistra. Output: una superficie sola, oppure null se le curve non hanno
     /// tutte lo stesso dominio o se i pezzi non si uniscono (allora si usa il loft).
     /// I profili di Airfoil From File sono costruiti tutti allo stesso modo (dorso 0-1, naso 1-2, ventre 2-3): a
     /// pari parametro stanno a pari frazione di corda, entro lo 0.7%. Il loft di Rhino invece, con profili diversi
     /// a radice ed estremita, abbina male i punti: sulla deriva dell'MDM-01 (63(2)-015 e 63(1)-012, 22 dic 2026) il
     /// bordo d'entrata usciva di 117 mm dalla retta; con la rigata 0.06 mm.
     /// </remarks>
-    private static Brep? Rigata(List<Curve> sezioni)
+    private static Brep? Rigata(List<Curve> sezioni, IReadOnlyDictionary<int, PuntaCurva> punte, bool sinistra)
     {
         if (sezioni.Any(curva => !curva.Domain.EpsilonEquals(sezioni[0].Domain, 1e-9)))
             return null;
@@ -320,6 +330,15 @@ public static class CostruttoreAla
         List<Brep> pezzi = [];
         for (int i = 0; i + 1 < sezioni.Count; i++)
         {
+            if (punte.TryGetValue(i, out PuntaCurva? punta))
+            {
+                Brep curva = punta.Superficie.ToBrep();
+                if (sinistra)
+                    curva.Transform(Transform.Mirror(Plane.WorldYZ));
+                pezzi.Add(curva);
+                i += punta.Pezzi - 1;
+                continue;
+            }
             if (NurbsSurface.CreateRuledSurface(sezioni[i], sezioni[i + 1])?.ToBrep() is not { IsValid: true } pezzo)
                 return null;
             pezzi.Add(pezzo);
@@ -328,6 +347,142 @@ public static class CostruttoreAla
         if (pezzi.Count == 1)
             return pezzi[0];
         return Brep.JoinBreps(pezzi, 1e-6) is { Length: 1 } uniti ? uniti[0] : null;
+    }
+
+    #endregion
+
+    #region Punta raccordata: superficie curva tangente al tratto prima
+
+    /// <summary>Una punta raccordata: superficie, pezzi dritti che sostituisce, rho della tangente al giunto.</summary>
+    private sealed record PuntaCurva(NurbsSurface Superficie, int Pezzi, double Rapporto);
+
+    /// <summary>
+    /// Superfici delle punte raccordate, e loro sezioni intermedie al posto di quelle a tratti.
+    /// </summary>
+    /// <remarks>
+    /// Input: sezioni e corde della semiala destra; tratti del progettista. Le sezioni intermedie della punta vengono
+    /// sostituite con le curve della superficie, cosi centine e rivestimenti la seguono.
+    /// Output: le superfici, con l'indice della sezione da cui partono; vuoto se non c'e raccordo o se le curve non hanno la
+    /// stessa parametrizzazione (allora la punta resta a tratti dritti, con un avviso). Di solito e una sola; sono di piu se
+    /// un'ala gia raccordata viene proseguita con un altro tratto.
+    ///
+    /// Con A la sezione all'inizio del tratto prima, B quella del giunto, C l'estremita, a pari parametro:
+    ///   S(s) = B + T s + (C - B - T) s^2,   T = rho (B - A),
+    /// la stessa parabola di <see cref="RaccordoEstremita"/> scritta per ogni punto del profilo. E una NURBS di grado 2 in
+    /// apertura, con le tre file di punti di controllo B, B + T / 2, C: al giunto ha la tangente della rigata A-B, quindi non
+    /// c'e spigolo. Rho si ricava dai bordi d'entrata: dopo il primo di n pezzi uguali n^2 (P1 - B) - (C - B) = (n - 1) T.
+    /// </remarks>
+    private static Dictionary<int, PuntaCurva> Punte(List<Curve> sezioni, IReadOnlyList<Line> corde, IReadOnlyList<(int Primo, int Numero)> gruppi, IDiagnostica diagnostica)
+    {
+        Dictionary<int, PuntaCurva> punte = [];
+        foreach ((int giunto, int pezzi) in gruppi)
+            if (pezzi > 1 && giunto > 0 && Punta(sezioni, corde, giunto, pezzi, diagnostica) is { } punta)
+                punte[giunto] = punta;
+        return punte;
+    }
+
+    /// <summary>La punta che parte dalla sezione del giunto; null se resta a tratti dritti. Vedi <see cref="Punte"/>.</summary>
+    private static PuntaCurva? Punta(List<Curve> sezioni, IReadOnlyList<Line> corde, int giunto, int pezzi, IDiagnostica diagnostica)
+    {
+        /* Il tratto prima parte dalla sua prima sezione, o dall'ultimo pezzo se e raccordato anche lui. */
+        int inizio = giunto - 1, fine = giunto + pezzi;
+        Vector3d tratto = corde[giunto].From - corde[inizio].From;
+        Vector3d tangente = ((double)pezzi * pezzi * (corde[giunto + 1].From - corde[giunto].From) - (corde[fine].From - corde[giunto].From)) / (pezzi - 1.0);
+        double rapporto = tangente * tratto / tratto.SquareLength;
+
+        if (Compatibili([sezioni[inizio], sezioni[giunto], sezioni[fine]]) is not { } curve)
+        {
+            diagnostica.Avviso("Tip Blend", "I profili della punta non sono confrontabili punto per punto: la punta resta a tratti dritti. Usa la stessa chiusura del bordo d'uscita per tutti i profili.");
+            return null;
+        }
+
+        NurbsCurve prima = curve[0], centro = curve[1], estremita = curve[2];
+        NurbsSurface superficie = NurbsSurface.Create(3, false, centro.Order, 3, centro.Points.Count, 3);
+        for (int i = 0; i < centro.Points.Count; i++)
+        {
+            Point3d punto = centro.Points[i].Location;
+            superficie.Points.SetPoint(i, 0, punto);
+            superficie.Points.SetPoint(i, 1, punto + 0.5 * rapporto * (punto - prima.Points[i].Location));
+            superficie.Points.SetPoint(i, 2, estremita.Points[i].Location);
+        }
+        for (int i = 0; i < centro.Knots.Count; i++)
+            superficie.KnotsU[i] = centro.Knots[i];
+        (superficie.KnotsV[0], superficie.KnotsV[1], superficie.KnotsV[2], superficie.KnotsV[3]) = (0.0, 0.0, 1.0, 1.0);
+        if (!superficie.IsValid)
+        {
+            diagnostica.Avviso("Tip Blend", "La superficie curva della punta non e valida: resta a tratti dritti.");
+            return null;
+        }
+
+        for (int i = 1; i < pezzi; i++)
+            if (superficie.IsoCurve(0, (double)i / pezzi) is { } sezione)
+                sezioni[giunto + i] = sezione;
+
+        return new PuntaCurva(superficie, pezzi, rapporto);
+    }
+
+    /// <summary>
+    /// Linea lungo l'apertura per un punto di ogni corda: spezzata fra le sezioni, parabola sulle punte raccordate.
+    /// </summary>
+    /// <remarks>Input: un punto per sezione. La parabola e quella della superficie: punti di controllo B, B + rho (B - A) / 2, C.</remarks>
+    private static Curve LineaApertura(IReadOnlyList<Point3d> punti, IReadOnlyDictionary<int, PuntaCurva> punte)
+    {
+        if (punte.Count == 0)
+            return new PolylineCurve(punti);
+
+        PolyCurve linea = new();
+        List<Point3d> dritti = [punti[0]];
+        for (int i = 0; i + 1 < punti.Count; i++)
+        {
+            if (!punte.TryGetValue(i, out PuntaCurva? punta))
+            {
+                dritti.Add(punti[i + 1]);
+                continue;
+            }
+            if (dritti.Count > 1)
+                linea.Append(new PolylineCurve(dritti));
+            Point3d fine = punti[i + punta.Pezzi];
+            linea.Append(NurbsCurve.Create(false, 2, [punti[i], punti[i] + 0.5 * punta.Rapporto * (punti[i] - punti[i - 1]), fine]));
+            dritti = [fine];
+            i += punta.Pezzi - 1;
+        }
+        if (dritti.Count > 1)
+            linea.Append(new PolylineCurve(dritti));
+        return linea;
+    }
+
+    /// <summary>
+    /// Copie delle curve con lo stesso grado e gli stessi nodi, senza cambiarne la forma; null se non si puo.
+    /// </summary>
+    /// <remarks>Input: curve con lo stesso dominio. I nodi che mancano a una curva si inseriscono (algoritmo di Boehm), il grado si alza.</remarks>
+    private static NurbsCurve[]? Compatibili(IReadOnlyList<Curve> curve)
+    {
+        const double UgualiEntro = 1e-9;
+        NurbsCurve[] copie = [.. curve.Select(curva => curva.ToNurbsCurve())];
+        if (copie.Any(copia => copia is null || copia.IsRational || !copia.Domain.EpsilonEquals(copie[0].Domain, UgualiEntro)))
+            return null;
+
+        int grado = copie.Max(copia => copia.Degree);
+        if (copie.Any(copia => copia.Degree < grado && !copia.IncreaseDegree(grado)))
+            return null;
+
+        /* I nodi si leggono uno per uno: copiando la lista intera RhinoCommon va oltre l'ultimo. */
+        static IEnumerable<double> Nodi(NurbsCurve curva) => Enumerable.Range(0, curva.Knots.Count).Select(i => curva.Knots[i]);
+        static int Molteplicita(NurbsCurve curva, double nodo) => Nodi(curva).Count(altro => Math.Abs(altro - nodo) <= UgualiEntro);
+        List<double> nodi = [];
+        foreach (double nodo in copie.SelectMany(Nodi).Order())
+            if (nodi.Count == 0 || nodo - nodi[^1] > UgualiEntro)
+                nodi.Add(nodo);
+
+        foreach (double nodo in nodi)
+        {
+            int volute = copie.Max(copia => Molteplicita(copia, nodo));
+            foreach (NurbsCurve copia in copie)
+                if (Molteplicita(copia, nodo) < volute && !copia.Knots.InsertKnot(nodo, volute))
+                    return null;
+        }
+
+        return copie.All(copia => copia.Points.Count == copie[0].Points.Count && copia.Knots.Count == copie[0].Knots.Count) ? copie : null;
     }
 
     #endregion

@@ -87,6 +87,9 @@ public sealed record PuntoDerivateVspAero(double DeflessioneGradi, double Incide
     public double? MargineStatico => Derivate.Valori.TryGetValue(DerivateStabilitaVspAero.NomeMargineStatico, out double margine) ? margine : null;
 }
 
+/// <summary>Le strisce di tutte le superfici in un punto della polare: una deflessione, un'incidenza.</summary>
+public sealed record CaricoPolareVspAero(double DeflessioneGradi, double IncidenzaGradi, RisultatoCaricoApertura Carico);
+
 /// <summary>
 /// Polare del velivolo calcolata da VSPAERO: righe (deflessione, alfa, CL, CDo, CDi, CD, CMy) e riferimenti.
 /// </summary>
@@ -96,11 +99,12 @@ public sealed record PuntoDerivateVspAero(double DeflessioneGradi, double Incide
 /// Output: valore immutabile; righe ordinate per deflessione e poi per incidenza. Derivate vuote
 /// se il calcolo -stab non e stato chiesto. Parassita: resistenza parassita per componente
 /// dell'analisi ParasiteDrag eseguita nello stesso script (<see cref="ResistenzaParassitaVsp"/>),
-/// null se lo script non l'ha stampata.
+/// null se lo script non l'ha stampata. Carichi: le strisce di ogni punto, null se lo script non le ha stampate.
 /// Righe lette (prefisso <see cref="ScrittoreScriptVspAero.Prefisso"/>):
 ///   "AIRCODE;REF;Sref;bref;cref;Xcg;Ycg;Zcg"
 ///   "AIRCODE;POLAR;de;alfa;CL;CDo;CDi;CD;CMy"
 ///   "AIRCODE;DERIV;de;alfa;nome;valore" (nome come "CL_Alpha", "CMm_q", "X_np", "SM")
+///   "AIRCODE;PLOAD;de;alfa;..." una striscia (<see cref="LettoreUscitaVspAero.LeggiStriscia"/>)
 /// Le righe "ERRORE AirCoDe" (<see cref="ScrittoreScriptVsp.PrefissoErrore"/>) dicono che lo
 /// script non ha fatto quello che gli e stato chiesto (gruppo di comando non trovato, copie
 /// simmetriche di una superficie mobile non trovate): <see cref="Leggi"/> allora non restituisce
@@ -110,7 +114,8 @@ public sealed record PolareVspAero(
     RiferimentiVspAero Riferimenti,
     IReadOnlyList<RigaPolareVspAero> Righe,
     IReadOnlyList<PuntoDerivateVspAero> Derivate,
-    ResistenzaParassitaVsp? Parassita = null)
+    ResistenzaParassitaVsp? Parassita = null,
+    IReadOnlyList<CaricoPolareVspAero>? Carichi = null)
 {
     #region Curve della polare per deflessione
 
@@ -155,6 +160,7 @@ public sealed record PolareVspAero(
         RiferimentiVspAero? riferimenti = null;
         List<RigaPolareVspAero> righe = [];
         Dictionary<(double Deflessione, double Incidenza), Dictionary<string, double>> derivate = [];
+        Dictionary<(double Deflessione, double Incidenza), List<StazioneCarico>> strisce = [];
         List<string> errori = [];
 
         foreach (string riga in (uscita ?? string.Empty).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
@@ -181,6 +187,12 @@ public sealed record PolareVspAero(
                     righe.Add(new RigaPolareVspAero(valoriPolare[0], valoriPolare[1], valoriPolare[2], valoriPolare[3], valoriPolare[4], valoriPolare[5], valoriPolare[6]));
                     break;
 
+                case "PLOAD" when campi.Length >= 7 && Numeri(campi, 2, 2) is double[] caso && LettoreUscitaVspAero.LeggiStriscia(campi.AsSpan(4)) is { } striscia:
+                    if (!strisce.TryGetValue((caso[0], caso[1]), out List<StazioneCarico>? delCaso))
+                        strisce[(caso[0], caso[1])] = delCaso = [];
+                    delCaso.Add(striscia);
+                    break;
+
                 case "DERIV" when campi.Length >= 6 && Numeri(campi, 2, 2) is double[] punto && Numero(campi[5], out double valore):
                     (double, double) chiave = (punto[0], punto[1]);
                     if (!derivate.TryGetValue(chiave, out Dictionary<string, double>? valori))
@@ -204,8 +216,19 @@ public sealed record PolareVspAero(
             [.. righe.OrderBy(riga => riga.DeflessioneGradi).ThenBy(riga => riga.IncidenzaGradi)],
             [.. derivate.OrderBy(gruppo => gruppo.Key.Deflessione).ThenBy(gruppo => gruppo.Key.Incidenza)
                 .Select(gruppo => new PuntoDerivateVspAero(gruppo.Key.Deflessione, gruppo.Key.Incidenza, new DerivateStabilitaVspAero(gruppo.Value)))],
-            ResistenzaParassitaVsp.Leggi(uscita!));
+            ResistenzaParassitaVsp.Leggi(uscita!),
+            strisce.Count == 0 ? null : [.. strisce.Select(caso => new CaricoPolareVspAero(caso.Key.Deflessione, caso.Key.Incidenza,
+                new RisultatoCaricoApertura(righe.FirstOrDefault(riga => StessoPunto(riga, caso.Key.Deflessione, caso.Key.Incidenza))?.CL ?? double.NaN,
+                    [.. caso.Value.OrderBy(stazione => stazione.Y)], riferimenti!.Cref)))]);
     }
+
+    /// <summary>Vero se la riga e di quella deflessione e di quella incidenza [gradi].</summary>
+    private static bool StessoPunto(RigaPolareVspAero riga, double deflessioneGradi, double incidenzaGradi)
+        => Math.Abs(riga.DeflessioneGradi - deflessioneGradi) < 1e-6 && Math.Abs(riga.IncidenzaGradi - incidenzaGradi) < 1e-4;
+
+    /// <summary>Le strisce di una riga della polare; null se lo script non le ha stampate.</summary>
+    public RisultatoCaricoApertura? CaricoDi(RigaPolareVspAero riga)
+        => Carichi?.FirstOrDefault(caso => StessoPunto(riga, caso.DeflessioneGradi, caso.IncidenzaGradi))?.Carico;
 
     #endregion
 

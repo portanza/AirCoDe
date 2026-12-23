@@ -128,6 +128,8 @@ public abstract class ComponenteDefinizioneSuperficie : ComponenteAirCoDe
         /* 16 */ inputs.AddGeneric("Control Surfaces", "CS",
             "Optional: control surfaces (output of Control Surface) on this wing: ailerons, flaps, elevator, rudder. Positions are fractions of the whole half span, so connect them to the outermost segment; those of the Inboard Segment are kept.\n(Facoltativo: superfici mobili (uscita di Control Surface) su quest'ala. Le posizioni sono frazioni dell'intera semiapertura: collegale al tratto piu esterno; quelle dell'Inboard Segment restano.)",
             Access.Tree, Requirement.MayBeMissing);
+        /* 17 */ inputs.AddInteger("Tip Blend", "Blend",
+            "Blends the last segment (the tip) smoothly into the one before it: the surface starts tangent to that segment, with no crease, and curves to the tip section you give. The number is how many short pieces VSPAERO and the structure see: 0 = straight tip with a crease, 6 is usually enough. The surface needs at least two segments; a small Tip Chord gives a rounder tip.\n(Raccorda in modo morbido l'ultimo tratto, la punta, con quello prima: la superficie parte tangente a quel tratto, senza spigolo, e curva fino alla sezione d'estremita data. Il numero dice in quanti pezzi corti la vedono VSPAERO e la struttura: 0 = punta dritta con lo spigolo, 6 di solito basta. Servono almeno due tratti; con una Tip Chord piccola la punta e piu tonda.)").Set(0);
 
         #endregion
     }
@@ -172,6 +174,8 @@ public abstract class ComponenteDefinizioneSuperficie : ComponenteAirCoDe
         object[] datiMobili = accesso.GetTree(16, out Tree<object> alberoMobili) && alberoMobili is not null
             ? [.. alberoMobili.AllItems.Where(dato => dato is not null)]
             : [];
+
+        accesso.GetItem(17, out int pezziRaccordo);
 
         /* Ala da proseguire: se collegata, qui si danno solo i tratti nuovi. */
         AlaConProfili? precedente = null;
@@ -291,6 +295,36 @@ public abstract class ComponenteDefinizioneSuperficie : ComponenteAirCoDe
             ? [.. precedente.Profili, .. profiliTratti]
             : [profiloRadice, .. profiliTratti];
 
+        #region Punta raccordata
+
+        if (pezziRaccordo < 0 || pezziRaccordo > RaccordoEstremita.PezziMassimi)
+        {
+            diagnostica.Avviso("Tip Blend", $"Il numero di pezzi va da 0 a {RaccordoEstremita.PezziMassimi}.");
+            pezziRaccordo = Math.Clamp(pezziRaccordo, 0, RaccordoEstremita.PezziMassimi);
+        }
+        if (pezziRaccordo > 1 && definizione.Tratti.Count < 2)
+            diagnostica.Avviso("Tip Blend", "La superficie ha un tratto solo: per una punta raccordata serve un secondo tratto, con un'altra definizione collegata a Inboard Segment o con due valori in Segment Span.");
+        else if (pezziRaccordo > 1)
+        {
+            definizione = definizione with { Tratti = RaccordoEstremita.Applica(definizione.Tratti, definizione.CordaRadice, definizione.TwistRadiceGradi, pezziRaccordo) };
+
+            /* Le sezioni dentro la punta tengono il profilo di quella da cui parte. */
+            ProfiloAla? profiloInterno = profiliSezioni[^2];
+            if (profiloInterno?.File != profiliSezioni[^1]?.File)
+                diagnostica.Avviso("Tip Blend", "Il profilo d'estremita e diverso da quello prima: la superficie passa dall'uno all'altro lungo tutta la punta, VSPAERO nel solo ultimo pezzo.");
+            profiliSezioni = [.. profiliSezioni.Take(profiliSezioni.Count - 1), .. Enumerable.Repeat(profiloInterno, pezziRaccordo - 1), profiliSezioni[^1]];
+
+            problemi = definizione.Valida();
+            if (problemi.Count > 0)
+            {
+                foreach (string problema in problemi)
+                    diagnostica.Errore("Tip Blend", $"La punta raccordata non si puo costruire. {problema}");
+                return;
+            }
+        }
+
+        #endregion
+
         AlaConProfili ala = new(definizione, profiliSezioni);
 
         /* I numeri in uscita sono del solo tratto di questo componente: con Inboard Segment il tratto
@@ -303,7 +337,7 @@ public abstract class ComponenteDefinizioneSuperficie : ComponenteAirCoDe
                 CordaRadice = precedente.Definizione.Corda(precedente.Definizione.NumeroSezioni - 1),
                 TwistRadiceGradi = precedente.Definizione.TwistGradi(precedente.Definizione.NumeroSezioni - 1),
                 ProfiloRadice = precedente.Definizione.Profilo(precedente.Definizione.NumeroSezioni - 1),
-                Tratti = tratti,
+                Tratti = [.. definizione.Tratti.Skip(precedente.Definizione.Tratti.Count)],
             };
 
         CaratteristicheAla caratteristiche = CaratteristicheAla.Calcola(tratto);

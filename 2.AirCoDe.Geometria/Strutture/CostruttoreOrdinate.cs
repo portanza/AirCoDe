@@ -3,6 +3,7 @@ using AirCoDe.Aeronautica.Strutture;
 using AirCoDe.Geometria.Fusoliera;
 using AirCoDe.Geometria.Masse;
 using Rhino.Geometry;
+using Rhino.Geometry.Intersect;
 
 namespace AirCoDe.Geometria.Strutture;
 
@@ -25,13 +26,15 @@ public sealed record ParametriOrdinate(
 /// e baricentro. Posizioni a passo costante: <see cref="RipartizioneStruttura.Ordinate"/>.
 /// Ipotesi: l'ordinata e una lastra piana di spessore costante, col contorno esterno sulla
 /// superficie data; se la fusoliera ha un rivestimento, la superficie da dare e quella interna.
+/// Sotto la capottina le ordinate sono aperte: si toglie il vano (<see cref="CostruttoreCapottina.Vano"/>).
 /// </remarks>
 public static class CostruttoreOrdinate
 {
     #region Ordinate dal naso alla coda
 
     /// <summary>Le ordinate dal naso alla coda, o null se la superficie non va bene (spiegato in diagnostica).</summary>
-    public static IReadOnlyList<PezzoStrutturale>? Costruisci(Brep corpo, ParametriOrdinate ordinate, double tolleranza, IDiagnostica diagnostica)
+    /// <remarks>Input: corpo intero, senza tagli; vano = solido della capottina, null se non c'e.</remarks>
+    public static IReadOnlyList<PezzoStrutturale>? Costruisci(Brep corpo, ParametriOrdinate ordinate, double tolleranza, IDiagnostica diagnostica, Brep? vano = null)
     {
         BoundingBox riquadro = corpo.GetBoundingBox(true);
         double yNaso = riquadro.Min.Y, lunghezza = riquadro.Max.Y - yNaso;
@@ -53,13 +56,26 @@ public static class CostruttoreOrdinate
         }
 
         List<PezzoStrutturale> pezzi = [];
-        List<string> mancate = [], piene = [], senzaForo = [];
+        List<string> mancate = [], piene = [], senzaForo = [], tolte = [], intere = [];
 
         for (int i = 0; i < posizioni.Length; i++)
         {
             string nome = $"Frame {i + 1:00}";
             Brep? solido = Ordinata(corpo, yNaso + posizioni[i], ordinate, tolleranza, diagnostica, out bool piena, out bool stretta);
-            ElementoMassa? dati = solido is null ? null : MassaPezzo.DaSolidi(nome, "Frame", ordinate.Materiale, [solido], diagnostica);
+            Brep[] parti = solido is null ? [] : [solido];
+            if (solido is not null && vano is not null)
+            {
+                if (Aperta(solido, vano, tolleranza) is not { } aperta)
+                    intere.Add(nome);
+                else if (aperta.Length == 0)
+                {
+                    tolte.Add(nome);
+                    continue;
+                }
+                else
+                    parti = aperta;
+            }
+            ElementoMassa? dati = solido is null ? null : MassaPezzo.DaSolidi(nome, "Frame", ordinate.Materiale, parti, diagnostica);
             if (solido is null || dati is null)
             {
                 mancate.Add(nome);
@@ -68,7 +84,7 @@ public static class CostruttoreOrdinate
 
             if (piena && ordinate.LarghezzaAnello > 0.0)
                 (stretta ? piene : senzaForo).Add(nome);
-            pezzi.Add(new PezzoStrutturale(dati, [solido], ordinate.Materiale));
+            pezzi.Add(new PezzoStrutturale(dati, parti, ordinate.Materiale));
         }
 
         if (mancate.Count > 0)
@@ -78,7 +94,33 @@ public static class CostruttoreOrdinate
         if (senzaForo.Count > 0)
             diagnostica.Avviso("Ring Width", $"{string.Join(", ", senzaForo)}: il foro dell'anello non si puo costruire su questo contorno, l'ordinata e piena e la sua massa e quella piena. Prova un altro valore.");
 
+        if (tolte.Count > 0)
+            diagnostica.Avviso("Canopy Cut", $"{string.Join(", ", tolte)}: tutta dentro il vano della capottina, non si costruisce.");
+        if (intere.Count > 0)
+            diagnostica.Avviso("Canopy Cut", $"{string.Join(", ", intere)}: il taglio della capottina non e riuscito, l'ordinata resta intera. Sposta di poco la curva.");
+
         return pezzi;
+    }
+
+    /// <summary>
+    /// L'ordinata senza la parte che sta nel vano della capottina.
+    /// </summary>
+    /// <remarks>
+    /// Output: i solidi che restano (l'ordinata stessa se il vano non la tocca, nessuno se la contiene tutta), o null se
+    /// l'operazione booleana non riesce. Se le due superfici non si incrociano l'ordinata e tutta dentro o tutta fuori: lo
+    /// dice un suo punto qualsiasi.
+    /// </remarks>
+    private static Brep[]? Aperta(Brep ordinata, Brep vano, double tolleranza)
+    {
+        BoundingBox zona = vano.GetBoundingBox(true), ingombro = ordinata.GetBoundingBox(true);
+        if (ingombro.Max.Y < zona.Min.Y || ingombro.Min.Y > zona.Max.Y || ingombro.Max.Z < zona.Min.Z)
+            return [ordinata];
+
+        if (!Intersection.BrepBrep(ordinata, vano, tolleranza, out Curve[] incroci, out _) || incroci.Length == 0)
+            return vano.IsPointInside(ordinata.Vertices[0].Location, tolleranza, true) ? [] : [ordinata];
+
+        Brep[]? resto = Brep.CreateBooleanDifference([ordinata], [vano], tolleranza);
+        return resto is { Length: > 0 } && resto.All(parte => parte.IsSolid) ? resto : null;
     }
 
     #endregion

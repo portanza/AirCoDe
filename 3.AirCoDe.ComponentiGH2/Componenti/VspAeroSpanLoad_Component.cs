@@ -5,6 +5,7 @@ using AirCoDe.Aeronautica.Diagnostica;
 using AirCoDe.Aeronautica.Equilibrio;
 using AirCoDe.Aeronautica.OpenVsp;
 using AirCoDe.Aeronautica.Riferimenti;
+using AirCoDe.Aeronautica.Xfoil;
 using AirCoDe.Geometria;
 using AirCoDe.Geometria.Aerodinamica;
 using AirCoDe.Geometria.Ali;
@@ -13,6 +14,7 @@ using AirCoDe.Geometria.Unita;
 using AirCoDe.Infrastruttura;
 using Grasshopper2.Components;
 using Grasshopper2.Data;
+using Grasshopper2.Data.Meta;
 using Grasshopper2.Parameters;
 using Grasshopper2.UI;
 using Grasshopper2.Types.Numeric;
@@ -31,6 +33,7 @@ namespace AirCoDe.Componenti;
 /// condizione di volo e una virata (CondizioneVolo.Virata), cioe con Earth Frame inclinato in rollio e derapata
 /// nulla (<see cref="VirataStazionaria.DaAssetto"/>): la virata e solo una condizione di
 /// volo, non ha un componente suo. Body Frame, facoltativo: gli assi lungo cui si danno i momenti.
+/// Airfoil Polars, facoltativo: la resistenza di profilo delle strisce e quella di XFOIL (<see cref="ResistenzaProfilo"/>).
 /// Earth Frame e Mass, facoltativi: direzione e modulo del peso, da confrontare con la risultante (<see cref="BilancioForze"/>).
 /// Output: vettori del carico, curva della distribuzione, nastro colorato, ellisse di confronto, CL (di
 /// VSPAERO e integrato), dati per striscia, sintesi, centro di pressione, fuoco, etichette, diario.
@@ -86,6 +89,12 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
     /// <summary>Quante volte si ingrandiscono carico e forze di coda e deriva se Tail Scale non e collegato.</summary>
     private const double IngrandimentoPredefinito = 10.0;
 
+    /// <summary>Lunghezza [m], per Scale = 1, della freccia di velocita piu lunga.</summary>
+    private const double LunghezzaVelocita = 2.0;
+
+    /// <summary>Opacita del nastro del carico: si deve vedere l'ala che ci sta dietro.</summary>
+    private const double OpacitaNastro = 0.5;
+
     /// <summary>Lunghezza [m] del vettore momento piu grande se Moment Scale non e collegato.</summary>
     private const double LunghezzaMomentoPredefinita = 2.0;
 
@@ -125,9 +134,12 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
         /* 13 */ inputs.AddNumber("Tail Scale", "TScl",
             "How many times larger than those of the wing the span load and the force arrows of Other Surfaces are drawn: tail and fin carry much less than the wing. It changes the drawing only; the labels show it.\n(Quante volte piu grandi di quelli dell'ala si disegnano il carico in apertura e le frecce delle forze di Other Surfaces: coda e deriva portano molto meno dell'ala. Cambia solo il disegno; il fattore e scritto nelle etichette.)").Set(IngrandimentoPredefinito);
         /* 14 */ inputs.AddNumber("Velocity Difference Scale", "VScl",
-            "In a turn, how many times larger the differences between the Local Velocity arrows are drawn: on a wide turn the two wing tips differ by about 1%. 1 = true lengths. It changes the drawing only; the labels give the true airspeed. If needed it is reduced, so that no arrow changes by more than half.\n(In virata, quante volte si ingrandiscono le differenze fra le frecce di Local Velocity: in una virata larga le due estremita differiscono di circa l'1%. 1 = lunghezze vere. Cambia solo il disegno; le etichette danno la velocita vera. Se serve si riduce da se, perche nessuna freccia cambi di piu della meta.)").Set(IngrandimentoPredefinito);
+            "In a turn, how the Local Velocity arrows are drawn. 0 = scale made for the turn: the slowest arrow is a quarter of the fastest. 1 = true lengths, almost equal: the two wing tips differ by a few percent. Other values = differences enlarged that many times, up to half an arrow. It changes the drawing only; the labels give the true airspeed.\n(In virata, come si disegnano le frecce di Local Velocity. 0 = scala fatta apposta per la virata: la freccia piu lenta e un quarto della piu veloce. 1 = lunghezze vere, quasi uguali: le due estremita differiscono di pochi centesimi. Altri valori = differenze ingrandite tante volte, fino a mezza freccia. Cambia solo il disegno; le etichette danno la velocita vera.)").Set(0.0);
         /* 15 */ inputs.AddNumber("Moment Scale", "MScl",
             "Drawn length, in metres, of the largest of the Moment Vectors; the others are in proportion. It changes the drawing only; the labels give the values in N m.\n(Lunghezza disegnata, in metri, del piu grande dei Moment Vectors; gli altri sono in proporzione. Cambia solo il disegno; le etichette danno i valori in N m.)").Set(LunghezzaMomentoPredefinita);
+        /* 16 */ IngressoPolariProfili.Aggiungi(inputs);
+        /* 17 */ inputs.AddBoolean("Half Wings", "Half",
+            "Also draw the centre of pressure of each half wing. Off = only that of all the surfaces together; Summary always gives all of them.\n(Disegna anche il centro di pressione di ogni semiala. Spento = solo quello di tutte le superfici insieme; Summary li da sempre tutti.)").Set(false);
     }
 
     /// <inheritdoc />
@@ -140,7 +152,7 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
         /* 1 */ outputs.AddCurve("Lift Distribution", "Dist",
             "Polyline through the tips of the load vectors.\n(Polilinea per le punte dei vettori del carico.)");
         /* 2 */ outputs.AddMesh("Load Ribbon", "Rib",
-            "Ribbon between the quarter chord line and the lift distribution, coloured blue (lowest load) to red (highest), surface by surface; that of Other Surfaces is Tail Scale times larger.\n(Nastro fra la linea dei fuochi e la distribuzione, colorato dal blu, carico minimo, al rosso, massimo, superficie per superficie; quello di Other Surfaces e Tail Scale volte piu grande.)");
+            "Ribbon between the quarter chord line and the lift distribution, coloured blue (lowest load) to red (highest), surface by surface, half transparent: one mesh per colour. That of Other Surfaces is Tail Scale times larger.\n(Nastro fra la linea dei fuochi e la distribuzione, colorato dal blu, carico minimo, al rosso, massimo, superficie per superficie, trasparente al 50%: una mesh per colore. Quello di Other Surfaces e Tail Scale volte piu grande.)", Access.Twig);
         /* 3 */ outputs.AddCurve("Elliptic Distribution", "Ell",
             "Elliptic load with the same CL (minimum induced drag), for comparison; empty if the wing is not symmetric.\n(Carico ellittico di pari CL, minima resistenza indotta, per confronto; vuoto se l'ala non e simmetrica.)");
 
@@ -163,7 +175,7 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
         /* 10 */ outputs.AddText("Summary", "Sum",
             "Short summary of the run: flight condition, CL, CD, L/D, e, Cm. Wing alone, or the wing with Other Surfaces; moments in body axes; never the fuselage.\n(Sintesi del calcolo: condizione di volo, CL, CD, L/D, e, Cm. Sola ala, o ala con Other Surfaces; momenti in assi corpo; mai la fusoliera.)");
         /* 11 */ outputs.AddPoint("Centre of Pressure", "CP",
-            "Centre of pressure of all the surfaces together, then of the right and of the left half wing, each from its own strips (forces and moments of VSPAERO): with the ailerons deflected they are not symmetric. A half wing that lifts on one part and pushes down on the other can have it outside itself: that point is not given, Summary says where it falls. Without p, q, r.\n(Centro di pressione di tutte le superfici insieme, poi della semiala destra e della sinistra, ognuna dalle sue strisce, forze e momenti di VSPAERO: con gli alettoni deflessi non sono simmetrici. Una semiala che in parte porta in su e in parte in giu puo averlo fuori di se: quel punto non si da, la sintesi dice dove cade. Senza p, q, r.)", Access.Twig);
+            "Centre of pressure of all the surfaces together; with Half Wings on, then of the right and of the left half wing, each from its own strips (forces and moments of VSPAERO): with the ailerons deflected they are not symmetric. A half wing that lifts on one part and pushes down on the other can have it outside itself: that point is not given, Summary says where it falls. Without p, q, r.\n(Centro di pressione di tutte le superfici insieme; con Half Wings acceso, poi della semiala destra e della sinistra, ognuna dalle sue strisce, forze e momenti di VSPAERO: con gli alettoni deflessi non sono simmetrici. Una semiala che in parte porta in su e in parte in giu puo averlo fuori di se: quel punto non si da, la sintesi dice dove cade. Senza p, q, r.)", Access.Twig);
         /* 12 */ outputs.AddPoint("Aerodynamic Centre", "AC",
             "Estimated wing aerodynamic centre, 25% of the MAC (Raymer 4.3), for comparison with the centre of pressure.\n(Fuoco dell'ala stimato al 25% della MAC, per confronto con il centro di pressione.)");
         /* 13 */ outputs.AddGeneric("Labels", "Tag",
@@ -178,7 +190,7 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
         /* 15 */ outputs.AddNumber("Turn Coefficients", "Cturn",
             "CL, CD, CS, Cl, Cm, Cn in the turn: base case plus VSPAERO stability derivatives times p b/2V, q c/2V, r b/2V (linear). Empty in straight flight.\n(CL, CD, CS, Cl, Cm, Cn in virata: caso base piu derivate di stabilita di VSPAERO per le velocita angolari adimensionali, modello lineare. Vuoto in volo rettilineo.)", Access.Twig);
         /* 16 */ outputs.AddLine("Local Velocity", "Vloc",
-            "Velocity of each strip quarter chord, V_CG + omega x r, drawn from the quarter chord, length Scale * V_local / Vinf with the differences enlarged by Velocity Difference Scale. Only in a turn: in straight flight they are all equal and are not drawn.\n(Velocita del quarto di corda di ogni striscia, V_CG + omega x r, disegnata dal quarto di corda, lunga Scale * V_locale / Vinf con le differenze ingrandite di Velocity Difference Scale. Solo in virata: in volo rettilineo sono tutte uguali e non si disegnano.)", Access.Twig);
+            "Velocity of each strip quarter chord, V_CG + omega x r, drawn from the quarter chord, blue (slowest) to red (fastest), up to 2 * Scale metres long; see Velocity Difference Scale for the lengths. Only in a turn: in straight flight they are all equal and are not drawn.\n(Velocita del quarto di corda di ogni striscia, V_CG + omega x r, disegnata dal quarto di corda, dal blu, la piu lenta, al rosso, la piu veloce, lunga fino a 2 * Scale metri; per le lunghezze vedi Velocity Difference Scale. Solo in virata: in volo rettilineo sono tutte uguali e non si disegnano.)", Access.Twig);
         /* 17 */ outputs.AddNumber("Local Airspeed", "Vl",
             "Airspeed of each strip quarter chord in m/s (rigid-body kinematics).\n(Velocita rispetto all'aria del quarto di corda di ogni striscia in m/s, cinematica del corpo rigido.)", Access.Twig);
         /* 18 */ outputs.AddNumber("Local AoA", "al",
@@ -256,13 +268,12 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
             diagnostica.Avviso("Tail Scale", $"Il fattore di disegno deve essere positivo: uso {IngrandimentoPredefinito:0}.");
             ingrandimentoCoda = IngrandimentoPredefinito;
         }
-        if (!accesso.GetItem(14, out double ingrandimentoVelocita))
-            ingrandimentoVelocita = IngrandimentoPredefinito;
-        else if (!(ingrandimentoVelocita > 0.0))
+        if (accesso.GetItem(14, out double ingrandimentoVelocita) && !(ingrandimentoVelocita >= 0.0))
         {
-            diagnostica.Avviso("Velocity Difference Scale", $"Il fattore di disegno deve essere positivo: uso {IngrandimentoPredefinito:0}.");
-            ingrandimentoVelocita = IngrandimentoPredefinito;
+            diagnostica.Avviso("Velocity Difference Scale", "Il fattore di disegno non puo essere negativo: uso 0, la scala fatta per la virata.");
+            ingrandimentoVelocita = 0.0;
         }
+        accesso.GetItem(17, out bool mostraSemiali);
 
         if (!accesso.GetItem(15, out double lunghezzaMomento))
             lunghezzaMomento = LunghezzaMomentoPredefinita;
@@ -363,6 +374,28 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
         }
 
         double pressioneDinamica = condizione.Corrente.PressioneDinamica;
+
+        /* Resistenza di profilo di XFOIL sulle strisce come le stampa VSPAERO: tutto quello che segue la comprende. */
+        string sintesiProfili = string.Empty;
+        if (IngressoPolariProfili.Leggi(accesso, 16, diagnostica) is { } polariProfili)
+        {
+            RiferimentiVspAero riferimenti = RiferimentiVspAero.Da(ala, condizione.PoloMomenti);
+            CaricoConResistenza? conXfoil = ResistenzaProfilo.Applica(risultatoTotale, superfici, condizione, polariProfili);
+            IngressoPolariProfili.Segnala(conXfoil?.Rapporto, diagnostica);
+            if (conXfoil is { Rapporto.ConPolare: > 0 })
+            {
+                CoefficientiVspAero? prima = caso.Coefficienti;
+                risultatoTotale = conXfoil.Carico;
+                caso = caso with
+                {
+                    Coefficienti = prima?.ConVariazione(conXfoil.DeltaCD(riferimenti), conXfoil.DeltaCM(riferimenti)),
+                    Derivate = caso.Derivate?.ConVariazione(conXfoil.DeltaCD(riferimenti), conXfoil.DeltaCF(riferimenti), conXfoil.DeltaCM(riferimenti)),
+                };
+                sintesiProfili = "\r\n\r\nPROFILE DRAG FROM XFOIL / RESISTENZA DI PROFILO DA XFOIL (strip by strip / striscia per striscia)\r\n"
+                    + (prima is not null && caso.Coefficienti is { } dopo ? $"  VSPAERO -> XFOIL:  CDo {prima.CDo:F5} -> {dopo.CDo:F5}   CD {prima.CD:F5} -> {dopo.CD:F5}   L/D {prima.Efficienza:F1} -> {dopo.Efficienza:F1}\r\n" : "")
+                    + conXfoil.Rapporto.Testo();
+            }
+        }
 
         if (risultatoTotale.PerSuperficie(superfici) is not { } parti)
         {
@@ -565,7 +598,8 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
 
         accesso.SetTwig(0, vettori, null, null);
         accesso.SetItem(1, distribuzione);
-        accesso.SetItem(2, nastro);
+        var nastri = GeometriaCaricoApertura.PerColore(nastro);
+        accesso.SetTwig(2, [.. nastri.Select(pezzo => pezzo.Mesh)], [.. nastri.Select(pezzo => MetaData.Empty.ConColore(pezzo.Colore, OpacitaNastro))], null);
         if (ellittica is not null)
             accesso.SetItem(3, ellittica);
         accesso.SetItem(4, risultato.CL);
@@ -594,9 +628,10 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
             centri.Add(new("CP sx", parti[0].Semiala(destra: false).CentroPressione(condizione.PoloMomenti), -yEstremita, -yRadice));
         }
 
-        /* Un centro fuori dalla sua semiala non si disegna: sarebbe un punto nell'aria. La sintesi dice dove cade. */
+        /* Di solito basta il centro complessivo, il primo. Un centro fuori dalla sua semiala non si disegna: sarebbe un
+           punto nell'aria. La sintesi dice dove cade. */
         List<Point3d> centriPressione = [];
-        foreach (CentroCalcolato centro in centri.Where(centro => centro.Dentro))
+        foreach (CentroCalcolato centro in centri.Take(mostraSemiali ? centri.Count : 1).Where(centro => centro.Dentro))
         {
             Point3d punto = CostruttoreAla.PuntoRhino(centro.Punto!.Value);
             punto.Transform(daMetri);
@@ -741,7 +776,7 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
 
         #endregion
 
-        accesso.SetItem(10, Sintesi(dati) + notaRollio + sintesiMomenti + sintesiPeso + sintesiStabilita + sintesiVirata + "\r\n" + string.Join("\r\n", righeForze));
+        accesso.SetItem(10, Sintesi(dati) + sintesiProfili + notaRollio + sintesiMomenti + sintesiPeso + sintesiStabilita + sintesiVirata + "\r\n" + string.Join("\r\n", righeForze));
         accesso.SetTwig(11, [.. centriPressione], null, null);
         accesso.SetItem(12, fuoco);
         Etichette.Scrivi(accesso, 13, [.. etichette, .. etichetteForze, .. etichetteVelocita], null, Etichette.LeggiAltezza(accesso, 12, diagnostica), etichetteVelocita.Length);
@@ -821,7 +856,7 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
     /// </summary>
     /// <remarks>
     /// Input: condizione di volo (con o senza virata), velocita angolari adimensionali, risultato, sezioni, caratteristiche dell'ala, scala
-    /// in metri, ingrandimento delle differenze di velocita, trasformazione metri -> documento. Output: uscite 15-18 e 28, righe di sintesi, e in virata le etichette
+    /// in metri, ingrandimento delle differenze di velocita (0 = scala della virata), trasformazione metri -> documento. Output: uscite 15-18 e 28, righe di sintesi, e in virata le etichette
     /// con la velocita in m/s della prima e dell'ultima striscia dell'ala.
     /// Le velocita locali si calcolano sempre (in volo rettilineo sono tutte uguali a V); i coefficienti in
     /// virata solo con la virata e le derivate di VSPAERO.
@@ -847,14 +882,21 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
             punti.Add((CostruttoreAla.PuntoRhino(quartoCorda), Aeronautica.Riferimenti.TerneVelivolo.DaCorpoARhino(velocitaPunto).AlVettore3d()));
         }
 
-        /* Freccia in metri nella terna di Rhino, lunga Scale * V_locale / Vinf, poi nel documento. La differenza dalla
-           velocita del baricentro si ingrandisce, ma mai oltre meta freccia. */
-        Vector3d velocitaBaricentro = Aeronautica.Riferimenti.TerneVelivolo.DaCorpoARhino(condizione.VelocitaCorpo).AlVettore3d();
-        double massima = punti.Select(punto => (punto.Velocita - velocitaBaricentro).Length).DefaultIfEmpty(0.0).Max();
-        double ingrandimento = massima > 0.0 ? Math.Min(ingrandimentoVelocita, Math.Max(1.0, 0.5 * velocita / massima)) : ingrandimentoVelocita;
-        foreach ((Point3d inizio, Vector3d velocitaPunto) in punti)
+        /* Freccia in metri nella terna di Rhino, nella direzione vera, poi nel documento. Fra le due estremita la velocita
+           cambia di pochi centesimi: a lunghezze vere le frecce sembrano uguali. Con ingrandimento 0 la lunghezza va da un
+           quarto (la piu lenta) a tutta (la piu veloce); altrimenti le differenze da V si ingrandiscono, mai oltre meta freccia. */
+        double minima = moduli.DefaultIfEmpty(velocita).Min(), massima = moduli.DefaultIfEmpty(velocita).Max();
+        double scarto = Math.Max(massima - velocita, velocita - minima);
+        double ingrandimento = scarto > 0.0 ? Math.Min(ingrandimentoVelocita, Math.Max(1.0, 0.5 * velocita / scarto)) : ingrandimentoVelocita;
+        double Frazione(double modulo) => massima - minima > 1e-6 * velocita ? (modulo - minima) / (massima - minima) : 1.0;
+        for (int i = 0; i < punti.Count; i++)
         {
-            Line freccia = new(inizio, inizio + (velocitaBaricentro + ingrandimento * (velocitaPunto - velocitaBaricentro)) * (scala / velocita));
+            double lunghezza = ingrandimentoVelocita == 0.0
+                ? LunghezzaVelocita * (0.25 + 0.75 * Frazione(moduli[i]))
+                : LunghezzaVelocita * (1.0 + ingrandimento * (moduli[i] / velocita - 1.0)) / (1.0 + ingrandimento * (massima / velocita - 1.0));
+            Vector3d direzione = punti[i].Velocita;
+            direzione.Unitize();
+            Line freccia = new(punti[i].Inizio, punti[i].Inizio + direzione * (scala * lunghezza));
             freccia.Transform(daMetri);
             vettori.Add(freccia);
         }
@@ -862,10 +904,11 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
         /* In volo rettilineo la velocita e la stessa ovunque: tante linee uguali davanti all'ala, solo ingombro. */
         if (condizione.InVirata && vettori.Count > 0)
         {
-            accesso.SetTwig(16, [.. vettori], null, null);
-            accesso.SetTwig(28, [.. vettori.Select(freccia => GeometriaTerne.Punta(freccia.To, freccia.Direction, Math.Min(0.08 * freccia.Length, 0.08 * UnitaDocumento.UnMetro())))], null, null);
+            MetaData[] colori = [.. moduli.Select(modulo => MetaData.Empty.ConColore(GeometriaCaricoApertura.ColoreScala(Frazione(modulo))))];
+            accesso.SetTwig(16, [.. vettori], colori, null);
+            accesso.SetTwig(28, [.. vettori.Select(freccia => GeometriaTerne.Punta(freccia.To, freccia.Direction, Math.Min(0.15 * freccia.Length, 0.10 * UnitaDocumento.UnMetro())))], colori, null);
             etichetteVelocita = [new TextDot(Etichetta(moduli[0]), vettori[0].To), new TextDot(Etichetta(moduli[^1]), vettori[^1].To)];
-            string Etichetta(double modulo) => $"V = {modulo:F1} m/s ({modulo - velocita:+0.00;-0.00;0.00}{(Math.Abs(ingrandimento - 1.0) > 1e-9 ? $", x{ingrandimento:0.#}" : string.Empty)})";
+            string Etichetta(double modulo) => $"V = {modulo:F1} m/s ({modulo - velocita:+0.00;-0.00;0.00}{(ingrandimento > 1.0 ? $", x{ingrandimento:0.#}" : string.Empty)})";
         }
         accesso.SetTwig(17, [.. moduli], null, null);
         accesso.SetTwig(18, [.. incidenze], null, null);

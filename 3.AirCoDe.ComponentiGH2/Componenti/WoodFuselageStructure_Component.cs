@@ -1,6 +1,7 @@
 using System.Threading;
 using AirCoDe.Aeronautica.Diagnostica;
 using AirCoDe.Aeronautica.Strutture;
+using AirCoDe.Geometria.Fusoliera;
 using AirCoDe.Geometria.Strutture;
 using AirCoDe.Geometria.Unita;
 using AirCoDe.Infrastruttura;
@@ -48,12 +49,15 @@ public sealed class WoodFuselageStructure_Component : ComponenteAirCoDe
         /* 0 */ inputs.AddSurface("Body", "Body",
             "Fuselage surface as a Brep, the same that goes to Fuselage: length along the Rhino Y axis, nose at minimum Y. The frames touch it from inside.\n(Superficie della fusoliera come Brep, la stessa di Fuselage: lunghezza lungo l'asse Y di Rhino, naso a Y minima. Le ordinate la toccano da dentro.)");
         /* 1 */ inputs.AddInteger("Frame Count", "N",
-            "Number of frames, equally spaced. An open end of the surface gets a frame, a closed (pointed) end does not.\n(Numero di ordinate, a passo costante. Un estremo aperto della superficie ha la sua ordinata, uno chiuso, a punta, no.)").Set(10);
+            "Number of frames, equally spaced. An open or flat end of the surface gets a frame, a pointed end does not.\n(Numero di ordinate, a passo costante. Un estremo aperto o piano della superficie ha la sua ordinata, uno a punta no.)").Set(10);
         /* 2 */ inputs.AddNumber("Frame Thickness", "tFr",
             "Frame thickness in metres.\n(Spessore delle ordinate in metri.)").Set(0.005);
         /* 3 */ inputs.AddNumber("Ring Width", "wFr",
             "Width of the frame ring, from the surface inwards, in metres; 0 = full frame, without hole.\n(Larghezza dell'anello, dalla superficie verso l'interno, in metri; 0 = ordinata piena, senza foro.)").Set(0.03);
         /* 4 */ inputs.AddGeneric("Frame Material", "MatFr", "Frame material from the Material component.\n(Materiale delle ordinate, dal componente Material.)");
+        /* 5 */ inputs.AddCurve("Canopy Cut", "Cut",
+            "Optional: the side-view curve given to Canopy. Under the canopy the frames are open at the top, down to the curve. Body stays the whole fuselage.\n(Facoltativo: la curva in vista laterale data a Canopy. Sotto la capottina le ordinate sono aperte in alto, fino alla curva. Body resta la fusoliera intera.)",
+            Access.Item, Requirement.MayBeMissing);
     }
 
     /// <inheritdoc />
@@ -114,8 +118,19 @@ public sealed class WoodFuselageStructure_Component : ComponenteAirCoDe
         #endregion
 
         accesso.GetTolerance(out double tolleranza, out _);
+        tolleranza /= UnitaDocumento.UnMetro();
+
+        Brep? vano = null;
+        if (accesso.GetItem(5, out Curve taglio) && taglio is not null)
+        {
+            Curve taglioMetri = taglio.DuplicateCurve();
+            taglioMetri.Transform(UnitaDocumento.AMetri());
+            vano = CostruttoreCapottina.Vano(taglioMetri, corpo.GetBoundingBox(true), tolleranza, diagnostica);
+            if (vano is null) return;
+        }
+
         IReadOnlyList<PezzoStrutturale>? ordinate = CostruttoreOrdinate.Costruisci(
-            corpo, new ParametriOrdinate(numero, spessore, larghezza, materiale), tolleranza / UnitaDocumento.UnMetro(), diagnostica);
+            corpo, new ParametriOrdinate(numero, spessore, larghezza, materiale), tolleranza, diagnostica, vano);
         if (ordinate is null) return;
 
         double yNaso = corpo.GetBoundingBox(true).Min.Y;

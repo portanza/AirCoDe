@@ -14,6 +14,7 @@ namespace AirCoDe.Aeronautica.OpenVsp;
 /// Garanzie, perche chi chiama non resti mai fermo:
 ///   annullamento: il programma e i suoi figli vengono chiusi e si lancia OperationCanceledException;
 ///   tempo scaduto: vengono chiusi e l'esito e non riuscito, con quello che era gia stato stampato;
+///   file dei risultati fermo da troppo tempo: come sopra, con codice <see cref="CodiceFermo"/>;
 ///   programma finito ma un figlio tiene aperta l'uscita: si aspetta <see cref="SecondiUscita"/> e si prosegue;
 ///   chiusura di Rhino durante il calcolo: vengono chiusi anche loro.
 /// </remarks>
@@ -24,6 +25,9 @@ public static class EsecutoreProcesso
     /// <summary>Attesa massima, a programma finito, delle ultime righe stampate [s].</summary>
     public const double SecondiUscita = 5.0;
 
+    /// <summary>Codice di uscita quando il programma e stato chiuso perche il suo file dei risultati non cresceva piu.</summary>
+    public const int CodiceFermo = -2;
+
     /// <summary>Intervallo fra due controlli dell'annullamento [ms].</summary>
     private const int PassoControllo = 100;
 
@@ -32,8 +36,13 @@ public static class EsecutoreProcesso
     #region Esecuzione con tempo massimo e annullamento
 
     /// <summary>Esegue il programma e aspetta che finisca, scada il tempo o arrivi l'annullamento.</summary>
+    /// <remarks>
+    /// Input facoltativi: fileRisultati, un file che il programma allunga mentre lavora, e secondiFermo, per quanto puo
+    /// restare della stessa lunghezza prima di considerare il programma bloccato.
+    /// </remarks>
     public static EsitoVspScript Esegui(string eseguibile, IEnumerable<string> argomenti, string cartellaLavoro,
-        double secondiMassimi, CancellationToken annullamento = default, string? comandi = null)
+        double secondiMassimi, CancellationToken annullamento = default, string? comandi = null,
+        string? fileRisultati = null, double secondiFermo = double.PositiveInfinity)
     {
         annullamento.ThrowIfCancellationRequested();
 
@@ -88,7 +97,8 @@ public static class EsecutoreProcesso
             if (comandi is not null)
                 ScriviComandi(processo, comandi);
 
-            Stopwatch orologio = Stopwatch.StartNew();
+            Stopwatch orologio = Stopwatch.StartNew(), daUltimoRisultato = Stopwatch.StartNew();
+            long lunghezza = 0;
             while (!processo.WaitForExit(PassoControllo))
             {
                 if (annullamento.IsCancellationRequested)
@@ -96,6 +106,19 @@ public static class EsecutoreProcesso
                     Chiudi(processo);
                     AspettaUscita();
                     throw new OperationCanceledException(annullamento);
+                }
+
+                if (fileRisultati is not null && Lunghezza(fileRisultati) is long attuale && attuale != lunghezza)
+                {
+                    lunghezza = attuale;
+                    daUltimoRisultato.Restart();
+                }
+
+                if (fileRisultati is not null && daUltimoRisultato.Elapsed.TotalSeconds > secondiFermo)
+                {
+                    Chiudi(processo);
+                    AspettaUscita();
+                    return new EsitoVspScript(false, CodiceFermo, Testo(uscita, errori));
                 }
 
                 if (orologio.Elapsed.TotalSeconds > secondiMassimi)
@@ -115,6 +138,17 @@ public static class EsecutoreProcesso
         {
             AppDomain.CurrentDomain.ProcessExit -= ChiudiConRhino;
         }
+    }
+
+    #endregion
+
+    #region Avanzamento letto dal file dei risultati
+
+    /// <summary>Lunghezza del file, 0 se ancora non c'e.</summary>
+    private static long Lunghezza(string percorso)
+    {
+        FileInfo file = new(percorso);
+        return file.Exists ? file.Length : 0;
     }
 
     #endregion

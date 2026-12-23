@@ -119,13 +119,21 @@ public static class CostruttoreFusoliera
         return Controlla(fusoliera, diagnostica);
     }
 
-    /// <summary>Dice se la superficie finisce con un bordo libero al naso (Y minima) e alla coda (Y massima).</summary>
+    /// <summary>Una faccia piana all'estremo conta se e almeno questa frazione della sezione piu grande; piu piccola e una punta smussata.</summary>
+    private const double FrazioneFacciaPiana = 0.1;
+
+    /// <summary>Dice se la superficie finisce tronca al naso (Y minima) e alla coda (Y massima): con un bordo libero o con una faccia piana.</summary>
     internal static (bool Naso, bool Coda) EstremiAperti(Brep corpo)
     {
         BoundingBox riquadro = corpo.GetBoundingBox(true);
         double vicino = FrazionePunta * (riquadro.Max.Y - riquadro.Min.Y);
         BoundingBox[] bordi = [.. (corpo.DuplicateNakedEdgeCurves(true, false) ?? []).Select(bordo => bordo.GetBoundingBox(true))];
-        return (bordi.Any(bordo => bordo.Min.Y < riquadro.Min.Y + vicino), bordi.Any(bordo => bordo.Max.Y > riquadro.Max.Y - vicino));
+
+        static double Lato(BoundingBox zona) => Math.Max(zona.Max.X - zona.Min.X, zona.Max.Z - zona.Min.Z);
+        BoundingBox[] piane = [.. corpo.Faces.Where(faccia => faccia.IsPlanar()).Select(faccia => faccia.DuplicateFace(false).GetBoundingBox(true))
+            .Where(faccia => Lato(faccia) >= FrazioneFacciaPiana * Lato(riquadro))];
+        return (bordi.Any(bordo => bordo.Min.Y < riquadro.Min.Y + vicino) || piane.Any(faccia => faccia.Max.Y < riquadro.Min.Y + vicino),
+            bordi.Any(bordo => bordo.Max.Y > riquadro.Max.Y - vicino) || piane.Any(faccia => faccia.Min.Y > riquadro.Max.Y - vicino));
     }
 
     /// <summary>

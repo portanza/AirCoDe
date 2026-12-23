@@ -26,4 +26,11 @@ public sealed record TrattoAla(
     /* Twist: svergolamento assoluto della sezione esterna, positivo cabra (LE in alto). */
     double TwistEstremitaGradi,
     /* File del profilo della sezione esterna (.dat); null = nessun profilo indicato. */
-    string? ProfiloEstremita);
+    string? ProfiloEstremita)
+{
+    /// <summary>
+    /// Vero se la sezione esterna sta dentro una punta raccordata (<see cref="RaccordoEstremita"/>): non l'ha data il
+    /// progettista, quindi non vuole una centina e non conta come tratto.
+    /// </summary>
+    public bool Intermedio { get; init; }
+}

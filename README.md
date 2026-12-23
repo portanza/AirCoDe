@@ -21,7 +21,9 @@ fa piacere sapere come lo usi e cosa ti servirebbe.
 | Airfoil From File | Draw | `AirCoDe.Geometria.Profili.RicostruttoreProfilo` |
 | Wing Definition | Draw | `AirCoDe.Aeronautica.Ali.DefinizioneAla` + `Geometria.Ali.AlaConProfili` |
 | Horizontal Tail / Vertical Tail | Draw | come Wing Definition (`Componenti.ComponenteDefinizioneSuperficie`); la deriva e un Wing ruotato di 90 gradi attorno a X, come in OpenVSP |
-| Wing | Draw | `AirCoDe.Geometria.Ali.CostruttoreAla` + `Aeronautica.Ali.CordaMediaAerodinamica` |
+| Wing | Draw | `AirCoDe.Geometria.Ali.CostruttoreAla` + `Aeronautica.Ali.CordaMediaAerodinamica`; con Tip Blend nella definizione la punta e una superficie curva tangente al tratto prima (`Aeronautica.Ali.RaccordoEstremita`) |
+| Fuselage Shape | Draw | `AirCoDe.Geometria.Fusoliera.CostruttoreCorpo` (corpo da linea superiore, linea inferiore e fianco) |
+| Canopy | Draw | `AirCoDe.Geometria.Fusoliera.CostruttoreCapottina` (vetro da una curva in vista laterale; la stessa curva apre le ordinate di Wood Fuselage Structure) |
 | Fuselage | Draw | `AirCoDe.Geometria.Fusoliera.CostruttoreFusoliera` (tagli normali all'asse Y di Rhino, o curve di sezione) + `Aeronautica.Fusoliera.DefinizioneFusoliera`, `CaratteristicheFusoliera` |
 | Karman Fairing | Draw | `AirCoDe.Geometria.Raccordi.CostruttoreKarman` + `SuperficieInterpolata` |
 | OpenVSP Wing Export | VSP | `AirCoDe.Aeronautica.OpenVsp.ScrittoreScriptVsp` + `EsecutoreVspScript` |
@@ -31,7 +33,7 @@ fa piacere sapere come lo usi e cosa ti servirebbe.
 | Move Group | Layout | `AirCoDe.Geometria.Posizionamento.PosizionamentoVelivolo` |
 | Bake Aircraft | Layout | `AirCoDe.Geometria.Documento.LivelliVelivolo` |
 | Flight Attitudes | Analysis | `AirCoDe.Aeronautica.Equilibrio.SolutoreAssetto` |
-| Airfoil Polar | Analysis | `AirCoDe.Aeronautica.Xfoil.EsecutoreXfoil` (XFOIL va installato a parte) + `Diagrammi.DiagrammiProfilo` |
+| Airfoil Polar | Analysis | `AirCoDe.Aeronautica.Xfoil.EsecutoreXfoil` (XFOIL va installato a parte) + `Diagrammi.DiagrammiProfilo`; collegata ad Airfoil Polars di Span Load, Polar e Flight Attitudes mette la resistenza di profilo di XFOIL sulle strisce di VSPAERO (`Xfoil.ResistenzaProfilo`) |
 | Moment Arms | Layout | `AirCoDe.Aeronautica.Equilibrio.BracciMomento` + `Geometria.Equilibrio.GeometriaQuote` |
 | Leggi Parametro | Data | `AirCoDe.Aeronautica.MasterDati.LettoreMasterDatiExcel` |
 | Scrivi Parametro | Data | `AirCoDe.Aeronautica.MasterDati.ServizioScritturaParametro` |
@@ -39,7 +41,7 @@ fa piacere sapere come lo usi e cosa ti servirebbe.
 | Spar | Structure | `AirCoDe.Aeronautica.Strutture.Longherone` |
 | Skin | Structure | `AirCoDe.Aeronautica.Strutture.Rivestimento` |
 | Wood Wing Structure | Structure | `AirCoDe.Geometria.Strutture.CostruttoreStrutturaLegno` + `Geometria.Masse.MassaPezzo` |
-| Earth Frame / Body Frame / Wind Frame | Frames | `AirCoDe.Aeronautica.Riferimenti.TerneVelivolo` + `Geometria.Riferimenti.GeometriaTerne`; quota del Wind Frame con `Aeronautica.Aerodinamica.AtmosferaIsa`; Earth e Body prendono il baricentro dalla Flight Condition del Wind Frame |
+| Earth Frame / Body Frame / Wind Frame | Frames | `AirCoDe.Aeronautica.Riferimenti.TerneVelivolo` + `Geometria.Riferimenti.GeometriaTerne`; quota del Wind Frame con `Aeronautica.Aerodinamica.AtmosferaIsa`; Earth e Body prendono il baricentro dalla Flight Condition del Wind Frame; Earth Frame disegna anche la traiettoria (`Aeronautica.Aerodinamica.Traiettoria`) |
 
 ### Struttura dell'ala
 

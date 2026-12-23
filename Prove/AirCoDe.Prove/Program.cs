@@ -33,6 +33,14 @@ if (args is ["--xfoil", string cartellaXfoil, string lavoroXfoil, string profilo
     return esito.Fallite == 0 ? 0 : 1;
 }
 
+/* --resistenza <cartella OpenVSP> <cartella di lavoro> <file di un profilo> <caso>: XFOIL sulle strisce di VSPAERO vero, solo su richiesta. */
+if (args is ["--resistenza", string cartellaVsp, string lavoroResistenza, string profiloResistenza, string casoResistenza])
+{
+    ProveResistenza.EseguiVero(esito, cartellaVsp, lavoroResistenza, profiloResistenza, casoResistenza);
+    Console.WriteLine($"PROVE: {esito.Passate} passate, {esito.Fallite} fallite.");
+    return esito.Fallite == 0 ? 0 : 1;
+}
+
 /* --vspaero <cartella OpenVSP> <cartella di lavoro> <file di un profilo> [a, b o c: un caso solo]: calcoli VSPAERO veri, solo su richiesta. */
 if (args is ["--vspaero", string cartellaOpenVsp, string cartellaLavoro, string fileProfilo, .. string[] casoScelto])
 {
@@ -52,10 +60,13 @@ ProveCaricoApertura.Esegui(esito);
 ProveMomenti.Esegui(esito);
 ProveBilancio.Esegui(esito);
 ProveVirata.Esegui(esito);
+ProveTraiettoria.Esegui(esito);
 ProveAssetto.Esegui(esito);
 ProveStruttura.Esegui(esito);
+ProveRaccordo.Esegui(esito);
 ProveCalcolo.Esegui(esito);
 ProveXfoil.Esegui(esito);
+ProveResistenza.Esegui(esito);
 
 Console.WriteLine();
 Console.WriteLine($"PROVE: {esito.Passate} passate, {esito.Fallite} fallite.");

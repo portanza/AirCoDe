@@ -204,7 +204,7 @@ public sealed class AirfoilPolar_Component : ComponenteAirCoDe
 
         /* La chiave e tutto quello che XFOIL riceve: profilo e comandi. Ogni chiave ha la sua cartella, cosi due
            componenti non si scambiano i file. */
-        string chiave = richiesta.FileProfilo() + string.Join("\n", reynolds.Select(valore => richiesta.Comandi(valore, "", "")));
+        string chiave = richiesta.FileProfilo() + string.Join("\n", reynolds.SelectMany(valore => Enumerable.Range(0, richiesta.NumeroSerie).Select(serie => richiesta.Comandi(valore, "", "", serie))));
         string cartella = System.IO.Path.Combine(cartellaLavoro, NomeCartella(profilo.Codice, chiave));
         string archivio = System.IO.Path.Combine(cartella, "calcolo.saved.txt");
         if (!_calcoli.Conosce(chiave) && ArchivioCalcolo.Leggi(archivio, chiave) is string salvato
@@ -249,7 +249,8 @@ public sealed class AirfoilPolar_Component : ComponenteAirCoDe
 
         #region Uscite
 
-        IReadOnlyList<PolareProfilo> polari = esito.Polari;
+        /* Il file del profilo lega le polari alle sezioni delle ali che lo usano (ingresso Airfoil Polars). */
+        IReadOnlyList<PolareProfilo> polari = [.. esito.Polari.Select(polare => polare with { File = profiloAla.File })];
         if (!esito.Completo)
             diagnostica.Avviso("XFOIL", "XFOIL non e arrivato in fondo per tutti i numeri di Reynolds: alcune curve mancano o sono incomplete. Vedi Log.");
         if (polari.Where(polare => !polare.StalloRaggiunto).Select(polare => polare.EtichettaReynolds).ToArray() is { Length: > 0 } senzaStallo)

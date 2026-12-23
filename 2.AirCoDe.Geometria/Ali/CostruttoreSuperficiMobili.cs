@@ -375,11 +375,13 @@ public static partial class CostruttoreSuperficiMobili
             diagnostica?.Avviso("Control Surfaces", $"{mobile.Nome}: la cerniera cambia direzione al piano di simmetria, quindi le due meta unite, a questa deflessione, si scostano o si sovrappongono al centro fino a {uscita * 1000.0:0.0} mm. Con una cerniera diritta da un'estremita all'altra non succede.");
 
         /* Quadrilatero del blocco in una stazione: dalla cerniera, verso l'alto e il basso di una
-           corda, e verso poppa fino a mezza corda oltre il bordo d'uscita. */
+           corda, e verso poppa fino a mezza corda oltre il bordo d'uscita. La mezza corda e quella piu grande delle due
+           stazioni: fra le due il bordo d'uscita puo sporgere, con piu tratti o con la punta raccordata. */
+        double oltreBordo = 0.5 * Math.Max(inizio.Corda, fine.Corda);
         Point3d[] Quadrilatero(Stazione stazione, Point3d puntoCerniera, Vector3d spinta)
         {
             Vector3d alto = stazione.Alto * stazione.Corda;
-            Vector3d dietro = stazione.VersoCorda * (puntoCerniera.DistanceTo(stazione.BordoUscita) + 0.5 * stazione.Corda);
+            Vector3d dietro = stazione.VersoCorda * (puntoCerniera.DistanceTo(stazione.BordoUscita) + oltreBordo);
             Point3d puntoSpostato = puntoCerniera + spinta;
             return [puntoSpostato - alto, puntoSpostato - alto + dietro, puntoSpostato + alto + dietro, puntoSpostato + alto];
         }

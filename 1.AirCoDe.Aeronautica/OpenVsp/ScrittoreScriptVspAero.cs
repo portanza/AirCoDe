@@ -73,7 +73,7 @@ public static class ScrittoreScriptVspAero
     /// "AIRCODE;STAB;nome;valore" lette da <see cref="DerivateStabilitaVspAero.Leggi"/>): servono
     /// per la virata, ma le chiede chi chiama, non le decide la condizione di volo.
     /// Output: testo dello script. Righe stampate: "AIRCODE;CL;valore" (CLtot, ultimo valore della
-    /// storia delle iterazioni) e "AIRCODE;LOAD;Yavg;cl;cdi;VortexSheet;Xavg;Zavg;dSpan;dArea;cd;cx;cy;cz;cmx;cmy;cmz"
+    /// storia delle iterazioni) e "AIRCODE;LOAD;" con i campi di <see cref="AggiungiStampaStrisce"/>
     /// per ogni striscia (risultato VSPAERO_Load). altreSuperfici: piani di coda e deriva nello stesso
     /// calcolo, cosi la coda sente la scia dell'ala; il riferimento resta l'ala.
     /// Riferimenti: Sref = S, bref = b, cref = S/b dell'ala (<see cref="RiferimentiVspAero.Da"/>);
@@ -134,6 +134,26 @@ public static class ScrittoreScriptVspAero
         script.AppendLine($"    Print( \"{Prefisso};CL;\" + cl[ cl.length() - 1 ] );");
 
         script.AppendLine("    string carichi = FindLatestResultsID( \"VSPAERO_Load\" );");
+        AggiungiStampaStrisce(script, $"\"{Prefisso};LOAD;\"");
+
+        #endregion
+
+        ScrittoreScriptVsp.AggiungiControlloErrori(script);
+        script.AppendLine("}");
+
+        return script.ToString();
+    }
+
+    /// <summary>
+    /// Stampa le strisce di un risultato VSPAERO_Load, una riga per striscia.
+    /// </summary>
+    /// <remarks>
+    /// Input: script con la variabile "carichi" (identificativo del risultato), espressione AngelScript con cui comincia ogni riga.
+    /// Output: righe "...Yavg;cl;cdi;VortexSheet;Xavg;Zavg;dSpan;dArea;cd;cx;cy;cz;cmx;cmy;cmz;cdo", lette da
+    /// <see cref="LettoreUscitaVspAero.LeggiStriscia"/>.
+    /// </remarks>
+    private static void AggiungiStampaStrisce(StringBuilder script, string inizioRiga)
+    {
         script.AppendLine("    array<double> y = GetDoubleResults( carichi, \"Yavg\" );");
         script.AppendLine("    array<double> clSezione = GetDoubleResults( carichi, \"cl\" );");
         script.AppendLine("    array<double> cdiSezione = GetDoubleResults( carichi, \"cdi\" );");
@@ -154,6 +174,8 @@ public static class ScrittoreScriptVspAero
         script.AppendLine("    array<double> cmxSezione = GetDoubleResults( carichi, \"cmx\" );");
         script.AppendLine("    array<double> cmySezione = GetDoubleResults( carichi, \"cmy\" );");
         script.AppendLine("    array<double> cmzSezione = GetDoubleResults( carichi, \"cmz\" );");
+        /* Resistenza del solo profilo: la parte che la polare di XFOIL sostituisce. */
+        script.AppendLine("    array<double> cdoSezione = GetDoubleResults( carichi, \"cdo\" );");
         script.AppendLine("    for ( uint i = 0; i < y.length(); i++ )");
         script.AppendLine("    {");
         script.AppendLine("        string extra = \";\" + ( i < foglio.length() ? foglio[i] : 0 ) + \";\" + ( i < xStriscia.length() ? xStriscia[i] : 0 ) + \";\" + ( i < zStriscia.length() ? zStriscia[i] : 0 )");
@@ -161,17 +183,14 @@ public static class ScrittoreScriptVspAero
         script.AppendLine("        if ( i < cxSezione.length() && i < cySezione.length() && i < czSezione.length() )");
         script.AppendLine("        {");
         script.AppendLine("            extra += \";\" + cxSezione[i] + \";\" + cySezione[i] + \";\" + czSezione[i];");
-        script.AppendLine("            if ( i < cmxSezione.length() && i < cmySezione.length() && i < cmzSezione.length() ) extra += \";\" + cmxSezione[i] + \";\" + cmySezione[i] + \";\" + cmzSezione[i];");
+        script.AppendLine("            if ( i < cmxSezione.length() && i < cmySezione.length() && i < cmzSezione.length() )");
+        script.AppendLine("            {");
+        script.AppendLine("                extra += \";\" + cmxSezione[i] + \";\" + cmySezione[i] + \";\" + cmzSezione[i];");
+        script.AppendLine("                if ( i < cdoSezione.length() ) extra += \";\" + cdoSezione[i];");
+        script.AppendLine("            }");
         script.AppendLine("        }");
-        script.AppendLine($"        Print( \"{Prefisso};LOAD;\" + y[i] + \";\" + clSezione[i] + \";\" + cdiSezione[i] + extra );");
+        script.AppendLine($"        Print( {inizioRiga} + y[i] + \";\" + clSezione[i] + \";\" + cdiSezione[i] + extra );");
         script.AppendLine("    }");
-
-        #endregion
-
-        ScrittoreScriptVsp.AggiungiControlloErrori(script);
-        script.AppendLine("}");
-
-        return script.ToString();
     }
 
     #endregion
@@ -204,7 +223,8 @@ public static class ScrittoreScriptVspAero
     /// esegue (<see cref="EsecutoreVspScript"/>) e legge l'uscita con <see cref="PolareVspAero.Leggi"/>,
     /// che rifiuta l'uscita se lo script ha stampato righe <see cref="ScrittoreScriptVsp.PrefissoErrore"/>.
     /// Righe stampate: "AIRCODE;REF;Sref;bref;cref;Xcg;Ycg;Zcg", "AIRCODE;POLAR;de;alfa;CL;CDo;CDi;CD;CMy"
-    /// (campi Alpha, CLtot, CDo, CDi, CDtot, CMytot del risultato VSPAERO_Polar) e, a richiesta,
+    /// (campi Alpha, CLtot, CDo, CDi, CDtot, CMytot del risultato VSPAERO_Polar), "AIRCODE;PLOAD;de;alfa;" con i campi
+    /// di <see cref="AggiungiStampaStrisce"/> per ogni striscia di ogni punto (servono a <see cref="Xfoil.ResistenzaProfilo"/>) e, a richiesta,
     /// "AIRCODE;DERIV;de;alfa;nome;valore" (risultati VSPAERO_Stab, uno per alfa, alfa dal campo FC_AoA_).
     /// Solleva ArgumentException con i problemi in italiano se i dati non sono validi.
     /// </remarks>
@@ -239,7 +259,8 @@ public static class ScrittoreScriptVspAero
 
         /* Senza deflessioni chieste: un solo sweep, con la deflessione gia scritta nel gruppo (o 0). */
         bool muovi = deflessioniGradi.Count > 0;
-        IReadOnlyList<double> deflessioni = muovi ? deflessioniGradi : [gruppo?.DeflessioneGradi ?? 0.0];
+        /* Una deflessione chiesta due volte si calcola una volta: due sweep uguali darebbero strisce doppie allo stesso punto. */
+        IReadOnlyList<double> deflessioni = muovi ? [.. deflessioniGradi.Distinct()] : [gruppo?.DeflessioneGradi ?? 0.0];
 
         /* Il gruppo mosso riceve i valori dello sweep: la sua deflessione di partenza non conta. Scritta 0, lo script
            resta uguale quando si muove l'equilibratore e la polare gia calcolata resta valida. */
@@ -287,6 +308,7 @@ public static class ScrittoreScriptVspAero
                 script.AppendLine("    Update();");
             }
 
+            script.AppendLine("    int primoCarico = GetNumResults( \"VSPAERO_Load\" );");
             AggiungiCalcolo(script, condizioni, riferimenti, incidenze, stabilita: false);
             script.AppendLine("    string polare = FindLatestResultsID( \"VSPAERO_Polar\" );");
             script.AppendLine("    array<double> alfaPolare = GetDoubleResults( polare, \"Alpha\" );");
@@ -297,6 +319,14 @@ public static class ScrittoreScriptVspAero
             script.AppendLine("    array<double> cmyPolare = GetDoubleResults( polare, \"CMytot\" );");
             script.AppendLine("    for ( uint i = 0; i < alfaPolare.length(); i++ )");
             script.AppendLine($"        Print( \"{Prefisso};POLAR;{testoDeflessione};\" + {Cifre("alfaPolare[i]")} + \";\" + {Cifre("clPolare[i]")} + \";\" + {Cifre("cdoPolare[i]")} + \";\" + {Cifre("cdiPolare[i]")} + \";\" + {Cifre("cdPolare[i]")} + \";\" + {Cifre("cmyPolare[i]")} );");
+            /* Un risultato VSPAERO_Load per alfa: quelli nati in questo giro, dall'indice "primoCarico" in poi. */
+            script.AppendLine("    for ( int k = primoCarico; k < GetNumResults( \"VSPAERO_Load\" ); k++ )");
+            script.AppendLine("    {");
+            script.AppendLine("    string carichi = FindResultsID( \"VSPAERO_Load\", k );");
+            script.AppendLine("    array<double> alfaCarico = GetDoubleResults( carichi, \"FC_AoA_\" );");
+            script.AppendLine("    if ( alfaCarico.length() == 0 ) continue;");
+            AggiungiStampaStrisce(script, $"\"{Prefisso};PLOAD;{testoDeflessione};\" + {Cifre("alfaCarico[0]")} + \";\"");
+            script.AppendLine("    }");
             script.AppendLine("    }");
 
             if (calcolaDerivate)
@@ -500,6 +530,10 @@ public static class ScrittoreScriptVspAero
     /// <remarks>
     /// Input: script, condizioni, riferimenti espliciti, incidenze, stabilita = true per il calcolo delle
     /// derivate (UnsteadyType = STABILITY_DEFAULT, file .stab). Output: righe aggiunte allo script.
+    /// Il modello di stallo di VSPAERO (StallModel, CLMax2D) resta spento: ai bordi delle superfici mobili le strisce hanno
+    /// cl non veri, e le crede stallate gia in volo normale. Sull'MDM-01 a 4 gradi, con il CLMax2D di XFOIL (1.49), una
+    /// striscia arrivava a cdo 1.34, CL passava da 0.4579 a 0.4516 e CDo da 0.0159 a 0.0170 (24 dic 2026).
+    /// VSPAERO non ha un ingresso per il cd del profilo: quello di XFOIL lo mette <see cref="Xfoil.ResistenzaProfilo"/> sulle strisce.
     /// Nomi degli ingressi di VSPAEROSweep verificati con PrintAnalysisInputs (OpenVSP 3.57.1):
     /// RefFlag, Sref, bref, cref, AlphaStart, AlphaEnd, AlphaNpts, MachStart, BetaStart, Vinf, Rho,
     /// Xcg, Ycg, Zcg, ReCref, UnsteadyType.
@@ -665,12 +699,18 @@ public static class ScrittoreScriptVspAero
     /// <remarks>
     /// Input: ala, strisce volute per semiala. Output: SectTess_U di ogni tratto.
     /// SectTess_U conta i punti di tassellazione del tratto, estremi compresi, quindi le
-    /// strisce di un tratto sono SectTess_U - 1 (almeno 2 strisce per tratto).
+    /// strisce di un tratto sono SectTess_U - 1 (almeno 2 strisce per tratto). I pezzi di una punta raccordata
+    /// contano come un tratto solo, con almeno una striscia ciascuno.
     /// </remarks>
     private static int[] PuntiTassellazione(DefinizioneAla ala, int strisceSemiala)
     {
         double aperturaTotale = ala.Tratti.Sum(tratto => tratto.Apertura);
-        return [.. ala.Tratti.Select(tratto => Math.Max(2, (int)Math.Round(strisceSemiala * tratto.Apertura / aperturaTotale)) + 1)];
+        return [.. RaccordoEstremita.Gruppi(ala.Tratti).SelectMany(gruppo =>
+        {
+            double apertura = ala.Tratti.Skip(gruppo.Primo).Take(gruppo.Numero).Sum(tratto => tratto.Apertura);
+            int strisce = Math.Max(Math.Max(2, gruppo.Numero), (int)Math.Round(strisceSemiala * apertura / aperturaTotale));
+            return Enumerable.Range(0, gruppo.Numero).Select(i => strisce / gruppo.Numero + (i < strisce % gruppo.Numero ? 1 : 0) + 1);
+        })];
     }
 
     #endregion

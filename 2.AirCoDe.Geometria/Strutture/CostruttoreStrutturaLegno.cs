@@ -84,7 +84,9 @@ public static class CostruttoreStrutturaLegno
     /// <remarks>
     /// Input: vedi la classe; inPosizione = movimento da applicare ai pezzi prima della simmetria, null se la
     /// superficie non e ruotata; divisori = le superfici mobili (<see cref="CostruttoreSuperficiMobili.Divisori"/>),
-    /// null o vuoto se non ce ne sono. Output: il risultato, o null se manca la superficie dell'ala o
+    /// null o vuoto se non ce ne sono; gruppi = i tratti del progettista (<see cref="RaccordoEstremita.Gruppi"/>), null se sono
+    /// quelli della geometria: le campate si contano su quelli, e dentro una punta raccordata le sezioni non hanno centina.
+    /// Output: il risultato, o null se manca la superficie dell'ala o
     /// le centine non si possono fare (spiegato in diagnostica).
     /// </remarks>
     public static RisultatoStruttura? Costruisci(
@@ -98,7 +100,8 @@ public static class CostruttoreStrutturaLegno
         double tolleranza,
         IDiagnostica diagnostica,
         Transform? inPosizione = null,
-        IReadOnlyList<CostruttoreSuperficiMobili.Divisore>? divisori = null)
+        IReadOnlyList<CostruttoreSuperficiMobili.Divisore>? divisori = null,
+        IReadOnlyList<(int Primo, int Numero)>? gruppi = null)
     {
         divisori ??= [];
         if (alaMetri.Superfici.Count == 0)
@@ -108,17 +111,19 @@ public static class CostruttoreStrutturaLegno
         }
 
         int numeroTratti = alaMetri.PianiSezione.Count - 1;
+        gruppi ??= [.. Enumerable.Range(0, numeroTratti).Select(i => (i, 1))];
         if (centine.NumeroPerSemiala is int numero)
         {
-            double[] lunghezze = [.. Enumerable.Range(0, numeroTratti).Select(i => alaMetri.PianiSezione[i].Origin.DistanceTo(alaMetri.PianiSezione[i + 1].Origin))];
+            double[] lunghezze = [.. gruppi.Select(gruppo => Enumerable.Range(gruppo.Primo, gruppo.Numero)
+                .Sum(i => alaMetri.PianiSezione[i].Origin.DistanceTo(alaMetri.PianiSezione[i + 1].Origin)))];
             centine = centine with { CampatePerTratto = RipartizioneStruttura.CampatePerTratto(numero, lunghezze) };
-            if (numero < numeroTratti + 1)
-                diagnostica.Avviso("Rib Count", $"Servono almeno {numeroTratti + 1} centine per semiala, una per sezione dell'ala: se ne usano {numeroTratti + 1}.");
+            if (numero < gruppi.Count + 1)
+                diagnostica.Avviso("Rib Count", $"Servono almeno {gruppi.Count + 1} centine per semiala, una per sezione dell'ala: se ne usano {gruppi.Count + 1}.");
         }
 
-        if (centine.CampatePerTratto.Count != 1 && centine.CampatePerTratto.Count != numeroTratti)
+        if (centine.CampatePerTratto.Count != 1 && centine.CampatePerTratto.Count != gruppi.Count)
         {
-            diagnostica.Errore("Bays per Segment", $"Servono 1 valore oppure {numeroTratti} (uno per tratto).");
+            diagnostica.Errore("Bays per Segment", $"Servono 1 valore oppure {gruppi.Count} (uno per tratto).");
             return null;
         }
 
@@ -132,7 +137,7 @@ public static class CostruttoreStrutturaLegno
         Brep superficieDestra = alaMetri.Superfici[0];
         Curve[] profiliChiusi = [.. alaMetri.ProfiliDestra.Select(profilo => ProfiloInSezione.Chiuso(profilo, tolleranza))];
 
-        List<StazioneCentina> stazioni = Stazioni(alaMetri, corde, profiliChiusi, superficieDestra, centine, tolleranza, diagnostica);
+        List<StazioneCentina> stazioni = Stazioni(alaMetri, corde, profiliChiusi, superficieDestra, centine, gruppi, tolleranza, diagnostica);
 
         List<AsseLongherone> assi = [];
         foreach (Longherone longherone in longheroni)
@@ -223,30 +228,34 @@ public static class CostruttoreStrutturaLegno
     /// intermedio; il suo contorno e il taglio della superficie con quel piano. Sulle sezioni
     /// si usa direttamente il profilo (il taglio sul bordo della superficie e incerto).
     /// Piano e corda della centina si interpolano linearmente: sul tratto rigato bordo
-    /// d'entrata e corda variano proprio in modo lineare.
+    /// d'entrata e corda variano proprio in modo lineare. In una punta raccordata le campate, uguali in apertura, si contano
+    /// sulla punta intera.
     /// </remarks>
     private static List<StazioneCentina> Stazioni(
         RisultatoAla ala, IReadOnlyList<double> corde, Curve[] profiliChiusi, Brep superficie,
-        ParametriCentine centine, double tolleranza, IDiagnostica diagnostica)
+        ParametriCentine centine, IReadOnlyList<(int Primo, int Numero)> gruppi, double tolleranza, IDiagnostica diagnostica)
     {
         List<StazioneCentina> stazioni = [];
-        int numeroTratti = ala.PianiSezione.Count - 1;
 
-        for (int tratto = 0; tratto < numeroTratti; tratto++)
+        for (int gruppo = 0; gruppo < gruppi.Count; gruppo++)
         {
-            int campate = Math.Max(1, centine.CampatePerTratto.Count == 1 ? centine.CampatePerTratto[0] : centine.CampatePerTratto[tratto]);
-            Plane pianoInterno = ala.PianiSezione[tratto];
-            Plane pianoEsterno = ala.PianiSezione[tratto + 1];
+            int campate = Math.Max(1, centine.CampatePerTratto.Count == 1 ? centine.CampatePerTratto[0] : centine.CampatePerTratto[gruppo]);
+            (int primo, int numero) = gruppi[gruppo];
+            double Distanza(int sezione) => Math.Abs(ala.PianiSezione[sezione].Origin.X - ala.PianiSezione[primo].Origin.X);
 
             /* La centina 0 di un tratto e l'ultima del tratto prima: si salta, tranne alla radice. */
-            for (int j = tratto == 0 ? 0 : 1; j <= campate; j++)
+            for (int j = gruppo == 0 ? 0 : 1; j <= campate; j++)
             {
-                double frazione = (double)j / campate;
-                Plane piano = Interpola(pianoInterno, pianoEsterno, frazione);
+                /* Pezzo in cui cade la centina, e dove dentro il pezzo. */
+                double distanza = Distanza(primo + numero) * j / campate;
+                int tratto = primo;
+                while (tratto < primo + numero - 1 && distanza > Distanza(tratto + 1)) tratto++;
+                double frazione = (distanza - Distanza(tratto)) / (Distanza(tratto + 1) - Distanza(tratto));
+                Plane piano = Interpola(ala.PianiSezione[tratto], ala.PianiSezione[tratto + 1], frazione);
                 double corda = corde[tratto] + frazione * (corde[tratto + 1] - corde[tratto]);
 
-                Curve? contorno = j == 0 ? profiliChiusi[tratto]
-                                : j == campate ? profiliChiusi[tratto + 1]
+                Curve? contorno = frazione < 1e-6 ? profiliChiusi[tratto]
+                                : frazione > 1.0 - 1e-6 ? profiliChiusi[tratto + 1]
                                 : Taglio(superficie, piano, tolleranza);
 
                 string nome = $"Rib {stazioni.Count + 1:00}";
@@ -257,7 +266,7 @@ public static class CostruttoreStrutturaLegno
                     continue;
                 }
 
-                stazioni.Add(new StazioneCentina(nome, piano, contorno, corda, tratto == 0 && j == 0, tratto == numeroTratti - 1 && j == campate));
+                stazioni.Add(new StazioneCentina(nome, piano, contorno, corda, gruppo == 0 && j == 0, gruppo == gruppi.Count - 1 && j == campate));
             }
         }
 

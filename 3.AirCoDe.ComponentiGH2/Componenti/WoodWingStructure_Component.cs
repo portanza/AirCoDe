@@ -124,13 +124,17 @@ public sealed class WoodWingStructure_Component : ComponenteAirCoDe
         List<Rivestimento> rivestimenti = Elementi<Rivestimento>(accesso, 5, "Skins", "Skin", diagnostica, out bool rivestimentiValidi);
         if (!longheroniValidi || !rivestimentiValidi) return;
 
-        int numeroSezioni = alaConProfili.Definizione.NumeroSezioni;
+        /* I tratti del progettista: una punta raccordata conta uno. Le posizioni dei longheroni si danno su quelle sezioni. */
+        IReadOnlyList<TrattoAla> trattiAla = alaConProfili.Definizione.Tratti;
+        IReadOnlyList<(int Primo, int Numero)> gruppi = RaccordoEstremita.Gruppi(trattiAla);
+        int numeroSezioni = gruppi.Count + 1;
         IReadOnlyList<string> problemi = [.. longheroni.SelectMany(longherone => longherone.Valida(numeroSezioni))];
         if (problemi.Count > 0)
         {
             diagnostica.Errore("Spars", string.Join("\n", problemi));
             return;
         }
+        longheroni = [.. longheroni.Select(longherone => longherone with { PosizioniCorda = RaccordoEstremita.PerSezione(trattiAla, longherone.PosizioniCorda) })];
 
         #endregion
 
@@ -165,7 +169,8 @@ public sealed class WoodWingStructure_Component : ComponenteAirCoDe
             tolleranza / unMetro,
             diagnostica,
             inPosizione,
-            CostruttoreSuperficiMobili.Divisori(alaConProfili.Definizione, alaMetri, tolleranza / unMetro, diagnostica));
+            CostruttoreSuperficiMobili.Divisori(alaConProfili.Definizione, alaMetri, tolleranza / unMetro, diagnostica),
+            gruppi);
 
         if (struttura is null) return;
 

@@ -38,7 +38,10 @@ public sealed class BodyFrame_Component : ComponenteTerna
     protected override double FrazioneScala => 0.8;
 
     /// <inheritdoc />
-    protected override Eto.Drawing.Color Colore => Eto.Drawing.Colors.Black;
+    protected override Eto.Drawing.Color Colore => ColoreCorpo;
+
+    /// <summary>Colore della terna corpo; anche la traiettoria del velivolo si disegna cosi.</summary>
+    internal static Eto.Drawing.Color ColoreCorpo => Eto.Drawing.Colors.Black;
 
     #endregion
 

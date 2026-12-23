@@ -183,6 +183,49 @@ public static class GeometriaCaricoApertura
         return nastro;
     }
 
+    /// <summary>Colori diversi in cui si divide il nastro.</summary>
+    private const int NumeroColori = 24;
+
+    /// <summary>
+    /// Divide il nastro in mesh di un colore solo, senza colori ai vertici: solo cosi si puo disegnare trasparente.
+    /// </summary>
+    /// <remarks>
+    /// Input: uno o piu nastri in una mesh, con i colori di <see cref="ColoreScala"/> ai vertici. Output: al massimo 24 mesh, dal
+    /// carico minimo al massimo; ogni faccia prende il colore medio dei suoi vertici.
+    /// </remarks>
+    public static IReadOnlyList<(Color Colore, Mesh Mesh)> PerColore(Mesh nastro)
+    {
+        static double Frazione(Color colore) => 1.0 - new ColorHSL(colore).H * 1.5;
+        int Livello(MeshFace faccia)
+        {
+            int[] vertici = faccia.IsQuad ? [faccia.A, faccia.B, faccia.C, faccia.D] : [faccia.A, faccia.B, faccia.C];
+            return (int)Math.Round(Math.Clamp(vertici.Average(vertice => Frazione(nastro.VertexColors[vertice])), 0.0, 1.0) * (NumeroColori - 1));
+        }
+
+        List<(Color, Mesh)> pezzi = [];
+        foreach (IGrouping<int, MeshFace> gruppo in nastro.Faces.GroupBy(Livello).OrderBy(gruppo => gruppo.Key))
+        {
+            Mesh pezzo = new();
+            foreach (MeshFace faccia in gruppo)
+            {
+                int primo = pezzo.Vertices.Count;
+                pezzo.Vertices.Add(nastro.Vertices[faccia.A]);
+                pezzo.Vertices.Add(nastro.Vertices[faccia.B]);
+                pezzo.Vertices.Add(nastro.Vertices[faccia.C]);
+                if (faccia.IsQuad)
+                {
+                    pezzo.Vertices.Add(nastro.Vertices[faccia.D]);
+                    pezzo.Faces.AddFace(primo, primo + 1, primo + 2, primo + 3);
+                }
+                else
+                    pezzo.Faces.AddFace(primo, primo + 1, primo + 2);
+            }
+            pezzo.Normals.ComputeNormals();
+            pezzi.Add((ColoreScala(gruppo.Key / (double)(NumeroColori - 1)), pezzo));
+        }
+        return pezzi;
+    }
+
     /// <summary>
     /// Colore della scala: 0 = blu, 0.5 = verde, 1 = rosso (tinta HSL da 240 a 0 gradi).
     /// </summary>

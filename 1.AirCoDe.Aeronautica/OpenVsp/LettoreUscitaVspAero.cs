@@ -22,7 +22,7 @@ public static class LettoreUscitaVspAero
     /// <remarks>
     /// Input: uscita di vspscript. Righe "AIRCODE;LOAD;Yavg;cl;cdi" oppure estese
     /// "AIRCODE;LOAD;Yavg;cl;cdi;VortexSheet;Xavg;Zavg;dSpan;dArea;cd", seguite da ";cx;cy;cz" e
-    /// da ";cmx;cmy;cmz" se VSPAERO le da.
+    /// da ";cmx;cmy;cmz" e ";cdo" se VSPAERO le da.
     /// Output: risultato con le stazioni ordinate per Y crescente,
     /// oppure null. Le righe illeggibili (per esempio "nan") si saltano.
     /// </remarks>
@@ -49,27 +49,8 @@ public static class LettoreUscitaVspAero
                     coefficientePortanza = portanzaLetta;
                     break;
 
-                case "LOAD" when campi.Length >= 5
-                                 && Numero(campi[2], out double y)
-                                 && Numero(campi[3], out double clSezione)
-                                 && Numero(campi[4], out double cdiSezione):
-                    /* Riga estesa: ...;VortexSheet;Xavg;Zavg;dSpan;dArea;cd. Senza, la stazione resta di base. */
-                    if (campi.Length >= 11
-                        && Numero(campi[5], out double foglio)
-                        && Numero(campi[6], out double x)
-                        && Numero(campi[7], out double z)
-                        && Numero(campi[8], out double larghezza)
-                        && Numero(campi[9], out double area)
-                        && Numero(campi[10], out double cdSezione))
-                        stazioni.Add(new StazioneCarico(y, clSezione, cdiSezione, (int)Math.Round(foglio), x, z, larghezza, area, cdSezione,
-                            campi.Length >= 14 && Numero(campi[11], out double cx) && Numero(campi[12], out double cy) && Numero(campi[13], out double cz)
-                                ? new Vettore3D(cx, cy, cz) : null,
-                            /* VSPAERO divide il momento per la corda della striscia (area / larghezza), non per cref. */
-                            campi.Length >= 17 && larghezza > 0.0
-                                && Numero(campi[14], out double cmx) && Numero(campi[15], out double cmy) && Numero(campi[16], out double cmz)
-                                ? new Vettore3D(cmx, cmy, cmz) * (area * area / larghezza) : null));
-                    else
-                        stazioni.Add(new StazioneCarico(y, clSezione, cdiSezione));
+                case "LOAD" when LeggiStriscia(campi.AsSpan(2)) is { } striscia:
+                    stazioni.Add(striscia);
                     break;
             }
         }
@@ -78,6 +59,36 @@ public static class LettoreUscitaVspAero
             return null;
 
         return new RisultatoCaricoApertura(coefficientePortanza.Value, [.. stazioni.OrderBy(stazione => stazione.Y)], cordaRiferimento);
+    }
+
+    #endregion
+
+    #region Lettura di una striscia
+
+    /// <summary>
+    /// Legge una striscia dai campi stampati dallo script.
+    /// </summary>
+    /// <remarks>
+    /// Input: campi "Yavg;cl;cdi", facoltativi ";VortexSheet;Xavg;Zavg;dSpan;dArea;cd", ";cx;cy;cz", ";cmx;cmy;cmz", ";cdo".
+    /// Output: striscia, con i soli campi che ci sono; null se i primi tre non sono numeri.
+    /// </remarks>
+    internal static StazioneCarico? LeggiStriscia(ReadOnlySpan<string> campi)
+    {
+        if (campi.Length < 3 || !Numero(campi[0], out double y) || !Numero(campi[1], out double cl) || !Numero(campi[2], out double cdi))
+            return null;
+        if (campi.Length < 9
+            || !Numero(campi[3], out double foglio) || !Numero(campi[4], out double x) || !Numero(campi[5], out double z)
+            || !Numero(campi[6], out double larghezza) || !Numero(campi[7], out double area) || !Numero(campi[8], out double cd))
+            return new StazioneCarico(y, cl, cdi);
+
+        return new StazioneCarico(y, cl, cdi, (int)Math.Round(foglio), x, z, larghezza, area, cd,
+            campi.Length >= 12 && Numero(campi[9], out double cx) && Numero(campi[10], out double cy) && Numero(campi[11], out double cz)
+                ? new Vettore3D(cx, cy, cz) : null,
+            /* VSPAERO divide il momento per la corda della striscia (area / larghezza), non per cref. */
+            campi.Length >= 15 && larghezza > 0.0
+                && Numero(campi[12], out double cmx) && Numero(campi[13], out double cmy) && Numero(campi[14], out double cmz)
+                ? new Vettore3D(cmx, cmy, cmz) * (area * area / larghezza) : null,
+            campi.Length >= 16 && Numero(campi[15], out double cdo) ? cdo : null);
     }
 
     #endregion

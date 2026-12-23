@@ -30,6 +30,15 @@ public sealed record CoefficientiVspAero(
     double? CmZ = null)
 {
     /// <summary>
+    /// Gli stessi coefficienti con la resistenza cambiata (resistenza di profilo di XFOIL).
+    /// </summary>
+    /// <remarks>Input: variazione di CDo e dei momenti (CMx, CMy, CMz), con le stesse lunghezze del .polar. Portanza e indotta non cambiano.</remarks>
+    public CoefficientiVspAero ConVariazione(double cdo, Vettore3D momento) => this with
+    {
+        CDo = CDo + cdo, CD = CD + cdo, Efficienza = CL / (CD + cdo), Cm = Cm + momento.Y, CmX = CmX + momento.X, CmZ = CmZ + momento.Z,
+    };
+
+    /// <summary>
     /// Momenti attorno al polo del calcolo, sugli assi di una terna del velivolo.
     /// </summary>
     /// <remarks>

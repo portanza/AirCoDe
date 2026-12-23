@@ -5,6 +5,7 @@ using AirCoDe.Aeronautica.Ali;
 using AirCoDe.Aeronautica.Diagnostica;
 using AirCoDe.Aeronautica.Equilibrio;
 using AirCoDe.Aeronautica.OpenVsp;
+using AirCoDe.Aeronautica.Xfoil;
 using AirCoDe.Geometria.Ali;
 using AirCoDe.Infrastruttura;
 using Grasshopper2.Components;
@@ -51,8 +52,8 @@ public sealed class FlightAttitudes_Component : ComponenteAirCoDe
     /// <summary>Radice dei file nella cartella di lavoro, diversa da quella di Span Load e Polar.</summary>
     private const string NomeFile = "AirCoDe_Attitude";
 
-    /// <summary>Un assetto cercato: il risultato o il motivo per cui manca, e il diario.</summary>
-    private sealed record CasoCalcolato(AssettoTrovato? Trovato, string? Errore, string[] Diario);
+    /// <summary>Un assetto cercato: il risultato o il motivo per cui manca, il diario e come e andata con le polari di XFOIL nell'ultimo calcolo.</summary>
+    private sealed record CasoCalcolato(AssettoTrovato? Trovato, string? Errore, string[] Diario, RapportoResistenza? Resistenza);
 
     /// <summary>Calcoli in secondo piano e memoria degli assetti gia trovati.</summary>
     private readonly GestoreCalcoli<CasoCalcolato> _calcoli = new(caso => caso.Trovato is not null);
@@ -117,6 +118,7 @@ public sealed class FlightAttitudes_Component : ComponenteAirCoDe
         /* 12 */ inputs.AddText("Slider Names", "Names",
             "Optional: the names of the eight sliders, in the order of Names. What follows a bracket does not count: Alpha = Alpha [deg].\n(Facoltativo: i nomi degli otto slider, nell'ordine di Names. Quello che segue una parentesi non conta: Alpha = Alpha [deg].)",
             Access.Twig, Requirement.MayBeMissing);
+        /* 13 */ IngressoPolariProfili.Aggiungi(inputs);
     }
 
     /// <inheritdoc />
@@ -193,6 +195,9 @@ public sealed class FlightAttitudes_Component : ComponenteAirCoDe
             return;
         }
 
+        /* Le stesse polari di VSPAERO Span Load, per ritrovare la lo stesso equilibrio: la resistenza decide la discesa. */
+        PolariProfili? polari = IngressoPolariProfili.Leggi(accesso, 13, diagnostica);
+
         #endregion
 
         #region Ricerca con VSPAERO (o assetto gia trovato)
@@ -209,10 +214,11 @@ public sealed class FlightAttitudes_Component : ComponenteAirCoDe
         VelivoloDaEquilibrare velivolo = new(RiferimentiVspAero.Da(superfici[0], condizione.PoloMomenti), condizione.Corrente with { Vinf = velocita }, massa, alettone, equilibratore, timone);
 
         string modello = System.IO.Path.Combine(cartellaLavoro, NomeFile + ".vsp3"), percorsoScript = System.IO.Path.ChangeExtension(modello, ".vspscript");
+        CondizioneVolo Condizione(AssettoVolo assetto) => new(assetto.IncidenzaGradi, assetto.DerapataGradi, velivolo.Corrente, condizione.PoloMomenti);
         string Script(AssettoVolo assetto)
         {
             IReadOnlyList<DefinizioneAla> comandate = SolutoreAssetto.ConComandi(superfici, velivolo, assetto);
-            return ScrittoreScriptVspAero.ScriviCaricoApertura(comandate[0], new CondizioneVolo(assetto.IncidenzaGradi, assetto.DerapataGradi, velivolo.Corrente, condizione.PoloMomenti),
+            return ScrittoreScriptVspAero.ScriviCaricoApertura(comandate[0], Condizione(assetto),
                 modello, Math.Max(strisce, 2), calcolaDerivate: true, altreSuperfici: [.. comandate.Skip(1)]);
         }
 
@@ -220,7 +226,7 @@ public sealed class FlightAttitudes_Component : ComponenteAirCoDe
         string chiave;
         try
         {
-            chiave = string.Join("\n", cartellaOpenVsp, EsecutoreVspScript.ImprontaProgrammi(cartellaOpenVsp), EsecutoreVspScript.ImprontaProfili(superfici), massa.ToString("R", CultureInfo.InvariantCulture), chiesto, Script(chiesto));
+            chiave = string.Join("\n", polari?.Impronta, cartellaOpenVsp, EsecutoreVspScript.ImprontaProgrammi(cartellaOpenVsp), EsecutoreVspScript.ImprontaProfili(superfici), massa.ToString("R", CultureInfo.InvariantCulture), chiesto, Script(chiesto));
         }
         catch (ArgumentException eccezione)
         {
@@ -231,16 +237,26 @@ public sealed class FlightAttitudes_Component : ComponenteAirCoDe
         (StatoCalcolo stato, CasoCalcolato? caso) = _calcoli.Chiedi(chiave, esegui, arresto =>
         {
             List<string> diario = [$"Script: {percorsoScript}"];
+            RapportoResistenza? rapporto = null;
             (AssettoTrovato? trovato, string? errore) = SolutoreAssetto.Cerca(chiesto, velivolo, assetto =>
             {
                 diario.Add($"VSPAERO: {Riga(assetto)}");
                 (EsitoVspScript esito, _) = EsecutoreVspScript.ScriviEdEsegui(cartellaOpenVsp, percorsoScript, Script(assetto), modello, null, 600, arresto);
                 if (esito.Riuscita)
-                    return DerivateStabilitaVspAero.Leggi(esito.Uscita);
+                {
+                    DerivateStabilitaVspAero? derivate = DerivateStabilitaVspAero.Leggi(esito.Uscita);
+                    if (derivate is null || polari is null)
+                        return derivate;
+                    /* La resistenza di profilo di XFOIL, come in VSPAERO Span Load. */
+                    CaricoConResistenza? corretto = LettoreUscitaVspAero.Leggi(esito.Uscita) is { } carico ? ResistenzaProfilo.Applica(carico, superfici, Condizione(assetto), polari) : null;
+                    rapporto = corretto?.Rapporto;
+                    return corretto is null ? derivate
+                        : derivate.ConVariazione(corretto.DeltaCD(velivolo.Riferimenti), corretto.DeltaCF(velivolo.Riferimenti), corretto.DeltaCM(velivolo.Riferimenti));
+                }
                 diario.AddRange(esito.Uscita.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).TakeLast(15));
                 return null;
             });
-            return new CasoCalcolato(trovato, errore, [.. diario]);
+            return new CasoCalcolato(trovato, errore, [.. diario], rapporto);
         }, annullamento);
 
         accesso.SetTwig(0, nomi, null, null);
@@ -264,7 +280,10 @@ public sealed class FlightAttitudes_Component : ComponenteAirCoDe
         AssettoVolo a = soluzione.Assetto;
         double[] valori = [a.IncidenzaGradi, a.DerapataGradi, a.RollioGradi, a.BeccheggioGradi, a.AlettoneGradi, a.EquilibratoreGradi, a.TimoneGradi, a.Velocita];
         accesso.SetTwig(1, valori, null, null);
-        accesso.SetItem(2, Sintesi(tipo, soluzione));
+        if (polari is not null)
+            IngressoPolariProfili.Segnala(caso.Resistenza, diagnostica);
+        accesso.SetItem(2, Sintesi(tipo, soluzione) + (caso.Resistenza is { ConPolare: > 0 } resistenza
+            ? "\r\nPROFILE DRAG FROM XFOIL / RESISTENZA DI PROFILO DA XFOIL\r\n" + resistenza.Testo() : ""));
         Label = tipo.ToString();
 
         if (a.IncidenzaGradi > IncidenzaDiAvviso)

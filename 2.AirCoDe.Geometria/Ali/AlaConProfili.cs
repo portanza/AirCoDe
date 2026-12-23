@@ -53,7 +53,8 @@ public sealed record AlaConProfili(DefinizioneAla Definizione, IReadOnlyList<Pro
     /// </summary>
     /// <remarks>
     /// Input: profili sostitutivi (0, 1 o uno per sezione; per esempio l'ingresso Airfoils di
-    /// Wing), canale di diagnostica. Output: un profilo per sezione; false con errore se una
+    /// Wing), canale di diagnostica. Le sezioni sono quelle del progettista: dentro una punta raccordata vale il
+    /// profilo da cui parte, come in Wing Definition. Output: un profilo per sezione; false con errore se una
     /// sezione resta senza profilo o i sostitutivi non sono profili.
     /// Sta qui, e non in un componente, perche serve a tutti i componenti che costruiscono
     /// l'ala (Wing, la struttura): una sola regola, scritta una volta.
@@ -71,11 +72,14 @@ public sealed record AlaConProfili(DefinizioneAla Definizione, IReadOnlyList<Pro
                 return false;
             }
 
-            if (sostituti.Length != 1 && sostituti.Length != numeroSezioni)
+            IReadOnlyList<(int Primo, int Numero)> gruppi = RaccordoEstremita.Gruppi(Definizione.Tratti);
+            if (sostituti.Length != 1 && sostituti.Length != gruppi.Count + 1)
             {
-                diagnostica.Errore("Airfoils", $"Servono 1 profilo oppure {numeroSezioni} (uno per sezione); ne sono arrivati {sostituti.Length}.");
+                diagnostica.Errore("Airfoils", $"Servono 1 profilo oppure {gruppi.Count + 1} (uno per sezione); ne sono arrivati {sostituti.Length}.");
                 return false;
             }
+            if (sostituti.Length > 1)
+                sostituti = [sostituti[0], .. gruppi.SelectMany((gruppo, i) => Enumerable.Repeat(sostituti[i], gruppo.Numero - 1).Append(sostituti[i + 1]))];
         }
 
         for (int i = 0; i < numeroSezioni; i++)
