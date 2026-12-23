@@ -2,6 +2,7 @@ using AirCoDe.Aeronautica.Diagrammi;
 using AirCoDe.Infrastruttura;
 using Eto.Drawing;
 using Grasshopper2.Components;
+using Grasshopper2.Doc;
 using Grasshopper2.UI.Primitives;
 using Grasshopper2.UI.Skinning;
 using Contesto = Grasshopper2.Eto.Drawing.Context;
@@ -14,7 +15,9 @@ namespace AirCoDe.Interfaccia;
 /// <remarks>
 /// Pattern: EREDITARIETA, da <see cref="AttributiDoppioClic"/> (il doppio clic apre la finestra con zoom e valori):
 /// qui si aggiunge il riquadro centrale allargato.
-/// Input: <see cref="Mostra"/> con i diagrammi calcolati; elenco vuoto = componente normale, con la sua icona.
+/// Input: <see cref="Mostra"/> con i diagrammi calcolati. Elenco vuoto con un messaggio = riquadro con il messaggio;
+/// senza messaggio = componente normale, con la sua icona.
+/// Mentre il componente aspetta dati nuovi (VSPAERO sta calcolando) i diagrammi sono quelli di prima: una scritta lo dice.
 /// Il riquadro centrale cresce attorno al centro del componente; ingressi e uscite li dispone Grasshopper ai suoi lati.
 /// </remarks>
 public sealed class AttributiDiagrammi(Component componente, Action azione) : AttributiDoppioClic(componente, azione)
@@ -22,13 +25,23 @@ public sealed class AttributiDiagrammi(Component componente, Action azione) : At
     /* Riquadro di un diagramma e spazio attorno, in unita del canvas. */
     private const float Larghezza = 470, Altezza = 320, Spazio = 8;
 
+    /* Striscia libera sopra i diagrammi, per la scritta "in aggiornamento". */
+    private const float Fascia = 28;
+
+    /* Riquadro del messaggio, al posto dei diagrammi che non si possono disegnare. */
+    private const float AltezzaMessaggio = 90;
+    private static readonly Font CarattereMessaggio = new(FontFamilies.Sans, 13, FontStyle.Bold);
+    private static readonly Color ColoreMessaggio = Color.FromArgb(200, 50, 0);
+
     private readonly List<DisegnoDiagramma> _disegni = [];
+    private string? _messaggio;
 
-
-    /// <summary>Cambia i diagrammi disegnati.</summary>
-    /// <remarks>Va chiamato sul thread dell'interfaccia. La disposizione si rifa solo se cambia il loro numero.</remarks>
-    public void Mostra(IReadOnlyList<Diagramma> diagrammi)
+    /// <summary>Cambia i diagrammi disegnati, o il messaggio che spiega perche mancano.</summary>
+    /// <remarks>Va chiamato sul thread dell'interfaccia. La disposizione si rifa solo se cambiano il loro numero o il messaggio.</remarks>
+    public void Mostra(IReadOnlyList<Diagramma> diagrammi, string? messaggio = null)
     {
+        bool altroMessaggio = messaggio != _messaggio;
+        _messaggio = messaggio;
         bool altroNumero = diagrammi.Count != _disegni.Count;
         if (altroNumero)
         {
@@ -42,7 +55,7 @@ public sealed class AttributiDiagrammi(Component componente, Action azione) : At
             _disegni[i].AdattaVista(soloCalcolati: true);
         }
 
-        if (altroNumero) InvalidateLayout();
+        if (altroNumero || altroMessaggio) InvalidateLayout();
         InvalidateDisplay();
     }
 
@@ -53,10 +66,12 @@ public sealed class AttributiDiagrammi(Component componente, Action azione) : At
     protected override void LayoutCentralBox(Font font)
     {
         base.LayoutCentralBox(font);
-        if (_disegni.Count == 0) return;
+        if (_disegni.Count == 0 && _messaggio is null) return;
 
         int righe = (_disegni.Count + Colonne - 1) / Colonne;
-        SizeF griglia = new(Colonne * (Larghezza + Spazio) + Spazio, righe * (Altezza + Spazio) + Spazio);
+        SizeF griglia = _disegni.Count == 0
+            ? new(_messaggio!.Split('\n').Max(linea => CarattereMessaggio.MeasureString(linea).Width) + 40 + 2 * Spazio, AltezzaMessaggio + 2 * Spazio)
+            : new(Colonne * (Larghezza + Spazio) + Spazio, righe * (Altezza + Spazio) + Spazio + Fascia);
         CentralBox = RectangleF.FromCenter(CentralBox.Center, new SizeF(griglia.Width, Math.Max(griglia.Height, CentralBox.Height)));
         ContentBox = RectangleF.FromCenter(CentralBox.Center, griglia);
     }
@@ -64,18 +79,47 @@ public sealed class AttributiDiagrammi(Component componente, Action azione) : At
     /// <inheritdoc />
     protected override void DrawContent(Contesto context, Skin skin, Capsule capsule, Shade shade)
     {
+        Graphics g = context.Graphics;
         if (_disegni.Count == 0)
         {
-            base.DrawContent(context, skin, capsule, shade);
+            if (_messaggio is null)
+            {
+                base.DrawContent(context, skin, capsule, shade);
+                return;
+            }
+
+            RectangleF riquadro = RectangleF.Inflate(ContentBox, new SizeF(-Spazio, -Spazio));
+            g.FillRectangle(Colors.White, riquadro);
+            string[] linee = _messaggio.Split('\n');
+            float altezzaRiga = CarattereMessaggio.LineHeight + 4, y = riquadro.Center.Y - linee.Length * altezzaRiga / 2;
+            foreach (string linea in linee)
+            {
+                g.DrawText(CarattereMessaggio, ColoreMessaggio, riquadro.Center.X - g.MeasureString(CarattereMessaggio, linea).Width / 2, y, linea);
+                y += altezzaRiga;
+            }
             return;
         }
 
-        Graphics g = context.Graphics;
         for (int i = 0; i < _disegni.Count; i++)
         {
             g.SaveTransform();
-            g.TranslateTransform(ContentBox.X + Spazio + i % Colonne * (Larghezza + Spazio), ContentBox.Y + Spazio + i / Colonne * (Altezza + Spazio));
+            g.TranslateTransform(ContentBox.X + Spazio + i % Colonne * (Larghezza + Spazio), ContentBox.Y + Fascia + Spazio + i / Colonne * (Altezza + Spazio));
             _disegni[i].Disegna(g, null, true);
+            g.RestoreTransform();
+        }
+
+        if (Owner.State.Phase != Phase.Completed)
+        {
+            const string InCorso = "UPDATING: these are the previous diagrams  (in aggiornamento: questi sono i diagrammi di prima)";
+            SizeF misura = g.MeasureString(CarattereMessaggio, InCorso);
+            RectangleF banda = new(ContentBox.X + Spazio, ContentBox.Y + Spazio, ContentBox.Width - 2 * Spazio, Fascia - 4);
+            g.FillRectangle(ColoreMessaggio, banda);
+            /* Con un diagramma solo la scritta e piu larga della striscia: si stringe. */
+            float scala = Math.Min(1, (banda.Width - 8) / misura.Width);
+            g.SaveTransform();
+            g.TranslateTransform(banda.Center.X, banda.Center.Y);
+            g.ScaleTransform(scala, scala);
+            g.DrawText(CarattereMessaggio, Colors.White, -misura.Width / 2, -misura.Height / 2, InCorso);
             g.RestoreTransform();
         }
     }

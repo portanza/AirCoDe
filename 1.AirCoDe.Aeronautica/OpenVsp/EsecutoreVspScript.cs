@@ -87,6 +87,20 @@ public static class EsecutoreVspScript
     }
 
     /// <summary>
+    /// Impronta dei programmi di OpenVSP: cambia quando OpenVSP viene aggiornato nella stessa cartella.
+    /// </summary>
+    /// <remarks>Input: cartella di OpenVSP. Output: nome, ora di scrittura e lunghezza di vspscript e vspaero, una riga ciascuno.</remarks>
+    public static string ImprontaProgrammi(string cartellaOpenVsp)
+        => string.Join("\n", new[] { NomeEseguibile, "vspaero.exe" }.Select(nome => ImprontaFile(Path.Combine(cartellaOpenVsp ?? "", nome))));
+
+    /// <summary>Percorso, ora di scrittura e lunghezza di un file; "manca" se non c'e.</summary>
+    private static string ImprontaFile(string percorso)
+    {
+        FileInfo file = new(percorso);
+        return file.Exists ? $"{percorso}|{file.LastWriteTimeUtc.Ticks}|{file.Length}" : $"{percorso}|manca";
+    }
+
+    /// <summary>
     /// Impronta dei file dei profili: cambia quando un file viene modificato, anche con lo stesso nome.
     /// </summary>
     /// <remarks>
@@ -98,9 +112,5 @@ public static class EsecutoreVspScript
             .SelectMany(superficie => Enumerable.Range(0, superficie.NumeroSezioni).Select(superficie.Profilo))
             .Where(profilo => !string.IsNullOrWhiteSpace(profilo))
             .Distinct()
-            .Select(profilo =>
-            {
-                FileInfo file = new(profilo!);
-                return file.Exists ? $"{profilo}|{file.LastWriteTimeUtc.Ticks}|{file.Length}" : $"{profilo}|manca";
-            }));
+            .Select(profilo => ImprontaFile(profilo!)));
 }

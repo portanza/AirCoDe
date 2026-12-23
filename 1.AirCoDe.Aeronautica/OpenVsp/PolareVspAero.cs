@@ -123,6 +123,18 @@ public sealed record PolareVspAero(
         => [.. Righe.Where(riga => Math.Abs(riga.DeflessioneGradi - deflessioneGradi) < 1e-9).OrderBy(riga => riga.IncidenzaGradi)];
 
     /// <summary>
+    /// Vero se VSPAERO ha restituito tutto quello che gli e stato chiesto.
+    /// </summary>
+    /// <remarks>
+    /// Input: deflessioni e incidenze chieste, presenza della fusoliera. Output: vero se ogni deflessione ha tutte le
+    /// incidenze, e la resistenza parassita c'e senza valori scartati (con la fusoliera, anche quella delle sole superfici).
+    /// </remarks>
+    public bool Completa(int numeroDeflessioni, int numeroIncidenze, bool conFusoliera)
+        => Deflessioni.Count == numeroDeflessioni
+           && Deflessioni.All(deflessione => Curva(deflessione).Count == numeroIncidenze)
+           && Parassita is { RigheScartate: 0 } parassita && (!conFusoliera || parassita.SoleSuperfici is not null);
+
+    /// <summary>
     /// Ricostruisce la polare dall'uscita di vspscript.
     /// </summary>
     /// <remarks>

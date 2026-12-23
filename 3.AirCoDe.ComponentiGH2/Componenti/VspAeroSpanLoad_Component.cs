@@ -175,7 +175,7 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
         /* 19 */ outputs.AddCurve("Other Distributions", "ODist",
             "Span load curves of Other Surfaces, as Lift Distribution of the wing, Tail Scale times larger; the load of the fin is its side force, drawn sideways.\n(Curve del carico in apertura delle altre superfici, ingrandite di Tail Scale; il carico della deriva e la sua forza laterale, disegnata di lato.)", Access.Twig);
         /* 20 */ outputs.AddLine("Force Vectors", "F",
-            "Resultant lift L and drag D of each surface (wing, then Other Surfaces), drawn at its aerodynamic centre along the wind axes: length Scale * 4 * F / (q Sref) metres; the wing D is drawn 10 times longer, L and D of Other Surfaces Tail Scale times.\n(Risultanti L e D di ogni superficie, dal suo fuoco lungo gli assi vento: lunghe Scale * 4 * F / (q Sref) metri; la D dell'ala e disegnata 10 volte piu lunga, L e D delle altre superfici Tail Scale volte.)", Access.Twig);
+            "Resultant lift L and drag D of each surface (wing, then Other Surfaces), drawn at its aerodynamic centre along the wind axes: length Scale * 4 * F / (q Sref) metres; the wing D is drawn 10 times longer, L and D of Other Surfaces Tail Scale times. The lift of a fin is its side force, positive to the right.\n(Risultanti L e D di ogni superficie, dal suo fuoco lungo gli assi vento: lunghe Scale * 4 * F / (q Sref) metri; la D dell'ala e disegnata 10 volte piu lunga, L e D delle altre superfici Tail Scale volte. La portanza della deriva e la sua forza laterale, positiva a destra.)", Access.Twig);
         /* 21 */ outputs.AddText("Surface Forces", "SF",
             "Lift, induced drag and drag of each surface in N and their totals, from the strips: F = q * sum(c_section * dArea).\n(Portanza, resistenza indotta e resistenza di ogni superficie in N, e i totali, dalle strisce.)", Access.Twig);
         /* 22 */ outputs.AddNumber("Body Moments", "Mb",
@@ -183,7 +183,7 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
         /* 23 */ outputs.AddLine("Resultant Forces", "R",
             "Resultant aerodynamic force of each surface (wing, then Other Surfaces), side force included, as VSPAERO gives it (sum of cx, cy, cz over the strips), drawn from the aerodynamic centre of the surface. Same scale as Force Vectors: Other Surfaces Tail Scale times longer.\n(Risultante aerodinamica di ogni superficie, forza laterale compresa, come la da VSPAERO, somma di cx, cy, cz sulle strisce, disegnata dal fuoco della superficie. Stessa scala di Force Vectors: le altre superfici Tail Scale volte piu lunghe.)", Access.Twig);
         /* 24 */ outputs.AddMesh("Resultant Tips", "RT",
-            "Arrow heads of Resultant Forces.\n(Punte delle frecce di Resultant Forces.)", Access.Twig);
+            "Arrow heads of Resultant Forces and Force Vectors.\n(Punte delle frecce di Resultant Forces e di Force Vectors.)", Access.Twig);
         /* 25 */ outputs.AddLine("Weight Balance", "WB",
             "Total aerodynamic resultant R and weight W, both drawn from the CG at the scale of Force Vectors: in unpowered equilibrium they are equal and opposite. In a turn also the centripetal force Fc: in a steady turn R + W = Fc. Needs Earth Frame and Mass.\n(Risultante aerodinamica totale R e peso W, disegnati dal baricentro alla scala di Force Vectors: in equilibrio senza motore sono uguali e opposti. In virata anche la forza centripeta Fc: a regime R + W = Fc. Servono Earth Frame e Mass.)", Access.Twig);
         /* 26 */ outputs.AddMesh("Weight Balance Tips", "WBT",
@@ -403,6 +403,8 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
                               - CostruttoreAla.PuntoRhino(new Aeronautica.Geometria.Punto3D(0, 0, 0));
         Vector3d direzioneL = CostruttoreAla.PuntoRhino(new Aeronautica.Geometria.Punto3D(-Math.Sin(alfa), 0.0, Math.Cos(alfa)))
                               - CostruttoreAla.PuntoRhino(new Aeronautica.Geometria.Punto3D(0, 0, 0));
+        /* Portanza della deriva: laterale, perpendicolare alla corrente, positiva a destra. */
+        Aeronautica.Geometria.Vettore3D lateraleVsp = new(Math.Cos(alfa) * Math.Sin(beta), Math.Cos(beta), Math.Sin(alfa) * Math.Sin(beta));
         double sRiferimento = CaratteristicheAla.Calcola(ala).Superficie;
         double lunghezzaUnitaria = scala * 4.0 / (pressioneDinamica * sRiferimento) * UnitaDocumento.UnMetro();
 
@@ -410,6 +412,13 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
 
         /* Nelle etichette il nome della superficie per intero: W da sola e anche il peso. */
         static string NomeDi(string pedice) => pedice switch { "W" => "ala", "H" => "stab", _ => "deriva" };
+
+        /* Punta di una freccia di forza; niente punta se la freccia e troppo corta per vedersi. */
+        void Punta(Point3d punta, Vector3d freccia, double massima)
+        {
+            if (freccia.Length > 0.001 * UnitaDocumento.UnMetro())
+                punteRisultanti.Add(GeometriaTerne.Punta(punta, freccia, Math.Min(0.2 * freccia.Length, massima * UnitaDocumento.UnMetro())));
+        }
 
         void Forze(string pedice, DefinizioneAla superficie, RisultatoCaricoApertura carico)
         {
@@ -428,19 +437,29 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
             /* Coda e deriva portano molto meno dell'ala: a pari scala non si vedrebbero. La resistenza
                dell'ala e sempre ingrandita 10 volte. */
             double ingrandimento = pedice == "W" ? 1.0 : ingrandimentoCoda, ingrandimentoD = pedice == "W" ? 10.0 : ingrandimentoCoda;
-            Point3d puntaL = fuoco + direzioneL * (ingrandimento * forze.Portanza * lunghezzaUnitaria);
-            Point3d puntaD = fuoco + direzioneD * (ingrandimentoD * forze.Resistenza * lunghezzaUnitaria);
+            static double Lungo(Aeronautica.Geometria.Vettore3D asse, Aeronautica.Geometria.Vettore3D forza) => forza.X * asse.X + forza.Y * asse.Y + forza.Z * asse.Z;
+
+            /* Sulla deriva la portanza e laterale: VSPAERO la mette nella forza (cx, cy, cz), non nel cl della striscia. */
+            double portanza = forze.Portanza;
+            Vector3d frecciaL = direzioneL * (ingrandimento * portanza * lunghezzaUnitaria);
+            if (pedice == "V" && carico.Risultante(pressioneDinamica) is { } forzaDeriva)
+            {
+                portanza = Lungo(lateraleVsp, forzaDeriva);
+                frecciaL = TerneVelivolo.DaVspARhino(lateraleVsp).AlVettore3d() * (ingrandimento * portanza * lunghezzaUnitaria);
+                righeForze.Add($"     L lateral / laterale {portanza:F1} N   (+ right / a destra)");
+            }
+            Vector3d frecciaD = direzioneD * (ingrandimentoD * forze.Resistenza * lunghezzaUnitaria);
+            Point3d puntaL = fuoco + frecciaL, puntaD = fuoco + frecciaD;
             vettoriForze.Add(new Line(fuoco, puntaL));
             vettoriForze.Add(new Line(fuoco, puntaD));
-            /* Sulla deriva la portanza non dice nulla: la sua forza e laterale, ed e nella risultante. */
-            if (pedice != "V")
-                etichetteForze.Add(new TextDot($"L {NomeDi(pedice)} = {forze.Portanza:F0} N{Volte(ingrandimento)}", puntaL));
+            Punta(puntaL, frecciaL, 0.10);
+            Punta(puntaD, frecciaD, 0.10);
+            etichetteForze.Add(new TextDot($"L {NomeDi(pedice)} = {portanza:F0} N{Volte(ingrandimento)}", puntaL));
             etichetteForze.Add(new TextDot($"D {NomeDi(pedice)} = {forze.Resistenza:F1} N{Volte(ingrandimentoD)}", puntaD));
 
             if (carico.Risultante(pressioneDinamica) is not { } risultante)
                 return;
 
-            double Lungo(Aeronautica.Geometria.Vettore3D asse, Aeronautica.Geometria.Vettore3D forza) => forza.X * asse.X + forza.Y * asse.Y + forza.Z * asse.Z;
             Aeronautica.Geometria.Vettore3D inRhino = TerneVelivolo.DaVspARhino(risultante);
             righeForze.Add($"     R {risultante.Modulo:F1} N   body axes / assi corpo: X {Lungo(ternaCorpo.AsseX, inRhino):F1}  Y {Lungo(ternaCorpo.AsseY, inRhino):F1}  Z {Lungo(ternaCorpo.AsseZ, inRhino):F1} N");
 
@@ -450,7 +469,7 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
 
             Point3d puntaR = fuoco + freccia;
             risultanti.Add(new Line(fuoco, puntaR));
-            punteRisultanti.Add(GeometriaTerne.Punta(puntaR, freccia, Math.Min(0.2 * freccia.Length, 0.15 * UnitaDocumento.UnMetro())));
+            Punta(puntaR, freccia, 0.15);
             etichetteForze.Add(new TextDot($"R {NomeDi(pedice)} = {risultante.Modulo:F0} N{Volte(ingrandimento)}", puntaR));
         }
 

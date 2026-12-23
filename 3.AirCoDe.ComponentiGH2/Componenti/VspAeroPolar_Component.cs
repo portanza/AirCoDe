@@ -42,7 +42,8 @@ namespace AirCoDe.Componenti;
 /// stampate (<see cref="PolareVspAero.Leggi"/>, che rifiuta l'uscita se lo script ha segnalato un
 /// gruppo di comando non trovato o copie sbagliate). Qui c'e solo il cablaggio.
 /// I casi calcolati restano in memoria: se superfici, condizione e sweep non cambiano VSPAERO non riparte
-/// (il nome dei file e fisso, cosi lo script e uguale a parita di dati).
+/// (il nome dei file e fisso, cosi lo script e uguale a parita di dati). L'ultimo calcolo riuscito resta
+/// anche su disco (<see cref="ArchivioCalcolo"/>): riaprendo il file la polare c'e subito, se nulla e cambiato.
 /// </remarks>
 [IoId("b9ef6b2e-0f58-4816-9d18-0aefe021378b")]
 public sealed class VspAeroPolar_Component : ComponenteAirCoDe
@@ -210,9 +211,15 @@ public sealed class VspAeroPolar_Component : ComponenteAirCoDe
             return;
         }
 
-        /* La chiave comprende la cartella di OpenVSP (un errore dipende da quella) e i file dei profili. */
-        string chiave = string.Join("\n", cartellaOpenVsp, EsecutoreVspScript.ImprontaProfili(superfici), script.PercorsoScript, script.Testo);
-        (StatoCalcolo stato, CasoCalcolato? caso) = _calcoli.Chiedi(chiave, esegui, arresto => Calcola(script, cartellaOpenVsp, arresto), annullamento);
+        /* La chiave comprende la cartella e la versione di OpenVSP (un errore dipende da quelle) e i file dei profili. */
+        string chiave = string.Join("\n", cartellaOpenVsp, EsecutoreVspScript.ImprontaProgrammi(cartellaOpenVsp), EsecutoreVspScript.ImprontaProfili(superfici), script.PercorsoScript, script.Testo);
+        string archivio = System.IO.Path.ChangeExtension(script.PercorsoScript, ".saved.txt");
+        if (!_calcoli.Conosce(chiave) && ArchivioCalcolo.Leggi(archivio, chiave) is string uscitaSalvata
+            && LeggiUscita(script, new EsitoVspScript(true, 0, uscitaSalvata)) is { Polare: not null } salvato)
+            _calcoli.Ricorda(chiave, salvato);
+
+        (StatoCalcolo stato, CasoCalcolato? caso) = _calcoli.Chiedi(chiave, esegui, arresto => Calcola(script, cartellaOpenVsp, archivio, chiave,
+            Math.Max(1, deflessioni.Distinct().Count()), numeroAlfa, fusoliera is not null, arresto), annullamento);
 
         if (caso is null)
         {
@@ -295,15 +302,26 @@ public sealed class VspAeroPolar_Component : ComponenteAirCoDe
     /// Scrive lo script, lo esegue e legge la polare.
     /// </summary>
     /// <remarks>
-    /// Input: script della polare, cartella di OpenVSP, gettone che ferma il calcolo. Output: il caso
-    /// calcolato, con Errore (anche i problemi di <see cref="PolareVspAero.Leggi"/>) e diario se non e
-    /// riuscito. Gira in secondo piano (<see cref="GestoreCalcoli{T}"/>): non tocca il componente.
+    /// Input: script della polare, cartella di OpenVSP, file e chiave con cui salvare il risultato, deflessioni e
+    /// incidenze chieste, presenza della fusoliera, gettone che ferma il calcolo. Si salva solo una polare completa:
+    /// una con punti mancanti si puo rifare riaprendo Rhino. Output: il caso calcolato, con Errore (anche i problemi di
+    /// <see cref="PolareVspAero.Leggi"/>) e diario se non e riuscito. Gira in secondo piano
+    /// (<see cref="GestoreCalcoli{T}"/>): non tocca il componente.
     /// </remarks>
-    private static CasoCalcolato Calcola(ScriptPolareVspAero script, string cartellaOpenVsp, CancellationToken arresto)
+    private static CasoCalcolato Calcola(ScriptPolareVspAero script, string cartellaOpenVsp, string archivio, string chiave,
+        int numeroDeflessioni, int numeroIncidenze, bool conFusoliera, CancellationToken arresto)
     {
         /* Una polare con le derivate fa decine di casi VSPAERO: un'ora come limite. */
         (EsitoVspScript esito, _) = EsecutoreVspScript.ScriviEdEsegui(cartellaOpenVsp, script.PercorsoScript, script.Testo, script.PercorsoVsp3, null, 3600, arresto);
+        CasoCalcolato caso = LeggiUscita(script, esito);
+        if (caso.Polare is PolareVspAero polare && polare.Completa(numeroDeflessioni, numeroIncidenze, conFusoliera))
+            ArchivioCalcolo.Salva(archivio, chiave, esito.Uscita);
+        return caso;
+    }
 
+    /// <summary>Legge la polare dal testo stampato da OpenVSP, appena calcolato o salvato.</summary>
+    private static CasoCalcolato LeggiUscita(ScriptPolareVspAero script, EsitoVspScript esito)
+    {
         List<string> diario = [$"Script: {script.PercorsoScript}", $"Model: {script.PercorsoVsp3}"];
         diario.AddRange(esito.Uscita.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
 

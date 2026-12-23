@@ -420,6 +420,13 @@ internal static class ProveVspAero
         esito.Verifica("script: MachStart e ReCref della quota", script.Testo.Contains($"ingressoMachStart( 1, {mach} )") && script.Testo.Contains($"ingressoReCref( 1, {re} )"),
             $"MachStart {mach}, ReCref {re}, cref {script.Riferimenti.Cref:0.####} m");
 
+        /* Muovere l'equilibratore non cambia lo sweep: stesso script, la polare calcolata resta valida. L'incidenza nemmeno. */
+        DefinizioneAla mosso = orizzontale with { SuperficiMobili = [.. orizzontale.Mobili.Select(m => m with { DeflessioneGradi = -3.5 })] };
+        string conMosso = ScrittoreScriptVspAero.ScriviPolare([ala, mosso], condizione with { IncidenzaGradi = 4.1 }, -2, 12, 8, [-10, 0], null, cartella, nomeFile: "prova").Testo;
+        string senzaSweep = ScrittoreScriptVspAero.ScriviPolare([ala, mosso], condizione, -2, 12, 8, [], null, cartella, nomeFile: "prova").Testo;
+        esito.Verifica("script della polare: uguale muovendo l'equilibratore, che senza sweep invece conta",
+            conMosso == script.Testo && senzaSweep.Contains("-3.5"), $"{conMosso.Length} caratteri");
+
         string messaggio = "";
         try { ScrittoreScriptVspAero.ScriviPolare(superfici, condizione, -2, 12, 8, [-10, 0], "Sbagliato", cartella); }
         catch (ArgumentException eccezione) { messaggio = eccezione.Message; }
@@ -449,6 +456,15 @@ internal static class ProveVspAero
             && polare.Derivate[0].PuntoNeutroX == 0.8 && tabella is not null && Math.Abs(meta!.Value.CL - (0.1 + 0.9 + 0.15 + 0.95) / 4) < 1e-12
             && tabella.CordaRiferimento == 0.88 && tabella.SuperficieRiferimento == 12.32,
             polare is null ? string.Join(" | ", problemi) : $"{polare}; tabella al centro della cella CL {meta?.CL:0.0000}, Cm {meta?.Cm:0.0000}");
+
+        /* Completa: tutti i punti chiesti e la resistenza parassita; altrimenti il risultato non si salva su disco. */
+        PolareVspAero? conParassita = PolareVspAero.Leggi(buona + "\n AIRCODE;PARASITE;Wing;31.7;1;0.1;1;2000000;0;0.003;1;0.009;Ala\n AIRCODE;PARASITE_FC;1.225;288.15;30;0.088;12.32;0.009", out _);
+        PolareVspAero? bucata = PolareVspAero.Leggi(string.Join("\n", righe.Select(riga => riga.Replace(";0;8.0e+00;9.5e-01", ";0;8.0e+00;nan"))), out _);
+        esito.Verifica("polare completa: si riconosce, e una con un punto mancante o senza resistenza parassita no",
+            conParassita is not null && conParassita.Completa(2, 2, false) && !conParassita.Completa(2, 3, false) && !conParassita.Completa(3, 2, false)
+            && !conParassita.Completa(2, 2, true) && polare is not null && !polare.Completa(2, 2, false)
+            && bucata is not null && bucata.Righe.Count == 3 && !(bucata with { Parassita = conParassita.Parassita }).Completa(2, 2, false),
+            conParassita?.Parassita is null ? "resistenza parassita non letta" : $"{conParassita.Righe.Count} punti");
 
         /* Gruppo non trovato: le righe POLAR ci sono, ma le deflessioni non sono state applicate. */
         string conErrore = buona.Replace(righe[0], righe[0] + "\n ERRORE AirCoDe: gruppo di comando Equilibratore non trovato. ");

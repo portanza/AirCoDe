@@ -229,6 +229,13 @@ public static class ScrittoreScriptVspAero
         bool muovi = deflessioniGradi.Count > 0;
         IReadOnlyList<double> deflessioni = muovi ? deflessioniGradi : [gruppo?.DeflessioneGradi ?? 0.0];
 
+        /* Il gruppo mosso riceve i valori dello sweep: la sua deflessione di partenza non conta. Scritta 0, lo script
+           resta uguale quando si muove l'equilibratore e la polare gia calcolata resta valida. */
+        if (muovi)
+            superfici = [.. superfici.Select(superficie => superficie.Mobili.Any(m => m.Nome == gruppo!.Nome)
+                ? superficie with { SuperficiMobili = [.. superficie.Mobili.Select(m => m.Nome == gruppo!.Nome ? m with { DeflessioneGradi = 0.0 } : m)] }
+                : superficie)];
+
         StringBuilder script = new();
         script.AppendLine("// Polare VSPAERO generata da AirCoDe: non modificare a mano, rigenerare da Grasshopper.");
         script.AppendLine("void main()");

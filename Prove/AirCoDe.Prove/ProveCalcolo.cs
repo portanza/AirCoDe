@@ -115,6 +115,15 @@ internal static class ProveCalcolo
         Giro(tanti, true, giro, (c, _) => c, cento);
         esito.Verifica("cento casi: restano tutti in memoria", Giro(tanti, false, giro, Lungo, cento)!.All(e => e.Stato == StatoCalcolo.Pronto), "100");
 
+        /* Caso riletto da un file: si trova senza Run, e non cambia quello gia in memoria. */
+        GestoreCalcoli<string> riletto = new(_ => true);
+        riletto.Ricorda("Q", "salvato");
+        riletto.Ricorda("Q", "altro");
+        int avviatiPrima = avviati;
+        esito.Verifica("caso salvato: pronto senza Run e senza calcolo", riletto.Conosce("Q") && !riletto.Conosce("Z")
+            && Giro(riletto, false, giro, Lungo, "Q")![0] == (StatoCalcolo.Pronto, "salvato")
+            && Giro(riletto, true, giro, Lungo, "Q")![0] == (StatoCalcolo.Pronto, "salvato") && avviati == avviatiPrima, "0 avvii");
+
         int prima = avviati;
         string Fallito(string chiave, CancellationToken arresto) => Lavoro("errore di " + chiave, 10, arresto);
         Giro(gestore, true, giro, Fallito, "F");
@@ -130,6 +139,15 @@ internal static class ProveCalcolo
         string cartella = Directory.CreateTempSubdirectory("AirCoDeProve").FullName;
         try
         {
+            string archivio = Path.Combine(cartella, "prova.saved.txt"), uscita = " AIRCODE;REF;1\n AIRCODE;POLAR;0;1\r\nfine";
+            bool assente = ArchivioCalcolo.Leggi(archivio, "chiave") is null;
+            bool scritto = ArchivioCalcolo.Salva(archivio, "chiave", "vecchio") && ArchivioCalcolo.Salva(archivio, "chiave", uscita);
+            esito.Verifica("ultimo calcolo su disco: si rilegge uguale solo con gli stessi ingressi",
+                assente && scritto && ArchivioCalcolo.Leggi(archivio, "chiave") == uscita && ArchivioCalcolo.Leggi(archivio, "chiave2") is null
+                && Directory.GetFiles(cartella, "*.tmp").Length == 0, $"{uscita.Length} caratteri");
+            esito.Verifica("ultimo calcolo su disco: cartella inesistente, nessuna eccezione",
+                !ArchivioCalcolo.Salva(Path.Combine(cartella, "manca", "x.txt"), "chiave", uscita), "non salvato");
+
             string modello = Path.Combine(cartella, "prova.vsp3");
             using (CartellaEsclusiva.Riserva(modello, CancellationToken.None))
             {

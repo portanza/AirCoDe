@@ -91,7 +91,7 @@ public sealed class Diagrams_Component : ComponenteAirCoDe
         #region Polare
 
         /* 0 */ inputs.AddNumber("CD min", "CDmin",
-            "Minimum drag coefficient of the aircraft (equals CD0 if the polar is symmetric).\n(Coefficiente di resistenza minimo del velivolo, uguale a CD0 se la polare e simmetrica.)").Set(0.012);
+            "Minimum drag coefficient of the aircraft (equals CD0 if the polar is symmetric).\n(Coefficiente di resistenza minimo del velivolo, uguale a CD0 se la polare e simmetrica.)").Set(CDminEsempio);
         /* 1 */ inputs.AddNumber("CL at CD min", "CLmd",
             "Lift coefficient at minimum drag: 0 = symmetric polar CD = CD0 + CL^2/(pi AR e).\n(CL di resistenza minima: 0 = polare simmetrica.)").Set(0.0);
         /* 2 */ inputs.AddNumber("Aspect Ratio", "AR",
@@ -186,26 +186,49 @@ public sealed class Diagrams_Component : ComponenteAirCoDe
     private IReadOnlyList<Diagramma> _calcolati = [];
     private bool _sulCanvas;
 
+    /* Perche i diagrammi mancano, scritto al loro posto; null se non c'e niente da dire. */
+    private string? _messaggio;
+
+    /// <summary>CD min scritto nell'ingresso quando nessuno lo ha dato: un esempio, non il velivolo.</summary>
+    private const double CDminEsempio = 0.012;
+
     /// <inheritdoc />
-    protected override void ApriGiro(CancellationToken gettone, int iterazioni) => _calcolati = [];
+    protected override void ApriGiro(CancellationToken gettone, int iterazioni) => (_calcolati, _messaggio) = ([], null);
 
     /// <inheritdoc />
     /// <remarks>Canvas e finestra vivono sul thread dell'interfaccia: AsyncInvoke ci porta le chiamate.</remarks>
     protected override void ChiudiGiro(CancellationToken gettone)
     {
         IReadOnlyList<Diagramma> diagrammi = _calcolati, sulCanvas = _sulCanvas ? diagrammi : [];
+        string? messaggio = _messaggio;
         _ultimiDiagrammi = diagrammi;
         Eto.Forms.Application.Instance.AsyncInvoke(() =>
         {
-            _finestra?.Mostra(diagrammi);
-            (Attributes as AttributiDiagrammi)?.Mostra(sulCanvas);
+            _finestra?.Mostra(diagrammi, messaggio);
+            (Attributes as AttributiDiagrammi)?.Mostra(sulCanvas, messaggio);
         });
     }
 
     /// <inheritdoc />
     protected override void Esegui(IDataAccess accesso, IDiagnostica diagnostica, CancellationToken annullamento)
     {
+        /* Glide Trim collegato ma vuoto: la polare di questo velivolo non c'e. Quella degli ingressi CD min, e, CL max
+           sarebbe un'altra: meglio nessun diagramma che uno sbagliato. */
+        bool planataCollegata = Parameters.Input(IngressoPlanata).Inputs.Count > 0;
+        if (planataCollegata && !(accesso.GetItem(IngressoPlanata, out object planata) && planata is not null))
+        {
+            _messaggio = "No polar for this configuration: check Run of VSPAERO Polar, then the messages of Glide Trim.\n(Nessuna polare per questa configurazione: guarda Run di VSPAERO Polar, poi i messaggi di Glide Trim.)";
+            diagnostica.Avviso("Glide Trim", "Glide Trim e collegato ma non da risultati, quindi manca la polare di questa configurazione. Controlla che Run di VSPAERO Polar sia acceso e leggi i messaggi di VSPAERO Polar e di Glide Trim.");
+            return;
+        }
+
         if (LeggiDati(accesso, diagnostica) is not DatiPrestazioni dati) return;
+
+        /* Senza Glide Trim vale CD min: se e ancora quello di esempio, i diagrammi lo dicono. */
+        bool esempio = !planataCollegata && Parameters.Input(IngressoCDmin).Inputs.Count == 0
+            && accesso.GetItem(IngressoCDmin, out double cdMin) && cdMin == CDminEsempio;
+        if (esempio)
+            diagnostica.Avviso("CD min", "CD min 0,012 e un valore di esempio, non del tuo velivolo: collega Glide Trim, oppure scrivi CD min, Oswald Factor e CL max veri.");
 
         PolareParabolica polare = dati.Polare;
         PuntoPolare emax = polare.Punto("Emax", polare.CLIndiceMassimo(1.0));
@@ -232,7 +255,7 @@ public sealed class Diagrams_Component : ComponenteAirCoDe
         accesso.SetItem(5, vn.PuntoEsercizio?.Y ?? double.NaN);
         accesso.SetTwig(6, [.. SintesiPlanata(dati), .. Sintesi(polare)], null, null);
 
-        _calcolati = diagrammi;
+        _calcolati = esempio ? [.. diagrammi.Select(diagramma => diagramma with { Avviso = diagramma.Avviso is null ? "EXAMPLE VALUES" : $"EXAMPLE VALUES - {diagramma.Avviso}" })] : diagrammi;
 
         /* Un componente salvato prima di questo ingresso puo non averlo: allora i diagrammi si vedono. */
         _sulCanvas = !accesso.GetItem(IngressoSulCanvas, out bool acceso) || acceso;
@@ -372,10 +395,10 @@ public sealed class Diagrams_Component : ComponenteAirCoDe
             return;
         }
 
-        FinestraDiagrammi finestra = new("AirCoDe Diagrams") { Owner = Editor.Instance };
+        FinestraDiagrammi finestra = new("AirCoDe Diagrams", () => State.Phase != Grasshopper2.Doc.Phase.Completed) { Owner = Editor.Instance };
         finestra.Closed += (_, _) => _finestra = null;
         _finestra = finestra;
-        finestra.Mostra(_ultimiDiagrammi);
+        finestra.Mostra(_ultimiDiagrammi, _messaggio);
         finestra.Show();
     }
 

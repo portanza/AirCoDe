@@ -96,6 +96,34 @@ public sealed class GestoreCalcoli<T>(Func<T, bool> riuscito, bool ripeti = fals
         }
     }
 
+    /// <summary>Vero se il caso e in memoria, riuscito o no.</summary>
+    public bool Conosce(string chiave)
+    {
+        lock (serratura)
+            return memoria.ContainsKey(chiave);
+    }
+
+    /// <summary>Mette in memoria un caso calcolato altrove (per esempio riletto da un file); se c'e gia non lo cambia.</summary>
+    public void Ricorda(string chiave, T valore)
+    {
+        lock (serratura)
+            if (!memoria.ContainsKey(chiave))
+                Memorizza(chiave, valore);
+    }
+
+    /// <summary>Scrive in memoria e toglie il caso piu vecchio se sono troppi. Va chiamato con la serratura presa.</summary>
+    private void Memorizza(string chiave, T valore)
+    {
+        if (!memoria.ContainsKey(chiave))
+            ordine.Add(chiave);
+        memoria[chiave] = valore;
+        if (ordine.Count > Math.Max(Capienza, 2 * (giroAttuale?.Casi ?? 0)))
+        {
+            memoria.Remove(ordine[0]);
+            ordine.RemoveAt(0);
+        }
+    }
+
     /// <summary>
     /// Il risultato di un caso: dalla memoria, dal calcolo in corso o da uno nuovo.
     /// </summary>
@@ -161,15 +189,7 @@ public sealed class GestoreCalcoli<T>(Func<T, bool> riuscito, bool ripeti = fals
 
         lock (serratura)
         {
-            if (!memoria.ContainsKey(chiave))
-                ordine.Add(chiave);
-            memoria[chiave] = valore;
-            if (ordine.Count > Math.Max(Capienza, 2 * (giroAttuale?.Casi ?? 0)))
-            {
-                memoria.Remove(ordine[0]);
-                ordine.RemoveAt(0);
-            }
-
+            Memorizza(chiave, valore);
             richiesta?.Fatte.Add(chiave);
         }
 
