@@ -21,7 +21,8 @@ public static class LettoreUscitaVspAero
     /// </summary>
     /// <remarks>
     /// Input: uscita di vspscript. Righe "AIRCODE;LOAD;Yavg;cl;cdi" oppure estese
-    /// "AIRCODE;LOAD;Yavg;cl;cdi;VortexSheet;Xavg;Zavg;dSpan;dArea;cd", seguite da ";cx;cy;cz" se VSPAERO le da.
+    /// "AIRCODE;LOAD;Yavg;cl;cdi;VortexSheet;Xavg;Zavg;dSpan;dArea;cd", seguite da ";cx;cy;cz" e
+    /// da ";cmx;cmy;cmz" se VSPAERO le da.
     /// Output: risultato con le stazioni ordinate per Y crescente,
     /// oppure null. Le righe illeggibili (per esempio "nan") si saltano.
     /// </remarks>
@@ -62,7 +63,11 @@ public static class LettoreUscitaVspAero
                         && Numero(campi[10], out double cdSezione))
                         stazioni.Add(new StazioneCarico(y, clSezione, cdiSezione, (int)Math.Round(foglio), x, z, larghezza, area, cdSezione,
                             campi.Length >= 14 && Numero(campi[11], out double cx) && Numero(campi[12], out double cy) && Numero(campi[13], out double cz)
-                                ? new Vettore3D(cx, cy, cz) : null));
+                                ? new Vettore3D(cx, cy, cz) : null,
+                            /* VSPAERO divide il momento per la corda della striscia (area / larghezza), non per cref. */
+                            campi.Length >= 17 && larghezza > 0.0
+                                && Numero(campi[14], out double cmx) && Numero(campi[15], out double cmy) && Numero(campi[16], out double cmz)
+                                ? new Vettore3D(cmx, cmy, cmz) * (area * area / larghezza) : null));
                     else
                         stazioni.Add(new StazioneCarico(y, clSezione, cdiSezione));
                     break;

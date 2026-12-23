@@ -34,7 +34,10 @@ public sealed record StazioneCarico(
     /* cd: coefficiente di resistenza della sezione, attrito compreso. */
     double Cd = 0.0,
     /* cx, cy, cz: forza della sezione lungo gli assi OpenVSP, stesso riferimento di cl; null se non stampata. */
-    Vettore3D? Forza = null);
+    Vettore3D? Forza = null,
+    /* Momento della striscia intera attorno al polo del calcolo, diviso per q [m3], assi OpenVSP; null se non stampato.
+       E una quantita della striscia, non un coefficiente: se cambia l'area di riferimento non cambia. */
+    Vettore3D? Momento = null);
 
 /// <summary>
 /// Esito di un calcolo VSPAERO a un punto: CL del velivolo e carico striscia per striscia.
@@ -216,7 +219,7 @@ public sealed record RisultatoCaricoApertura(double CL, IReadOnlyList<StazioneCa
             double y = striscia.Y - radice.Y, z = striscia.Z - radice.Z;
             Vettore3D forza = striscia.Forza!.Value;
             Vettore3D inPiano = new(forza.X, forza.Y * coseno + forza.Z * seno, -forza.Y * seno + forza.Z * coseno);
-            return striscia with { Y = y * coseno + z * seno, Z = -y * seno + z * coseno, Cl = inPiano.Z, Forza = inPiano };
+            return striscia with { Y = y * coseno + z * seno, Z = -y * seno + z * coseno, Cl = inPiano.Z, Forza = inPiano, Momento = null };
         });
 
         return this with { Stazioni = [.. strisce.OrderBy(striscia => striscia.Y)] };
@@ -446,7 +449,9 @@ public sealed record RisultatoCaricoApertura(double CL, IReadOnlyList<StazioneCa
         return new StazioneCarico(primo.Y + frazione * (ultimo.Y - primo.Y), Pesato(pezzo => pezzo.Cl), Pesato(pezzo => pezzo.Cdi), primo.Foglio,
             Medio(pezzo => pezzo.X), Medio(pezzo => pezzo.Z), larghezza, area, Pesato(pezzo => pezzo.Cd),
             pezzi.All(pezzo => pezzo.Forza is not null)
-                ? new Vettore3D(Pesato(pezzo => pezzo.Forza!.Value.X), Pesato(pezzo => pezzo.Forza!.Value.Y), Pesato(pezzo => pezzo.Forza!.Value.Z)) : null);
+                ? new Vettore3D(Pesato(pezzo => pezzo.Forza!.Value.X), Pesato(pezzo => pezzo.Forza!.Value.Y), Pesato(pezzo => pezzo.Forza!.Value.Z)) : null,
+            pezzi.All(pezzo => pezzo.Momento is not null)
+                ? pezzi.Aggregate(new Vettore3D(0.0, 0.0, 0.0), (somma, pezzo) => somma + pezzo.Momento!.Value) : null);
     }
 
     #endregion
@@ -484,6 +489,56 @@ public sealed record RisultatoCaricoApertura(double CL, IReadOnlyList<StazioneCa
         if (Stazioni.Count == 0 || Stazioni.Any(stazione => stazione.Area <= 0.0 || stazione.Forza is null))
             return null;
         return Stazioni.Aggregate(new Vettore3D(0.0, 0.0, 0.0), (somma, stazione) => somma + stazione.Forza!.Value * (pressioneDinamica * stazione.Area));
+    }
+
+    #endregion
+
+    #region Momenti e centro di pressione dalle strisce
+
+    /// <summary>
+    /// Momento aerodinamico della superficie attorno al polo del calcolo, in N m, nella terna OpenVSP.
+    /// </summary>
+    /// <remarks>
+    /// Input: pressione dinamica q [Pa]. Output: q * somma(cm_striscia A corda) sulle stazioni presenti; null se VSPAERO
+    /// non ha stampato i momenti. E un vettore assiale (regola della mano destra): X verso coda, Y destra, Z in alto.
+    /// Controllo su un calcolo vero del 23 dic 2026 (alettoni, equilibratore e timone deflessi, tre superfici): la somma
+    /// di tutte le strisce da CMx 0.12820 e CMy 0.016508, cioe CMxtot e CMytot del .polar.
+    /// </remarks>
+    public Vettore3D? Momento(double pressioneDinamica)
+    {
+        if (Stazioni.Count == 0 || Stazioni.Any(stazione => stazione.Momento is null))
+            return null;
+        return Stazioni.Aggregate(new Vettore3D(0.0, 0.0, 0.0), (somma, stazione) => somma + stazione.Momento!.Value * pressioneDinamica);
+    }
+
+    /// <summary>Le sole strisce della semiala destra (Y > 0) o sinistra (Y &lt; 0).</summary>
+    public RisultatoCaricoApertura Semiala(bool destra)
+        => this with { Stazioni = [.. Stazioni.Where(stazione => destra ? stazione.Y > 0.0 : stazione.Y < 0.0)] };
+
+    /// <summary>Sotto questa frazione della somma dei carichi in modulo, su e giu si annullano: il centro va all'infinito.</summary>
+    private const double FrazioneCaricoMinima = 0.01;
+
+    /// <summary>
+    /// Centro di pressione delle strisce presenti: il punto dove la loro risultante, da sola, da lo stesso momento.
+    /// </summary>
+    /// <remarks>
+    /// Input: polo dei momenti del calcolo [m], terna OpenVSP. Output: punto [m], stessa terna; null se mancano forze o
+    /// momenti, o se il carico verso l'alto e quello verso il basso quasi si annullano.
+    /// Da M = r x F, con r = (x, y, z) dal polo e z = quota media delle strisce (il punto cade nel piano dell'ala):
+    ///   Mx = y Fz - z Fy  ->  y = (Mx + z Fy) / Fz
+    ///   My = z Fx - x Fz  ->  x = (z Fx - My) / Fz
+    /// Il punto puo cadere fuori dalla semiala: succede quando una parte porta in su e una in giu (alettone alzato
+    /// all'estremita). Non e un errore: chi disegna decide.
+    /// </remarks>
+    public Punto3D? CentroPressione(Punto3D polo)
+    {
+        if (Risultante(1.0) is not { } forza || Momento(1.0) is not { } momento)
+            return null;
+        if (Math.Abs(forza.Z) <= FrazioneCaricoMinima * Stazioni.Sum(stazione => Math.Abs(stazione.Forza!.Value.Z) * stazione.Area))
+            return null;
+
+        double quota = Stazioni.Sum(stazione => stazione.Z * stazione.Area) / Stazioni.Sum(stazione => stazione.Area) - polo.Z;
+        return new Punto3D(polo.X + (quota * forza.X - momento.Y) / forza.Z, polo.Y + (momento.X + quota * forza.Y) / forza.Z, polo.Z + quota);
     }
 
     #endregion

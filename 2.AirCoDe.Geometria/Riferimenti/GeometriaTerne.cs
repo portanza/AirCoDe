@@ -91,6 +91,22 @@ public static class GeometriaTerne
     }
 
     /// <summary>
+    /// Punta doppia: due coni in fila sulla stessa freccia, il simbolo del vettore momento.
+    /// </summary>
+    /// <remarks>
+    /// Input: vertice, direzione, lunghezza di ognuno dei due coni. Output: una mesh sola. Il momento gira attorno alla
+    /// freccia con la regola della mano destra: pollice lungo la freccia, dita nel verso di rotazione.
+    /// </remarks>
+    public static Mesh PuntaDoppia(Point3d vertice, Vector3d direzione, double lunghezza)
+    {
+        Vector3d versore = direzione;
+        versore.Unitize();
+        Mesh doppia = Punta(vertice, versore, lunghezza);
+        doppia.Append(Punta(vertice - versore * lunghezza, versore, lunghezza));
+        return doppia;
+    }
+
+    /// <summary>
     /// Etichette degli assi, nell'ordine X, Y, Z: "X Body", "Y Body", "Z Body" e cosi via.
     /// </summary>
     /// <remarks>

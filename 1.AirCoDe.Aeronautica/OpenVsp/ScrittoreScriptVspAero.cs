@@ -73,8 +73,8 @@ public static class ScrittoreScriptVspAero
     /// "AIRCODE;STAB;nome;valore" lette da <see cref="DerivateStabilitaVspAero.Leggi"/>): servono
     /// per la virata, ma le chiede chi chiama, non le decide la condizione di volo.
     /// Output: testo dello script. Righe stampate: "AIRCODE;CL;valore" (CLtot, ultimo valore della
-    /// storia delle iterazioni) e "AIRCODE;LOAD;Yavg;cl;cdi;VortexSheet;Xavg;Zavg;dSpan;dArea;cd" per
-    /// ogni striscia (risultato VSPAERO_Load). altreSuperfici: piani di coda e deriva nello stesso
+    /// storia delle iterazioni) e "AIRCODE;LOAD;Yavg;cl;cdi;VortexSheet;Xavg;Zavg;dSpan;dArea;cd;cx;cy;cz;cmx;cmy;cmz"
+    /// per ogni striscia (risultato VSPAERO_Load). altreSuperfici: piani di coda e deriva nello stesso
     /// calcolo, cosi la coda sente la scia dell'ala; il riferimento resta l'ala.
     /// Riferimenti: Sref = S, bref = b, cref = S/b dell'ala (<see cref="RiferimentiVspAero.Da"/>);
     /// VSPAERO li stampa nel diario ("Setting Cref to: ...").
@@ -150,11 +150,19 @@ public static class ScrittoreScriptVspAero
         script.AppendLine("    array<double> cxSezione = GetDoubleResults( carichi, \"cx\" );");
         script.AppendLine("    array<double> cySezione = GetDoubleResults( carichi, \"cy\" );");
         script.AppendLine("    array<double> czSezione = GetDoubleResults( carichi, \"cz\" );");
+        /* Momento della striscia attorno al polo del calcolo: sommato da i momenti di ogni superficie e i centri di pressione. */
+        script.AppendLine("    array<double> cmxSezione = GetDoubleResults( carichi, \"cmx\" );");
+        script.AppendLine("    array<double> cmySezione = GetDoubleResults( carichi, \"cmy\" );");
+        script.AppendLine("    array<double> cmzSezione = GetDoubleResults( carichi, \"cmz\" );");
         script.AppendLine("    for ( uint i = 0; i < y.length(); i++ )");
         script.AppendLine("    {");
         script.AppendLine("        string extra = \";\" + ( i < foglio.length() ? foglio[i] : 0 ) + \";\" + ( i < xStriscia.length() ? xStriscia[i] : 0 ) + \";\" + ( i < zStriscia.length() ? zStriscia[i] : 0 )");
         script.AppendLine("            + \";\" + ( i < larghezza.length() ? larghezza[i] : 0 ) + \";\" + ( i < area.length() ? area[i] : 0 ) + \";\" + ( i < cdSezione.length() ? cdSezione[i] : 0 );");
-        script.AppendLine("        if ( i < cxSezione.length() && i < cySezione.length() && i < czSezione.length() ) extra += \";\" + cxSezione[i] + \";\" + cySezione[i] + \";\" + czSezione[i];");
+        script.AppendLine("        if ( i < cxSezione.length() && i < cySezione.length() && i < czSezione.length() )");
+        script.AppendLine("        {");
+        script.AppendLine("            extra += \";\" + cxSezione[i] + \";\" + cySezione[i] + \";\" + czSezione[i];");
+        script.AppendLine("            if ( i < cmxSezione.length() && i < cmySezione.length() && i < cmzSezione.length() ) extra += \";\" + cmxSezione[i] + \";\" + cmySezione[i] + \";\" + cmzSezione[i];");
+        script.AppendLine("        }");
         script.AppendLine($"        Print( \"{Prefisso};LOAD;\" + y[i] + \";\" + clSezione[i] + \";\" + cdiSezione[i] + extra );");
         script.AppendLine("    }");
 

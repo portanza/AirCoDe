@@ -86,6 +86,9 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
     /// <summary>Quante volte si ingrandiscono carico e forze di coda e deriva se Tail Scale non e collegato.</summary>
     private const double IngrandimentoPredefinito = 10.0;
 
+    /// <summary>Lunghezza [m] del vettore momento piu grande se Moment Scale non e collegato.</summary>
+    private const double LunghezzaMomentoPredefinita = 2.0;
+
     /// <inheritdoc />
     protected override void AddInputs(InputAdder inputs)
     {
@@ -123,6 +126,8 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
             "How many times larger than those of the wing the span load and the force arrows of Other Surfaces are drawn: tail and fin carry much less than the wing. It changes the drawing only; the labels show it.\n(Quante volte piu grandi di quelli dell'ala si disegnano il carico in apertura e le frecce delle forze di Other Surfaces: coda e deriva portano molto meno dell'ala. Cambia solo il disegno; il fattore e scritto nelle etichette.)").Set(IngrandimentoPredefinito);
         /* 14 */ inputs.AddNumber("Velocity Difference Scale", "VScl",
             "In a turn, how many times larger the differences between the Local Velocity arrows are drawn: on a wide turn the two wing tips differ by about 1%. 1 = true lengths. It changes the drawing only; the labels give the true airspeed. If needed it is reduced, so that no arrow changes by more than half.\n(In virata, quante volte si ingrandiscono le differenze fra le frecce di Local Velocity: in una virata larga le due estremita differiscono di circa l'1%. 1 = lunghezze vere. Cambia solo il disegno; le etichette danno la velocita vera. Se serve si riduce da se, perche nessuna freccia cambi di piu della meta.)").Set(IngrandimentoPredefinito);
+        /* 15 */ inputs.AddNumber("Moment Scale", "MScl",
+            "Drawn length, in metres, of the largest of the Moment Vectors; the others are in proportion. It changes the drawing only; the labels give the values in N m.\n(Lunghezza disegnata, in metri, del piu grande dei Moment Vectors; gli altri sono in proporzione. Cambia solo il disegno; le etichette danno i valori in N m.)").Set(LunghezzaMomentoPredefinita);
     }
 
     /// <inheritdoc />
@@ -158,11 +163,11 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
         /* 10 */ outputs.AddText("Summary", "Sum",
             "Short summary of the run: flight condition, CL, CD, L/D, e, Cm. Wing alone, or the wing with Other Surfaces; moments in body axes; never the fuselage.\n(Sintesi del calcolo: condizione di volo, CL, CD, L/D, e, Cm. Sola ala, o ala con Other Surfaces; momenti in assi corpo; mai la fusoliera.)");
         /* 11 */ outputs.AddPoint("Centre of Pressure", "CP",
-            "Centre of pressure: whole wing (on the plane of symmetry), then right and left half wing. With Other Surfaces only one point, of all the surfaces together. x from Cm and CL (x_cp = x_ref - Cm*cref/CL, drag moment neglected), y from the span load.\n(Centro di pressione: ala intera sul piano di simmetria, poi semiala destra e sinistra. Con Other Surfaces un punto solo, di tutte le superfici insieme. x da Cm e CL, trascurando il momento della resistenza; y dal carico in apertura.)", Access.Twig);
+            "Centre of pressure of all the surfaces together, then of the right and of the left half wing, each from its own strips (forces and moments of VSPAERO): with the ailerons deflected they are not symmetric. A half wing that lifts on one part and pushes down on the other can have it outside itself: that point is not given, Summary says where it falls. Without p, q, r.\n(Centro di pressione di tutte le superfici insieme, poi della semiala destra e della sinistra, ognuna dalle sue strisce, forze e momenti di VSPAERO: con gli alettoni deflessi non sono simmetrici. Una semiala che in parte porta in su e in parte in giu puo averlo fuori di se: quel punto non si da, la sintesi dice dove cade. Senza p, q, r.)", Access.Twig);
         /* 12 */ outputs.AddPoint("Aerodynamic Centre", "AC",
             "Estimated wing aerodynamic centre, 25% of the MAC (Raymer 4.3), for comparison with the centre of pressure.\n(Fuoco dell'ala stimato al 25% della MAC, per confronto con il centro di pressione.)");
         /* 13 */ outputs.AddGeneric("Labels", "Tag",
-            "Text dots in the viewport: CP, AC, CL, the two lift distributions, the forces; in a turn also the airspeed at the two wing tips.\n(Etichette nel viewport: CP, AC, CL, le due distribuzioni di portanza, le forze; in virata anche la velocita alle due estremita dell'ala.)", Access.Twig);
+            "Text dots in the viewport: CP (dx = right, sx = left half wing), AC, CL, the two lift distributions, the forces, the moments; in a turn also the airspeed at the two wing tips.\n(Etichette nel viewport: CP, dx e sx per le semiali, AC, CL, le due distribuzioni di portanza, le forze, i momenti; in virata anche la velocita alle due estremita dell'ala.)", Access.Twig);
         /* 14 */ outputs.AddText("Log", "Log",
             "Files written and what OpenVSP / VSPAERO printed.\n(File scritti e cosa hanno stampato OpenVSP e VSPAERO.)", Access.Twig);
 
@@ -198,6 +203,10 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
             "R + W along the wind axes, in N: X along the velocity, Y right, Z down; in a turn minus the centripetal force. Zero = steady flight, straight or turning.\n(R + W lungo gli assi vento, in N: X lungo la velocita, Y a destra, Z in basso; in virata meno la forza centripeta. Zero = volo uniforme, rettilineo o in virata.)", Access.Twig);
         /* 28 */ outputs.AddMesh("Local Velocity Tips", "VlocT",
             "Arrow heads of Local Velocity. Only in a turn.\n(Punte delle frecce di Local Velocity. Solo in virata.)", Access.Twig);
+        /* 29 */ outputs.AddLine("Moment Vectors", "M",
+            "Aerodynamic moment about the CG of each surface (wing, then Other Surfaces), in a turn also that of p, q, r, and last their sum, drawn from the CG as double-headed arrows: the moment turns about the arrow with the right-hand rule. The largest is Moment Scale long. Sum zero = moment equilibrium: with R + W = 0 the flight is steady. No fuselage.\n(Momento aerodinamico attorno al baricentro di ogni superficie, ala e poi Other Surfaces, in virata anche quello di p, q, r, e per ultima la loro somma, disegnati dal baricentro con la doppia freccia: il momento gira attorno alla freccia con la regola della mano destra. Il piu grande e lungo Moment Scale. Somma nulla = equilibrio dei momenti: con R + W = 0 il volo e uniforme. Senza fusoliera.)", Access.Twig);
+        /* 30 */ outputs.AddMesh("Moment Tips", "MT",
+            "Double arrow heads of Moment Vectors.\n(Doppie punte delle frecce di Moment Vectors.)", Access.Twig);
 
         #endregion
     }
@@ -253,6 +262,14 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
         {
             diagnostica.Avviso("Velocity Difference Scale", $"Il fattore di disegno deve essere positivo: uso {IngrandimentoPredefinito:0}.");
             ingrandimentoVelocita = IngrandimentoPredefinito;
+        }
+
+        if (!accesso.GetItem(15, out double lunghezzaMomento))
+            lunghezzaMomento = LunghezzaMomentoPredefinita;
+        else if (!(lunghezzaMomento > 0.0))
+        {
+            diagnostica.Avviso("Moment Scale", $"La lunghezza deve essere positiva: uso {LunghezzaMomentoPredefinita:0} m.");
+            lunghezzaMomento = LunghezzaMomentoPredefinita;
         }
 
         /* Altre superfici: piano orizzontale, deriva... nello stesso calcolo, nell'ordine dato. */
@@ -560,38 +577,33 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
 
         #region Centro di pressione e fuoco
 
-        /* Polo dei momenti di VSPAERO (Xcg, Ycg, Zcg): l'origine del Wind Frame, di solito il
-           baricentro; senza, l'origine del modello. Il Cm e attorno a questo punto. */
-        double ascissaRiferimento = condizione.PoloMomenti.X;
 
         Aeronautica.Geometria.Punto3D fuocoVsp = CordaMediaAerodinamica.Calcola(sezioni, ala.AsseApertura).CentroAerodinamico(ala.Simmetrica);
 
-        double? xCentroPressione = caso.Coefficienti is not null && risultato.CordaRiferimento is double cordaRiferimento
-            ? CaricoApertura.AscissaCentroPressione(ascissaRiferimento, caso.Coefficienti.Cm, caso.Coefficienti.CL, cordaRiferimento)
-            : null;
-        double? yCentroPressione = CaricoApertura.AperturaCentroPressione(carichiStrisce, sezioni[0].BordoEntrata.Y);
-
-        List<Point3d> centriPressione = [];
-        if (xCentroPressione is double xCentro)
-        {
-            /* Quota: quella della linea dei fuochi alla stazione del punto (diedro). */
-            centriPressione.Add(PuntoDocumento(xCentro, ala.Simmetrica ? 0.0 : yCentroPressione ?? 0.0, sezioni, daMetri));
-            /* Con coda e deriva x_CP e di tutte le superfici insieme: non vale per la singola semiala. */
-            if (altre.Count == 0 && yCentroPressione is double yCentro)
-            {
-                centriPressione.Add(PuntoDocumento(xCentro, yCentro, sezioni, daMetri));
-                if (ala.Simmetrica)
-                    centriPressione.Add(PuntoDocumento(xCentro, -yCentro, sezioni, daMetri));
-            }
-        }
-
         Point3d fuoco = CostruttoreAla.PuntoRhino(fuocoVsp);
         fuoco.Transform(daMetri);
-
         List<TextDot> etichette = [new TextDot("AC", fuoco)];
-        if (centriPressione.Count > 0)
-            etichette.Add(new TextDot("CP", centriPressione[0]));
-        Point3d puntoEtichettaCL = (centriPressione.Count > 0 ? centriPressione[0] : fuoco) + Vector3d.ZAxis * (0.25 * scala * UnitaDocumento.UnMetro());
+
+        /* Tutte le superfici insieme, poi le due semiali, ognuna dalle sue strisce come le stampa VSPAERO: con gli
+           alettoni deflessi i due punti non sono simmetrici. */
+        double yRadice = Math.Abs(sezioni[0].BordoEntrata.Y), yEstremita = Math.Abs(sezioni[^1].BordoEntrata.Y);
+        List<CentroCalcolato> centri = [new("CP", risultatoTotale.CentroPressione(condizione.PoloMomenti), -yEstremita, yEstremita)];
+        if (ala.Simmetrica)
+        {
+            centri.Add(new("CP dx", parti[0].Semiala(destra: true).CentroPressione(condizione.PoloMomenti), yRadice, yEstremita));
+            centri.Add(new("CP sx", parti[0].Semiala(destra: false).CentroPressione(condizione.PoloMomenti), -yEstremita, -yRadice));
+        }
+
+        /* Un centro fuori dalla sua semiala non si disegna: sarebbe un punto nell'aria. La sintesi dice dove cade. */
+        List<Point3d> centriPressione = [];
+        foreach (CentroCalcolato centro in centri.Where(centro => centro.Dentro))
+        {
+            Point3d punto = CostruttoreAla.PuntoRhino(centro.Punto!.Value);
+            punto.Transform(daMetri);
+            centriPressione.Add(punto);
+            etichette.Add(new TextDot(centro.Nome, punto));
+        }
+        Point3d puntoEtichettaCL = fuoco + Vector3d.ZAxis * (0.25 * scala * UnitaDocumento.UnMetro());
         etichette.Add(new TextDot($"CL = {risultato.CL:F3}", puntoEtichettaCL));
 
         /* Etichette delle due distribuzioni, sulla semiala destra (le polilinee vanno da -y a +y):
@@ -602,7 +614,7 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
 
         #endregion
 
-        DatiSintesi dati = new(risultato, caso.Coefficienti, caratteristiche, condizione, fuocoVsp.X, xCentroPressione, yCentroPressione, [.. superfici.Select(superficie => superficie.Nome)]);
+        DatiSintesi dati = new(risultato, caso.Coefficienti, caratteristiche, condizione, fuocoVsp.X, centri, [.. superfici.Select(superficie => superficie.Nome)]);
         double cordaMomenti = risultato.CordaRiferimento ?? caratteristiche.Superficie / caratteristiche.Apertura;
         double pressionePerSuperficie = pressioneDinamica * caratteristiche.Superficie;
 
@@ -633,6 +645,60 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
             accesso.SetTwig(22, new[] { momenti.X, momenti.Y, momenti.Z }, null, null);
             sintesiMomenti = SintesiMomenti(momenti, incrementi is null ? null : momentiBase, pressionePerSuperficie, caratteristiche.Apertura, cordaMomenti, condizione);
         }
+
+        #region Momenti di ogni superficie e loro somma
+
+        /* Dalle strisce come le stampa VSPAERO, attorno al polo del calcolo (il baricentro). In virata si aggiunge
+           il momento dovuto a p, q, r: la somma e la stessa di Body Moments. */
+        List<(string Nome, Vector3d Momento)> contributi = [];
+        int derive = 0, stabilizzatori = 0;
+        for (int k = 0; k < superfici.Count; k++)
+        {
+            if (parti[k].Momento(pressioneDinamica) is not { } momentoSuperficie)
+            {
+                contributi.Clear();
+                diagnostica.Avviso("Moment Vectors", "VSPAERO non ha stampato i momenti delle strisce: i vettori momento non si disegnano. Vedi Log.");
+                break;
+            }
+            bool verticaleK = Math.Abs(Math.Abs(superfici[k].RotazioneXGradi) - 90.0) < 1.0;
+            string nome = k == 0 ? NomeDi("W") : verticaleK ? NomeDi("V") + (derive++ > 0 ? $" {derive}" : "") : NomeDi("H") + (stabilizzatori++ > 0 ? $" {stabilizzatori}" : "");
+            contributi.Add((nome, TerneVelivolo.DaVspARhino(momentoSuperficie).AlVettore3d()));
+        }
+        if (contributi.Count > 0)
+        {
+            if (incrementi is { Momento: var daRotazione })
+                contributi.Add(("p,q,r", TerneVelivolo.DaVspARhino(new Aeronautica.Geometria.Vettore3D(
+                    pressionePerSuperficie * caratteristiche.Apertura * daRotazione.X,
+                    pressionePerSuperficie * cordaMomenti * daRotazione.Y,
+                    pressionePerSuperficie * caratteristiche.Apertura * daRotazione.Z)).AlVettore3d()));
+            Vector3d somma = contributi.Aggregate(Vector3d.Zero, (parziale, contributo) => parziale + contributo.Momento);
+            contributi.Add(("totale", somma));
+            sintesiMomenti += SintesiContributi(contributi, ternaCorpo);
+
+            Point3d baricentro = CostruttoreAla.PuntoRhino(condizione.PoloMomenti);
+            baricentro.Transform(daMetri);
+            double massimo = contributi.Max(contributo => contributo.Momento.Length);
+            double metriPerNewtonMetro = massimo > 0.0 ? lunghezzaMomento * UnitaDocumento.UnMetro() / massimo : 0.0;
+            List<Line> lineeMomenti = [];
+            List<Mesh> punteMomenti = [];
+            foreach ((string nome, Vector3d momento) in contributi)
+            {
+                Vector3d freccia = momento * metriPerNewtonMetro;
+                bool visibile = freccia.Length > 0.02 * lunghezzaMomento * UnitaDocumento.UnMetro();
+                if (visibile)
+                {
+                    lineeMomenti.Add(new Line(baricentro, baricentro + freccia));
+                    punteMomenti.Add(GeometriaTerne.PuntaDoppia(baricentro + freccia, freccia, Math.Min(0.15 * freccia.Length, 0.15 * UnitaDocumento.UnMetro())));
+                }
+                /* I momenti troppo piccoli per vedersi restano nella sintesi; la somma ha sempre l'etichetta, anche nulla. */
+                if (visibile || nome == "totale")
+                    etichetteForze.Add(new TextDot($"M {nome} = {momento.Length:F0} N m", baricentro + freccia));
+            }
+            accesso.SetTwig(29, [.. lineeMomenti], null, null);
+            accesso.SetTwig(30, [.. punteMomenti], null, null);
+        }
+
+        #endregion
 
         #region Risultante e peso
 
@@ -885,9 +951,18 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
         CaratteristicheAla Ala,
         CondizioneVolo Condizione,
         double XFuoco,
-        double? XCentroPressione,
-        double? YCentroPressione,
+        IReadOnlyList<CentroCalcolato> CentriPressione,
         IReadOnlyList<string> Superfici);
+
+    /// <summary>
+    /// Centro di pressione di tutte le superfici ("CP") o di una semiala, con i limiti in apertura fra cui ha senso disegnarlo.
+    /// </summary>
+    /// <remarks>Punto in metri, terna OpenVSP; null se il carico verso l'alto e quello verso il basso si annullano.</remarks>
+    private sealed record CentroCalcolato(string Nome, Aeronautica.Geometria.Punto3D? Punto, double YMinima, double YMassima)
+    {
+        /// <summary>Vero se il punto c'e e cade fra i suoi limiti.</summary>
+        public bool Dentro => Punto is { } punto && punto.Y >= YMinima && punto.Y <= YMassima;
+    }
 
     /// <summary>
     /// Righe di sintesi del confronto fra risultante aerodinamica e peso.
@@ -955,6 +1030,28 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
     }
 
     /// <summary>
+    /// Righe di sintesi dei momenti superficie per superficie, in assi corpo.
+    /// </summary>
+    /// <remarks>
+    /// Input: nome e momento [N m, assi Rhino] di ogni contributo, per ultima la somma; terna corpo. Output: testo.
+    /// </remarks>
+    private static string SintesiContributi(IReadOnlyList<(string Nome, Vector3d Momento)> contributi, TernaRiferimento ternaCorpo)
+    {
+        static double Lungo(Aeronautica.Geometria.Vettore3D asse, Vector3d momento) => momento.X * asse.X + momento.Y * asse.Y + momento.Z * asse.Z;
+        System.Text.StringBuilder testo = new();
+        testo.AppendLine();
+        testo.Append("  by surface / per superficie:  roll / rollio   pitch / becch.   yaw / imbard.");
+        foreach ((string nome, Vector3d momento) in contributi)
+        {
+            testo.AppendLine();
+            testo.Append($"    {nome,-22}      {Lungo(ternaCorpo.AsseX, momento),9:F1}      {Lungo(ternaCorpo.AsseY, momento),9:F1}      {Lungo(ternaCorpo.AsseZ, momento),9:F1} N m");
+        }
+        testo.AppendLine();
+        testo.Append("  Total zero = moment equilibrium / totale nullo = equilibrio dei momenti: pitch with the elevator, roll with the ailerons, yaw with the rudder / beccheggio con l'equilibratore, rollio con gli alettoni, imbardata con il timone.");
+        return testo.ToString();
+    }
+
+    /// <summary>
     /// Testo di sintesi per un pannello: dati geometrici e aerodinamici dell'ala.
     /// </summary>
     /// <remarks>
@@ -995,8 +1092,15 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
             testo.AppendLine($"  CL  {dati.Carico.CL,9:F4}    (polar file not read / polare non letta)");
         }
 
-        testo.AppendLine($"  x_CP {(dati.XCentroPressione is double x ? $"{x:F4} m" : "n/a")}    y_CP {(dati.YCentroPressione is double y ? $"{y:F3} m ({y / (0.5 * ala.Apertura):F3} b/2)" : "n/a")}");
-        if (dati.XCentroPressione is double xCentro)
+        testo.AppendLine("  Centre of pressure / centro di pressione (x aft / verso coda, y right / a destra; without p, q, r / senza p, q, r):");
+        foreach (CentroCalcolato centro in dati.CentriPressione)
+        {
+            string nome = centro.Nome switch { "CP dx" => "right half wing / semiala destra", "CP sx" => "left half wing / semiala sinistra", _ => "all surfaces / tutte le superfici" };
+            testo.AppendLine(centro.Punto is { } punto
+                ? $"    {nome}: x {punto.X:F4} m   y {punto.Y:F3} m ({punto.Y / (0.5 * ala.Apertura):F3} b/2){(centro.Dentro ? "" : "  OUTSIDE, not drawn: part lifts, part pushes down / FUORI, non disegnato: una parte porta in su, una in giu")}"
+                : $"    {nome}: n/a (up and down loads cancel / carichi in su e in giu si annullano)");
+        }
+        if (dati.CentriPressione[0].Punto is { X: var xCentro })
         {
             testo.AppendLine($"  x_CP - x_AC {xCentro - dati.XFuoco:+0.0000;-0.0000} m ({(xCentro - dati.XFuoco) / ala.CordaMediaAerodinamica:+0.0%;-0.0%;0.0%} MAC)");
             /* Positivo: il CP e dietro al polo, la portanza da un momento picchiante. */
@@ -1010,21 +1114,6 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
     /// <summary>Nome del polo dei momenti per la sintesi: baricentro (origine del Wind Frame) o datum.</summary>
     private static string NomePolo(CondizioneVolo condizione)
         => condizione.PoloNelDatum ? "datum (origin / origine)" : "CG (Wind Frame origin / baricentro)";
-
-    #endregion
-
-    #region Punti dell'ala nel documento Rhino
-
-    /// <summary>
-    /// Punto nel documento Rhino da coordinate OpenVSP (x, y), alla quota della linea dei fuochi.
-    /// </summary>
-    private static Point3d PuntoDocumento(double x, double y, IReadOnlyList<SezioneAla> sezioni, Transform daMetri)
-    {
-        double z = CaricoApertura.Stazione(sezioni, y).QuartoCorda.Z;
-        Point3d punto = CostruttoreAla.PuntoRhino(new Aeronautica.Geometria.Punto3D(x, y, z));
-        punto.Transform(daMetri);
-        return punto;
-    }
 
     #endregion
 }

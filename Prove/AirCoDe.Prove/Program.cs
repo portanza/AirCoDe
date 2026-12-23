@@ -21,10 +21,10 @@ using AirCoDe.Prove;
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 var esito = new Esito();
 
-/* --vspaero <cartella OpenVSP> <cartella di lavoro> <file di un profilo>: calcoli VSPAERO veri, solo su richiesta. */
-if (args is ["--vspaero", string cartellaOpenVsp, string cartellaLavoro, string fileProfilo])
+/* --vspaero <cartella OpenVSP> <cartella di lavoro> <file di un profilo> [a, b o c: un caso solo]: calcoli VSPAERO veri, solo su richiesta. */
+if (args is ["--vspaero", string cartellaOpenVsp, string cartellaLavoro, string fileProfilo, .. string[] casoScelto])
 {
-    ProveVspAeroVero.Esegui(esito, cartellaOpenVsp, cartellaLavoro, fileProfilo);
+    ProveVspAeroVero.Esegui(esito, cartellaOpenVsp, cartellaLavoro, fileProfilo, casoScelto.FirstOrDefault());
     Console.WriteLine($"PROVE: {esito.Passate} passate, {esito.Fallite} fallite.");
     return esito.Fallite == 0 ? 0 : 1;
 }

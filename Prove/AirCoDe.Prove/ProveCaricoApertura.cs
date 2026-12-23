@@ -161,6 +161,48 @@ internal static class ProveCaricoApertura
         #endregion
 
         ProvaRisultante(esito);
+        ProvaMomenti(esito);
+    }
+
+    #endregion
+
+    #region Prova dei momenti e dei centri di pressione delle semiali
+
+    /// <summary>Momenti di striscia, centro di pressione di ogni semiala e casi in cui non c'e.</summary>
+    private static void ProvaMomenti(Esito esito)
+    {
+        Punto3D polo = new(2.0, 0.0, 0.1);
+
+        /* Una forza nota in un punto noto: il momento attorno al polo e r x F, per definizione. */
+        StazioneCarico Striscia(double x, double y, double cz)
+        {
+            Vettore3D forza = new(0.02, 0.01, cz);
+            return new StazioneCarico(y, cz, 0.01, 1, x, 0.3, 1.0, 1.0, 0.02, forza, new Vettore3D(x - polo.X, y - polo.Y, 0.3 - polo.Z).Vettoriale(forza));
+        }
+
+        /* Alettoni deflessi: destra piu carica verso l'estremita, sinistra scarica fuori. */
+        RisultatoCaricoApertura ala = new(0.5, [Striscia(2.5, -3.0, 0.1), Striscia(2.3, -1.0, 0.4), Striscia(2.3, 1.0, 0.5), Striscia(2.5, 3.0, 1.0)], 1.0);
+        Punto3D? destra = ala.Semiala(destra: true).CentroPressione(polo), sinistra = ala.Semiala(destra: false).CentroPressione(polo);
+        esito.Verifica("CP semiala destra: baricentro del suo carico", destra is { } d && Math.Abs(d.Y - 3.5 / 1.5) < 1e-9 && Math.Abs(d.X - (2.3 * 0.5 + 2.5 * 1.0) / 1.5) < 1e-9, $"{destra}");
+        esito.Verifica("CP semiala sinistra: dal suo carico, non lo specchio della destra", sinistra is { } s && Math.Abs(s.Y + 0.7 / 0.5) < 1e-9 && Math.Abs(s.X - (2.5 * 0.1 + 2.3 * 0.4) / 0.5) < 1e-9, $"{sinistra}");
+
+        RisultatoCaricoApertura rovescia = new(0.0, [Striscia(2.5, -3.0, -0.4), Striscia(2.3, -1.0, 0.5)], 1.0);
+        esito.Verifica("semiala meta in su e meta in giu: il CP cade fuori dalla semiala", rovescia.CentroPressione(polo) is { Y: > 0.0 }, $"{rovescia.CentroPressione(polo)}");
+        esito.Verifica("carichi che si annullano: nessun CP", new RisultatoCaricoApertura(0.0, [Striscia(2.5, -3.0, -0.5), Striscia(2.3, -1.0, 0.5)], 1.0).CentroPressione(polo) is null, "null");
+
+        Vettore3D intero = ala.Momento(700)!.Value, somma = ala.Semiala(true).Momento(700)!.Value + ala.Semiala(false).Momento(700)!.Value;
+        esito.Verifica("somma dei momenti delle semiali = momento dell'ala", (intero - somma).Modulo < 1e-9, $"{intero.X:0.0} N m di rollio");
+
+        /* Riga vera del 23 dic 2026 (.lod, foglio 1, striscia di estremita destra, polo in X 2.836): corda = 0.0392 / 0.14 = 0.28.
+           Il momento di rollio deve essere y Fz - z Fy. */
+        RisultatoCaricoApertura letto = LettoreUscitaVspAero.Leggi("AIRCODE;CL;0.465\nAIRCODE;LOAD;6.96;1.17716;-0.07646;1;3.10435;-0.00985;0.14;0.0392;-0.05466;-0.13868;0.36544;1.17024;29.12337;-0.30186;3.51078")!;
+        double atteso = (6.96 * 1.17024 + 0.00985 * 0.36544) * 0.0392;
+        esito.Verifica("lettura: il momento di striscia e riferito alla sua corda", Math.Abs(letto.Momento(1.0)!.Value.X / atteso - 1.0) < 0.005, $"{letto.Momento(1.0)!.Value.X:0.0000} e {atteso:0.0000} m3");
+        esito.Verifica("uscita senza cmx, cmy, cmz: niente momento ne CP",
+            LettoreUscitaVspAero.Leggi("AIRCODE;CL;0.5\nAIRCODE;LOAD;4.163;0.115;0.001;1;3.6;-0.01;0.109;0.0231;0.012;0.01;0;0.115")! is var senza && senza.Momento(700) is null && senza.CentroPressione(polo) is null, "null");
+
+        RisultatoCaricoApertura larga = new(0.5, [Striscia(2.3, 0.45, 0.5), Striscia(2.3, 1.4, 0.5)], 1.0);
+        esito.Verifica("larghezze vere: momento conservato", (larga.ConLarghezzeVere(0.0, false, _ => 1.0).Momento(700)!.Value - larga.Momento(700)!.Value).Modulo < 1e-9, "uguale");
     }
 
     #endregion

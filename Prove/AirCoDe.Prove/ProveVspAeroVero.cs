@@ -16,7 +16,8 @@ namespace AirCoDe.Prove;
 /// </remarks>
 internal static class ProveVspAeroVero
 {
-    public static void Esegui(Esito esito, string openVsp, string lavoro, string profilo)
+    /// <remarks>Input: cartella di OpenVSP, cartella di lavoro, file di un profilo, sigla del solo caso da calcolare (a, b, c; null = tutti).</remarks>
+    public static void Esegui(Esito esito, string openVsp, string lavoro, string profilo, string? soloCaso = null)
     {
         SuperficieMobile Mobile(string nome, TipoSuperficieMobile tipo, double inizio, double larghezza, double gradi)
             => new(nome, tipo, inizio, larghezza, 0.75, 0.75, 0.015, gradi);
@@ -34,6 +35,8 @@ internal static class ProveVspAeroVero
 
         void Caso(string nome, string sigla, IReadOnlyList<DefinizioneAla> superfici, params int[] numeriStrisce)
         {
+            if (soloCaso is not null && soloCaso != sigla)
+                return;
             Esito.Titolo(nome);
             List<(RisultatoCaricoApertura Grezzo, RisultatoCaricoApertura Corretto)> ali = [], code = [];
             foreach (int strisce in numeriStrisce)
@@ -57,6 +60,19 @@ internal static class ProveVspAeroVero
                 double prima = parti.Sum(parte => parte.Forze(pressioneDinamica)!.Value.Portanza), dopo = corrette.Sum(parte => parte.Forze(pressioneDinamica)!.Value.Portanza);
                 esito.Verifica("  forze conservate dalla correzione, nessuna striscia troncata", Math.Abs(prima - dopo) < 1e-6 && troncate == 0, $"L {dopo:0.0} N, troncate {troncate}");
                 esito.Verifica("  somma delle strisce = CLtot", Math.Abs(dopo / (pressioneDinamica * superficieAla) / risultato.CL - 1) < 0.01, $"{dopo / (pressioneDinamica * superficieAla):0.0000} e {risultato.CL:0.0000}");
+
+                /* I momenti delle strisce, superficie per superficie, devono dare quelli del .polar (attorno allo stesso polo). */
+                Vettore3D? momento = parti.Aggregate((Vettore3D?)new Vettore3D(0, 0, 0), (somma, parte) => somma + parte.Momento(1.0));
+                CoefficientiVspAero? coefficienti = polare is null ? null : LettorePolareVspAero.Leggi(polare);
+                double corda = superficieAla / CaratteristicheAla.Calcola(superfici[0]).Apertura, apertura = CaratteristicheAla.Calcola(superfici[0]).Apertura;
+                Vettore3D cm = momento is { } m ? new(m.X / (superficieAla * apertura), m.Y / (superficieAla * corda), m.Z / (superficieAla * apertura)) : default;
+                esito.Verifica("  somma dei momenti delle superfici = CMx, CMy, CMz del .polar", momento is not null && coefficienti is { CmX: double cmX, CmZ: double cmZ }
+                    && Math.Abs(cm.X - cmX) < 5e-5 && Math.Abs(cm.Y - coefficienti.Cm) < 5e-4 && Math.Abs(cm.Z - cmZ) < 5e-5,
+                    $"({cm.X:0.00000}, {cm.Y:0.00000}, {cm.Z:0.00000}) e ({coefficienti?.CmX:0.00000}, {coefficienti?.Cm:0.00000}, {coefficienti?.CmZ:0.00000})");
+                Punto3D? destra = parti[0].Semiala(true).CentroPressione(volo.PoloMomenti), sinistra = parti[0].Semiala(false).CentroPressione(volo.PoloMomenti);
+                bool simmetrico = superfici[0].Mobili.All(mobile => mobile.Tipo != TipoSuperficieMobile.Aileron || mobile.DeflessioneGradi == 0.0);
+                esito.Verifica(simmetrico ? "  CP delle semiali simmetrici ad alettone zero" : "  CP delle semiali diversi con gli alettoni deflessi",
+                    destra is { } d && sinistra is { } s && Math.Abs(d.Y + s.Y) < 0.02 == simmetrico, $"destra ({destra?.X:0.000}, {destra?.Y:0.000}), sinistra ({sinistra?.X:0.000}, {sinistra?.Y:0.000}) m");
                 ali.Add((parti[0], corrette[0]));
                 code.Add((parti[1], corrette[1]));
             }
