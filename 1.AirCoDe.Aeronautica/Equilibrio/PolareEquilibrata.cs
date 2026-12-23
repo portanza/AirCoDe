@@ -146,6 +146,6 @@ public sealed record PolareEquilibrata(
 
     /// <summary>Riassunto leggibile, mostrato da Grasshopper.</summary>
     public override string ToString()
-        => $"Trimmed polar fit on {NumeroPunti} points (CL {CLMinimo:0.###} - {CLMassimo:0.###}): CD = {C0:0.000000} {C1:+0.000000;-0.000000} CL {C2:+0.000000;-0.000000} CL^2; "
-           + $"CDmin {CDmin:0.000000} at CL {CLResistenzaMinima:0.####}, k {K:0.000000}, rms {ScartoQuadraticoMedio:0.0e+0}";
+        => FormattableString.Invariant($"Trimmed polar fit on {NumeroPunti} points (CL {CLMinimo:0.###} - {CLMassimo:0.###}): CD = {C0:0.000000} {C1:+0.000000;-0.000000} CL {C2:+0.000000;-0.000000} CL^2; ")
+           + FormattableString.Invariant($"CDmin {CDmin:0.000000} at CL {CLResistenzaMinima:0.####}, k {K:0.000000}, rms {ScartoQuadraticoMedio:0.0e+0}");
 }

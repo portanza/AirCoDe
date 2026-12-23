@@ -122,9 +122,9 @@ public sealed record PlanataEquilibrata(
 
     /// <summary>Riassunto leggibile, mostrato da Grasshopper.</summary>
     public override string ToString()
-        => $"Glide trim: {Curva.Ammissibili.Count}/{Curva.Punti.Count} admissible, m {Massa:0.#} kg, rho {Densita:0.#####} kg/m3"
-           + (EfficienzaMassima is PuntoPlanata ottimoEfficienza ? $", E max {ottimoEfficienza.Efficienza:0.##} at {ottimoEfficienza.VelocitaVera * 3.6:0.#} km/h" : "")
-           + (DiscesaMinima is PuntoPlanata ottimoDiscesa ? $", min sink {ottimoDiscesa.VelocitaDiscesa:0.###} m/s at {ottimoDiscesa.VelocitaVera * 3.6:0.#} km/h" : "");
+        => FormattableString.Invariant($"Glide trim: {Curva.Ammissibili.Count}/{Curva.Punti.Count} admissible, m {Massa:0.#} kg, rho {Densita:0.#####} kg/m3")
+           + (EfficienzaMassima is PuntoPlanata ottimoEfficienza ? FormattableString.Invariant($", E max {ottimoEfficienza.Efficienza:0.##} at {ottimoEfficienza.VelocitaVera * 3.6:0.#} km/h") : "")
+           + (DiscesaMinima is PuntoPlanata ottimoDiscesa ? FormattableString.Invariant($", min sink {ottimoDiscesa.VelocitaDiscesa:0.###} m/s at {ottimoDiscesa.VelocitaVera * 3.6:0.#} km/h") : "");
 
     #endregion
 }

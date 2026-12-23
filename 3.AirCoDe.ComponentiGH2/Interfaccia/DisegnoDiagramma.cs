@@ -22,17 +22,19 @@ public sealed class DisegnoDiagramma
     private const float MargineDestro = 24;
     private const float MargineAlto = 56;
     private const float MargineBasso = 52;
-    private const float RaggioPunto = 4.5f;
+    private const float RaggioPunto = 5;
+    private const float RaggioCalcolato = 2.2f;
+    private const float RaggioEsercizio = 6;
     private const float DistanzaAggancio = 12;
 
     private static readonly Color Sfondo = Colors.White;
     private static readonly Color ColoreGriglia = Color.FromArgb(232, 232, 232);
     private static readonly Color ColoreAssi = Color.FromArgb(60, 60, 60);
     private static readonly Color ColoreTesto = Color.FromArgb(30, 30, 30);
-    private static readonly Color ColoreNotevole = Color.FromArgb(20, 20, 20);
+
     private static readonly Color ColoreEsercizio = Color.FromArgb(220, 30, 30);
     private static readonly Color ColoreAvviso = Color.FromArgb(230, 60, 0);
-    private static readonly Color ColorePuntiCalcolati = Color.FromArgb(130, 40, 170);
+    private static readonly Color ColorePuntiCalcolati = Color.FromArgb(185, 150, 205);
 
     private static readonly Font Carattere = new(FontFamilies.Sans, 9);
     private static readonly Font CarattereTitolo = new(FontFamilies.Sans, 11, FontStyle.Bold);
@@ -62,6 +64,7 @@ public sealed class DisegnoDiagramma
         set
         {
             _diagramma = value;
+            _etichette = null;
             DisponiLegenda();
         }
     }
@@ -74,6 +77,7 @@ public sealed class DisegnoDiagramma
         {
             if (_dimensioni == value) return;
             _dimensioni = value;
+            _etichette = null;
             DisponiLegenda();
         }
     }
@@ -94,6 +98,7 @@ public sealed class DisegnoDiagramma
     public void AdattaVista(bool soloCalcolati = false)
     {
         if (_diagramma is null) return;
+        _etichette = null;
 
         bool riduci = soloCalcolati && _diagramma.Serie.Any(serie => serie.Ruolo == RuoloSerie.FuoriCampo);
         IEnumerable<PuntoDiagramma> tutti = _diagramma.Serie
@@ -117,6 +122,7 @@ public sealed class DisegnoDiagramma
     /// <summary>Zoom attorno a un punto del disegno, che resta fermo; si puo limitare a un solo asse.</summary>
     public void Zoom(PointF centro, double fattore, bool soloX, bool soloY)
     {
+        _etichette = null;
         (double centroX, double centroY) = ADati(centro);
         if (!soloY)
             (_xMinimo, _xMassimo) = (centroX + (_xMinimo - centroX) * fattore, centroX + (_xMassimo - centroX) * fattore);
@@ -127,6 +133,7 @@ public sealed class DisegnoDiagramma
     /// <summary>Sposta la vista: il dato che stava in <paramref name="partenza"/> va in <paramref name="arrivo"/>.</summary>
     public void Sposta(PointF partenza, PointF arrivo)
     {
+        _etichette = null;
         (double xPartenza, double yPartenza) = ADati(partenza);
         (double xArrivo, double yArrivo) = ADati(arrivo);
         (_xMinimo, _xMassimo) = (_xMinimo - (xArrivo - xPartenza), _xMassimo - (xArrivo - xPartenza));
@@ -185,14 +192,11 @@ public sealed class DisegnoDiagramma
 
         DisegnaGrigliaEAssi(grafica);
 
-
         foreach (SerieDiagramma serie in _diagramma.Serie)
             DisegnaSerie(grafica, serie);
-        List<RectangleF> nomi = [];
-        foreach (PuntoNotevoleDiagramma notevole in _diagramma.PuntiNotevoli)
-            DisegnaNotevole(grafica, notevole, nomi);
         if (_diagramma.PuntoEsercizio is PuntoDiagramma esercizio)
             DisegnaEsercizio(grafica, esercizio);
+        DisegnaNotevoli(grafica);
 
         DisegnaTitoloELegenda(grafica);
         if (avviso) DisegnaAvviso(grafica);
@@ -244,7 +248,7 @@ public sealed class DisegnoDiagramma
 
     #region Curve e punti calcolati, tagliati al bordo del grafico
 
-    /// <summary>Spezzata della serie, con colore e tratto del suo ruolo; i punti calcolati come cerchietti.</summary>
+    /// <summary>Spezzata della serie, con colore e tratto del suo ruolo; i punti calcolati come puntini.</summary>
     private void DisegnaSerie(Graphics grafica, SerieDiagramma serie)
     {
         if (serie.Ruolo == RuoloSerie.PuntiCalcolati)
@@ -254,7 +258,7 @@ public sealed class DisegnoDiagramma
                 if (!double.IsFinite(punto.X) || !double.IsFinite(punto.Y)) continue;
                 PointF posizione = ASchermo(punto.X, punto.Y);
                 if (!Visibile(posizione)) continue;
-                grafica.DrawEllipse(ColorePuntiCalcolati, posizione.X - 3.5f, posizione.Y - 3.5f, 7, 7);
+                grafica.FillEllipse(ColorePuntiCalcolati, posizione.X - RaggioCalcolato, posizione.Y - RaggioCalcolato, 2 * RaggioCalcolato, 2 * RaggioCalcolato);
             }
             return;
         }
@@ -265,7 +269,7 @@ public sealed class DisegnoDiagramma
             PuntoDiagramma precedente = serie.Punti[i - 1], successivo = serie.Punti[i];
             if (!double.IsFinite(precedente.Y) || !double.IsFinite(successivo.Y)) continue;
             PointF inizio = ASchermo(precedente.X, precedente.Y), fine = ASchermo(successivo.X, successivo.Y);
-            if (Taglia(ref inizio, ref fine)) grafica.DrawLine(penna, inizio, fine);
+            if (Taglia(AreaGrafico, ref inizio, ref fine)) grafica.DrawLine(penna, inizio, fine);
         }
     }
 
@@ -276,10 +280,9 @@ public sealed class DisegnoDiagramma
         return posizione.X >= area.Left - 1 && posizione.X <= area.Right + 1 && posizione.Y >= area.Top - 1 && posizione.Y <= area.Bottom + 1;
     }
 
-    /// <summary>Accorcia il segmento alla parte dentro il grafico (Liang-Barsky); false se e tutto fuori.</summary>
-    private bool Taglia(ref PointF inizio, ref PointF fine)
+    /// <summary>Accorcia il segmento alla parte dentro il rettangolo (Liang-Barsky); false se e tutto fuori.</summary>
+    private static bool Taglia(RectangleF area, ref PointF inizio, ref PointF fine)
     {
-        RectangleF area = AreaGrafico;
         double differenzaX = fine.X - inizio.X, differenzaY = fine.Y - inizio.Y, parametroInizio = 0.0, parametroFine = 1.0;
         /* Ogni bordo restringe il tratto visibile: direzione negativa = il segmento entra, positiva = esce. */
         foreach ((double direzione, double distanza) in new[] { (-differenzaX, (double)inizio.X - area.Left), (differenzaX, (double)area.Right - inizio.X), (-differenzaY, (double)inizio.Y - area.Top), (differenzaY, (double)area.Bottom - inizio.Y) })
@@ -300,32 +303,184 @@ public sealed class DisegnoDiagramma
 
     #endregion
 
-    #region Punti notevoli e punto di lavoro
+    #region Etichette dei punti notevoli: colore, posto libero e linea di richiamo
 
-    /// <summary>Pallino nero con il nome accanto, nel primo posto libero dai nomi gia scritti e dentro il riquadro.</summary>
-    private void DisegnaNotevole(Graphics grafica, PuntoNotevoleDiagramma notevole, List<RectangleF> nomi)
+    /// <summary>Etichetta di uno o piu punti notevoli coincidenti: testo, punto indicato, riquadro del testo e colore.</summary>
+    private readonly record struct EtichettaNotevole(string Testo, PointF Punto, RectangleF Riquadro, Color Colore)
     {
-        PointF posizione = ASchermo(notevole.Punto.X, notevole.Punto.Y);
-        if (!Visibile(posizione)) return;
-        grafica.FillEllipse(ColoreNotevole, posizione.X - RaggioPunto, posizione.Y - RaggioPunto, 2 * RaggioPunto, 2 * RaggioPunto);
-
-        SizeF misura = grafica.MeasureString(Carattere, notevole.Nome);
-        float destra = posizione.X + 7, sinistra = posizione.X - 7 - misura.Width, sopra = posizione.Y - 16, sotto = posizione.Y + 3;
-        RectangleF[] posti = [.. new[] { new PointF(destra, sopra), new(destra, sotto), new(sinistra, sopra), new(sinistra, sotto), new(destra, sopra - 15), new(destra, sotto + 15), new(sinistra, sopra - 15), new(sinistra, sotto + 15) }
-            .Select(angolo => new RectangleF(angolo, misura)).Where(posto => posto.Left >= 2 && posto.Right <= Larghezza - 2)];
-        RectangleF scelto = posti.Where(posto => !nomi.Any(nome => nome.Intersects(posto))).Append(posti.Length > 0 ? posti[0] : new RectangleF(new PointF(destra, sopra), misura)).First();
-        nomi.Add(scelto);
-        grafica.DrawText(Carattere, ColoreNotevole, scelto.X, scelto.Y, notevole.Nome);
+        /// <summary>Punto del riquadro piu vicino al punto indicato: li arriva la linea di richiamo.</summary>
+        public PointF Attacco => new(Math.Clamp(Punto.X, Riquadro.Left, Riquadro.Right), Math.Clamp(Punto.Y, Riquadro.Top, Riquadro.Bottom));
     }
+
+    /* Etichette gia disposte; null = da ricalcolare perche sono cambiati i dati, le dimensioni o la vista. */
+    private List<EtichettaNotevole>? _etichette;
+
+    /// <summary>Pallini dei punti notevoli, ognuno unito alla sua etichetta da una linea dello stesso colore.</summary>
+    /// <remarks>Prima tutte le linee, poi i pallini, poi i testi: nessuna linea copre un pallino o un nome.</remarks>
+    private void DisegnaNotevoli(Graphics grafica)
+    {
+        _etichette ??= DisponiEtichette();
+
+        foreach (EtichettaNotevole etichetta in _etichette)
+            grafica.DrawLine(etichetta.Colore, etichetta.Punto, etichetta.Attacco);
+
+        foreach (EtichettaNotevole etichetta in _etichette)
+        {
+            /* Bordo bianco: il pallino si stacca dalla curva e dai punti calcolati. */
+            const float raggioBordo = RaggioPunto + 1.5f;
+            grafica.FillEllipse(Sfondo, etichetta.Punto.X - raggioBordo, etichetta.Punto.Y - raggioBordo, 2 * raggioBordo, 2 * raggioBordo);
+            grafica.FillEllipse(etichetta.Colore, etichetta.Punto.X - RaggioPunto, etichetta.Punto.Y - RaggioPunto, 2 * RaggioPunto, 2 * RaggioPunto);
+        }
+
+        foreach (EtichettaNotevole etichetta in _etichette)
+        {
+            grafica.FillRectangle(Sfondo, etichetta.Riquadro);
+            grafica.DrawRectangle(etichetta.Colore, etichetta.Riquadro);
+            grafica.DrawText(Carattere, etichetta.Colore, etichetta.Riquadro.X + 4, etichetta.Riquadro.Y + 1, etichetta.Testo);
+        }
+    }
+
+    /// <summary>Sceglie il posto di ogni etichetta: dentro il grafico e, se si puo, lontano da curve, pallini e altre etichette.</summary>
+    /// <remarks>
+    /// Output: una etichetta per ogni punto visibile. Punti a meno di 3 pixel fra loro (per esempio CLmax e discesa
+    /// minima, quando la discesa minima cade allo stallo) hanno una etichetta sola con i nomi uniti da "=".
+    /// Per ogni punto si provano 16 direzioni e 5 distanze e si tiene il posto con meno sovrapposizioni.
+    /// </remarks>
+    private List<EtichettaNotevole> DisponiEtichette()
+    {
+        RectangleF area = AreaGrafico;
+        List<(string Testo, PointF Punto)> gruppi = [];
+        foreach (PuntoNotevoleDiagramma notevole in _diagramma!.PuntiNotevoli)
+        {
+            PointF posizione = ASchermo(notevole.Punto.X, notevole.Punto.Y);
+            if (!Visibile(posizione)) continue;
+            int coincidente = gruppi.FindIndex(gruppo => Distanza(gruppo.Punto, posizione) < 3);
+            if (coincidente < 0) gruppi.Add((notevole.Nome, posizione));
+            else gruppi[coincidente] = ($"{gruppi[coincidente].Testo} = {notevole.Nome}", gruppi[coincidente].Punto);
+        }
+
+        List<PointF> curve = CampioniDelleCurve();
+        PointF? esercizio = _diagramma.PuntoEsercizio is PuntoDiagramma lavoro ? ASchermo(lavoro.X, lavoro.Y) : null;
+
+        List<EtichettaNotevole> disposte = [];
+        foreach ((string testo, PointF punto) in gruppi)
+        {
+            SizeF misura = Carattere.MeasureString(testo);
+            /* La misura fatta senza la superficie di disegno e un po scarsa: il 6% in piu tiene il testo nel riquadro. */
+            SizeF riquadro = new(misura.Width * 1.06f + 8, misura.Height + 2);
+            EtichettaNotevole migliore = default;
+            float costoMinimo = float.MaxValue;
+
+            foreach (float distanza in new[] { 18f, 30f, 46f, 66f, 90f })
+            {
+                for (int i = 0; i < 16; i++)
+                {
+                    double direzione = Math.PI * (i + 0.5) / 8.0;
+                    float coseno = (float)Math.Cos(direzione), seno = (float)Math.Sin(direzione);
+                    /* Il riquadro si appoggia dalla parte opposta al punto, poi rientra nel grafico. */
+                    float sinistra = punto.X + coseno * distanza - (coseno < 0 ? riquadro.Width : 0);
+                    float alto = punto.Y + seno * distanza - (seno < 0 ? riquadro.Height : 0);
+                    sinistra = Math.Clamp(sinistra, area.Left + 3, Math.Max(area.Left + 3, area.Right - riquadro.Width - 3));
+                    alto = Math.Clamp(alto, area.Top + 3, Math.Max(area.Top + 3, area.Bottom - riquadro.Height - 3));
+
+                    EtichettaNotevole candidata = new(testo, punto, new RectangleF(sinistra, alto, riquadro.Width, riquadro.Height), ColoreDi(testo));
+                    float costo = distanza + Sovrapposizioni(candidata, disposte, gruppi, curve, esercizio);
+                    if (costo < costoMinimo)
+                        (costoMinimo, migliore) = (costo, candidata);
+                }
+            }
+            disposte.Add(migliore);
+        }
+        return disposte;
+    }
+
+    /// <summary>Costo delle sovrapposizioni di una etichetta: 0 se il posto e libero, grande se copre nomi o pallini.</summary>
+    private static float Sovrapposizioni(EtichettaNotevole candidata, List<EtichettaNotevole> disposte,
+        List<(string Testo, PointF Punto)> gruppi, List<PointF> curve, PointF? esercizio)
+    {
+        RectangleF ingombro = Allargato(candidata.Riquadro, 3);
+        float costo = 0;
+
+        foreach (EtichettaNotevole altra in disposte)
+        {
+            if (ingombro.Intersects(altra.Riquadro)) costo += 2000;
+            if (Attraversa(candidata.Punto, candidata.Attacco, altra.Riquadro)) costo += 800;
+            if (Attraversa(altra.Punto, altra.Attacco, ingombro)) costo += 800;
+        }
+
+        RectangleF ingombroPallini = Allargato(candidata.Riquadro, RaggioPunto + 3);
+        foreach ((_, PointF punto) in gruppi)
+        {
+            if (ingombroPallini.Contains(punto)) costo += 1000;
+            /* La linea che passa su un altro pallino farebbe credere che il nome sia il suo. */
+            if (punto != candidata.Punto && Attraversa(candidata.Punto, candidata.Attacco, IntornoDi(punto, RaggioPunto + 2))) costo += 600;
+        }
+
+        if (esercizio is PointF lavoro)
+        {
+            if (Allargato(candidata.Riquadro, RaggioEsercizio + 5).Contains(lavoro)) costo += 1000;
+            if (Attraversa(candidata.Punto, candidata.Attacco, IntornoDi(lavoro, RaggioEsercizio + 3))) costo += 300;
+        }
+
+        /* Coprire una curva e ammesso solo se non c'e di meglio: ogni campione coperto pesa poco. */
+        return costo + 12 * curve.Count(ingombro.Contains);
+    }
+
+    /// <summary>Punti delle curve visibili sullo schermo, uno ogni 5 pixel circa.</summary>
+    private List<PointF> CampioniDelleCurve()
+    {
+        List<PointF> campioni = [];
+        foreach (SerieDiagramma serie in _diagramma!.Serie)
+        {
+            for (int i = 1; i < serie.Punti.Count; i++)
+            {
+                PointF inizio = ASchermo(serie.Punti[i - 1].X, serie.Punti[i - 1].Y), fine = ASchermo(serie.Punti[i].X, serie.Punti[i].Y);
+                if (!float.IsFinite(inizio.X + inizio.Y + fine.X + fine.Y) || !Taglia(AreaGrafico, ref inizio, ref fine)) continue;
+                /* Curve fitte: i tratti piu corti di 5 pixel si contano una volta sola. */
+                if (campioni.Count > 0 && Distanza(campioni[^1], fine) < 5) continue;
+                int passi = Math.Max(1, (int)(Distanza(inizio, fine) / 5));
+                for (int passo = 1; passo <= passi; passo++)
+                    campioni.Add(new PointF(inizio.X + (fine.X - inizio.X) * passo / passi, inizio.Y + (fine.Y - inizio.Y) * passo / passi));
+            }
+        }
+        return campioni;
+    }
+
+    /// <summary>Colore di un punto notevole, uguale in tutti i diagrammi per lo stesso significato.</summary>
+    private static Color ColoreDi(string nome) => nome switch
+    {
+        _ when nome.Contains("Emax") => Color.FromArgb(0, 120, 120),
+        _ when nome.Contains("CL^0.5") => Color.FromArgb(110, 95, 0),
+        _ when nome.Contains("CLmax") || nome.Contains("VS1") => Color.FromArgb(140, 60, 20),
+        _ when nome.Contains("CL^1.5") || nome.Contains("Min sink") || nome.Contains("Min power") => Color.FromArgb(190, 0, 120),
+        _ => Color.FromArgb(40, 40, 40),
+    };
+
+    /// <summary>Distanza fra due punti dello schermo [pixel].</summary>
+    private static float Distanza(PointF primo, PointF secondo) =>
+        MathF.Sqrt((primo.X - secondo.X) * (primo.X - secondo.X) + (primo.Y - secondo.Y) * (primo.Y - secondo.Y));
+
+    /// <summary>Vero se il segmento passa dentro il rettangolo.</summary>
+    private static bool Attraversa(PointF inizio, PointF fine, RectangleF rettangolo) => Taglia(rettangolo, ref inizio, ref fine);
+
+    /// <summary>Rettangolo con un margine in piu su ogni lato.</summary>
+    private static RectangleF Allargato(RectangleF rettangolo, float margine) =>
+        new(rettangolo.X - margine, rettangolo.Y - margine, rettangolo.Width + 2 * margine, rettangolo.Height + 2 * margine);
+
+    /// <summary>Quadrato centrato su un punto.</summary>
+    private static RectangleF IntornoDi(PointF centro, float raggio) => new(centro.X - raggio, centro.Y - raggio, 2 * raggio, 2 * raggio);
+
+    #endregion
+
+    #region Punto di lavoro
 
     /// <summary>Punto di lavoro: cerchio rosso pieno con anello, piu grande dei punti notevoli.</summary>
     private void DisegnaEsercizio(Graphics grafica, PuntoDiagramma esercizio)
     {
         PointF posizione = ASchermo(esercizio.X, esercizio.Y);
         if (!Visibile(posizione)) return;
-        const float raggio = 6;
-        grafica.FillEllipse(ColoreEsercizio, posizione.X - raggio, posizione.Y - raggio, 2 * raggio, 2 * raggio);
-        grafica.DrawEllipse(ColoreEsercizio, posizione.X - raggio - 3, posizione.Y - raggio - 3, 2 * raggio + 6, 2 * raggio + 6);
+        grafica.FillEllipse(ColoreEsercizio, posizione.X - RaggioEsercizio, posizione.Y - RaggioEsercizio, 2 * RaggioEsercizio, 2 * RaggioEsercizio);
+        grafica.DrawEllipse(ColoreEsercizio, posizione.X - RaggioEsercizio - 3, posizione.Y - RaggioEsercizio - 3, 2 * RaggioEsercizio + 6, 2 * RaggioEsercizio + 6);
     }
 
     #endregion
@@ -346,7 +501,7 @@ public sealed class DisegnoDiagramma
             }
             else if (serie.Ruolo == RuoloSerie.PuntiCalcolati)
             {
-                grafica.DrawEllipse(ColorePuntiCalcolati, posizione.X + 7.5f, posizione.Y + 3.5f, 7, 7);
+                grafica.FillEllipse(ColorePuntiCalcolati, posizione.X + 11 - RaggioCalcolato, posizione.Y + 7 - RaggioCalcolato, 2 * RaggioCalcolato, 2 * RaggioCalcolato);
             }
             else
             {

@@ -25,7 +25,7 @@ public enum RuoloSerie
     Riferimento,
 
     /// <summary>
-    /// Punti calcolati uno per uno, senza linea (cerchietti viola): per esempio le planate in trim
+    /// Punti calcolati uno per uno, senza linea (puntini viola chiaro): per esempio le planate in trim
     /// disegnate sopra la polare interpolata, per vedere quanto l'interpolazione le segue.
     /// </summary>
     PuntiCalcolati,
@@ -46,7 +46,7 @@ public readonly record struct PuntoDiagramma(double X, double Y, string Descrizi
 /// <summary>Una curva del diagramma: spezzata per i punti nell'ordine dato.</summary>
 public sealed record SerieDiagramma(string Nome, RuoloSerie Ruolo, IReadOnlyList<PuntoDiagramma> Punti);
 
-/// <summary>Punto notevole: pallino con il nome accanto.</summary>
+/// <summary>Punto notevole: pallino colorato, unito al suo nome da una linea.</summary>
 public sealed record PuntoNotevoleDiagramma(string Nome, PuntoDiagramma Punto);
 
 /// <summary>
