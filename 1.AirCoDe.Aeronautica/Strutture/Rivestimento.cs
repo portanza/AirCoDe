@@ -24,6 +24,9 @@ public sealed record Rivestimento(
     /* Il materiale, se il rivestimento e dato con materiale e spessore. */
     Strutture.Materiale? DatiMateriale = null)
 {
+    /// <summary>Spessore [m]: massa per unita di superficie diviso densita del materiale; 0 se il materiale non c'e.</summary>
+    public double Spessore => DatiMateriale is { Densita: > 0.0 } materiale ? MassaAreale / materiale.Densita : 0.0;
+
     #region Controllo dei dati del rivestimento
 
     /// <summary>Elenca i problemi del rivestimento.</summary>

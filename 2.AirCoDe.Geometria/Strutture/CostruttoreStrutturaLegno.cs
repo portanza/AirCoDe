@@ -30,7 +30,11 @@ public sealed record ParametriCentine(
 /// Un pezzo della struttura: i suoi dati di massa, la sua geometria (metri, terna Rhino), il materiale, se noto, e il nome
 /// della superficie mobile che lo porta con se (null se e fisso).
 /// </summary>
-public sealed record PezzoStrutturale(ElementoMassa Dati, IReadOnlyList<Brep> Geometria, Materiale? Materiale = null, string? SuperficieMobile = null);
+public sealed record PezzoStrutturale(ElementoMassa Dati, IReadOnlyList<Brep> Geometria, Materiale? Materiale = null, string? SuperficieMobile = null)
+{
+    /// <summary>Spessore da dare ai rivestimenti rigidi [m]; 0 = resta la superficie (tela, film).</summary>
+    internal double Spessore { get; init; }
+}
 
 /// <summary>
 /// Struttura di un'ala: pezzi per tipo e controlli di gioco.
@@ -164,6 +168,8 @@ public static class CostruttoreStrutturaLegno
         PezziDivisi pezziCentine = Centine(stazioni, StazioneMobile, centine, assi, divisori, tolleranza, diagnostica);
         PezziDivisi pezziLongheroni = Divisi(Longheroni(assi, diagnostica), divisori, diagnostica);
         PezziDivisi pezziRivestimenti = Divisi(Rivestimenti(rivestimenti, alaMetri, corde, profiliChiusi, tolleranza, diagnostica), divisori, diagnostica);
+        pezziRivestimenti = new([.. pezziRivestimenti.Fissi.Select(pezzo => ConSpessore(pezzo, tolleranza, diagnostica))],
+            [.. pezziRivestimenti.Mobili.Select(mobile => (ConSpessore(mobile.Pezzo, tolleranza, diagnostica), mobile.Divisore))]);
         List<GiocoLongherone> giochi = Giochi(stazioni, assi, giocoMinimo, tolleranza);
 
         /* La semiala sinistra e lo specchio della destra: per l'alettone, che di la va al contrario, si specchia
@@ -925,10 +931,46 @@ public static class CostruttoreStrutturaLegno
 
             ElementoMassa? dati = MassaPezzo.DaSuperfici(rivestimento.Nome, "Skin", rivestimento.Materiale, rivestimento.MassaAreale, superfici, diagnostica);
             if (dati is not null)
-                pezzi.Add(new PezzoStrutturale(dati, superfici, rivestimento.DatiMateriale));
+                pezzi.Add(new PezzoStrutturale(dati, superfici, rivestimento.DatiMateriale) { Spessore = rivestimento.EstensioneCorda < 1.0 ? rivestimento.Spessore : 0.0 });
         }
 
         return pezzi;
+    }
+
+    /// <summary>
+    /// Un rivestimento rigido, come il compensato del D-box, da superficie a solido chiuso.
+    /// </summary>
+    /// <remarks>
+    /// Input: pezzo con la geometria del contorno esterno e il suo spessore. Output: lo stesso pezzo con lo spessore verso
+    /// l'interno dell'ala, quindi il profilo non cambia; massa e baricentro restano quelli gia calcolati sull'area. Se il
+    /// solido non riesce resta la superficie, e lo si dice.
+    /// </remarks>
+    private static PezzoStrutturale ConSpessore(PezzoStrutturale pezzo, double tolleranza, IDiagnostica diagnostica)
+    {
+        if (!(pezzo.Spessore > 0.0))
+            return pezzo;
+
+        /* La tolleranza dei solidi e molto piu fine di quanto serva qui: un decimo dello spessore non si vede. */
+        double tolleranzaSpessore = Math.Max(tolleranza, 0.1 * pezzo.Spessore);
+        List<Brep> solidi = [];
+        foreach (Brep superficie in pezzo.Geometria)
+        {
+            /* Il lato interno e quello che non allarga l'ingombro della superficie. */
+            double ingombro = superficie.GetBoundingBox(true).Diagonal.Length;
+            Brep? solido = new[] { -pezzo.Spessore, pezzo.Spessore }
+                .Select(distanza => Brep.CreateOffsetBrep(superficie, distanza, true, true, tolleranzaSpessore, out _, out _) is [{ IsSolid: true, IsValid: true } unico] ? unico : null)
+                .Where(candidato => candidato is not null)
+                .MinBy(candidato => Math.Abs(candidato!.GetBoundingBox(true).Diagonal.Length - ingombro));
+            if (solido is null)
+            {
+                diagnostica.Avviso("Skins", $"{pezzo.Dati.Nome}: lo spessore di {pezzo.Spessore * 1000.0:0.##} mm non e riuscito; resta una superficie. La massa e giusta.");
+                return pezzo;
+            }
+            if (solido.SolidOrientation == BrepSolidOrientation.Inward)
+                solido.Flip();
+            solidi.Add(solido);
+        }
+        return pezzo with { Geometria = solidi };
     }
 
     #endregion
