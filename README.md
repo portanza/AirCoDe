@@ -16,6 +16,8 @@ fa piacere sapere come lo usi e cosa ti servirebbe.
 
 ## Componenti
 
+La [guida ai componenti](docs/guida-componenti.md) spiega a cosa serve ognuno, come calcola e quali ingressi e uscite ha.
+
 | Componente | Sezione | Logica in |
 |---|---|---|
 | Airfoil From File | Draw | `AirCoDe.Geometria.Profili.RicostruttoreProfilo` |
