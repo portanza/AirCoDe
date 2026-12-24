@@ -92,6 +92,30 @@ public abstract class ComponenteAirCoDe : Component
 
     #endregion
 
+    #region Lettura delle liste facoltative
+
+    /// <summary>
+    /// Legge una lista che puo mancare.
+    /// </summary>
+    /// <remarks>
+    /// Input: accesso ai dati e numero dell'ingresso, con Access.Twig. Output: i valori, oppure una lista vuota se
+    /// l'ingresso e vuoto. Grasshopper 2, con un ingresso a lista senza fili e senza valori, non risponde "manca" ma
+    /// cade cercando il primo ramo di un albero vuoto: qui quel caso vale come lista vuota.
+    /// </remarks>
+    protected static T[] LeggiLista<T>(IDataAccess accesso, int ingresso)
+    {
+        try
+        {
+            return accesso.GetItemArray(ingresso, out T[] valori) && valori is not null ? valori : [];
+        }
+        catch (System.IndexOutOfRangeException)
+        {
+            return [];
+        }
+    }
+
+    #endregion
+
     #region Esecuzione delle iterazioni ed errori mostrati sul componente
 
     /// <summary>

@@ -181,7 +181,7 @@ public sealed class FlightAttitudes_Component : ComponenteAirCoDe
         if (!accesso.GetItem(9, out string cartellaLavoro) || string.IsNullOrWhiteSpace(cartellaLavoro))
             cartellaLavoro = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "AirCoDe", "VSPAERO");
         accesso.GetItem(10, out bool esegui);
-        string[] nomi = accesso.GetItemArray(12, out string[] nomiDati) && nomiDati.Length > 0 ? nomiDati : NomiPredefiniti;
+        string[] nomi = LeggiLista<string>(accesso, 12) is { Length: > 0 } nomiDati ? nomiDati : NomiPredefiniti;
         if (nomi.Length != NomiPredefiniti.Length)
         {
             diagnostica.Errore("Slider Names", $"Servono {NomiPredefiniti.Length} nomi, in questo ordine: {string.Join(", ", NomiPredefiniti)}.");

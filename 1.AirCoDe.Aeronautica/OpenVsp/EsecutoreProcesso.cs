@@ -33,6 +33,17 @@ public static class EsecutoreProcesso
 
     #endregion
 
+    #region Chiusura di Rhino
+
+    /// <summary>Vero da quando Rhino comincia a chiudersi: nessun programma deve piu partire.</summary>
+    private static volatile bool _inChiusura;
+
+    /* Iscritto prima di ogni calcolo, quindi chiamato per primo: quando i programmi in corso vengono chiusi, quelli
+       in coda trovano gia il segnale. */
+    static EsecutoreProcesso() => AppDomain.CurrentDomain.ProcessExit += (_, _) => _inChiusura = true;
+
+    #endregion
+
     #region Esecuzione con tempo massimo e annullamento
 
     /// <summary>Esegue il programma e aspetta che finisca, scada il tempo o arrivi l'annullamento.</summary>
@@ -69,6 +80,10 @@ public static class EsecutoreProcesso
         using Process processo = new() { StartInfo = avvio };
         processo.OutputDataReceived += (_, riga) => Raccogli(uscita, riga.Data, fineUscita);
         processo.ErrorDataReceived += (_, riga) => Raccogli(errori, riga.Data, fineErrori);
+
+        /* Rhino si chiude: un calcolo in coda che parte adesso resterebbe acceso da solo. */
+        if (_inChiusura)
+            return new EsitoVspScript(false, -1, $"{Path.GetFileName(eseguibile)} non avviato: Rhino si sta chiudendo.");
 
         try
         {

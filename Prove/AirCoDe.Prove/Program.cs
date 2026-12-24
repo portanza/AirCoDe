@@ -464,6 +464,12 @@ internal static class ProveVspAero
         esito.Verifica("script della polare: uguale muovendo l'equilibratore, che senza sweep invece conta",
             conMosso == script.Testo && senzaSweep.Contains("-3.5"), $"{conMosso.Length} caratteri");
 
+        /* Divisa per deflessione: ogni parte ha i suoi file e il suo angolo, la resistenza parassita e in una sola. */
+        bool Resta(ScriptPolareVspAero parte, string deflessione, string altra) => parte.Testo.Contains($"SetParmVal( deflessione, {deflessione} )") && !parte.Testo.Contains($"SetParmVal( deflessione, {altra} )");
+        esito.Verifica("script della polare: uno per deflessione, con i suoi file", script.Parti.Count == 2 && Resta(script.Parti[0], "-10", "0") && Resta(script.Parti[1], "0", "-10")
+            && script.Parti.Select(parte => parte.PercorsoVsp3).Append(script.PercorsoVsp3).Distinct().Count() == 3 && script.Parti.All(parte => parte.Parti.Count == 0)
+            && script.Parti[0].Testo.Contains("ParasiteDrag") && !script.Parti[1].Testo.Contains("ParasiteDrag"), $"{script.Parti.Count} parti");
+
         string messaggio = "";
         try { ScrittoreScriptVspAero.ScriviPolare(superfici, condizione, -2, 12, 8, [-10, 0], "Sbagliato", cartella); }
         catch (ArgumentException eccezione) { messaggio = eccezione.Message; }

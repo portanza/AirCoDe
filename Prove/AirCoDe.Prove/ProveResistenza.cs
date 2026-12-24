@@ -254,6 +254,32 @@ public static void EseguiVero(Esito esito, string openVsp, string lavoro, string
         return;
     }
 
+    if (caso == "velocita")
+    {
+        /* La polare di FileGH2.ghz: prima uno sweep dopo l'altro in uno script solo, poi divisa. I numeri devono essere gli stessi. */
+        Esito.Titolo("POLARE IN PARALLELO, 5 deflessioni per 8 incidenze");
+        ScriptPolareVspAero intera = ScrittoreScriptVspAero.ScriviPolare(superfici, volo, -2, 12, 8, [-15, -10, -5, 0, 5], null, Path.Combine(lavoro, caso), nomeFile: "p");
+        (PolareVspAero? Polare, double Secondi) Misura(Func<EsitoVspScript> calcola)
+        {
+            Stopwatch cronometro = Stopwatch.StartNew();
+            string testo = calcola().Uscita;
+            return (PolareVspAero.Leggi(testo, out _), cronometro.Elapsed.TotalSeconds);
+        }
+        var sola = Misura(() => EsecutoreVspScript.EseguiPolare(openVsp, intera with { Parti = [] }, 900, CancellationToken.None));
+        Console.WriteLine($"  uno alla volta: {sola.Secondi:0.0} s");
+        foreach (int insieme in new[] { 4, 5 })
+        {
+            var divisa = Misura(() => EsecutoreVspScript.EseguiPolare(openVsp, intera, 900, CancellationToken.None, insieme));
+            bool complete = sola.Polare?.Completa(5, 8, false) == true && divisa.Polare?.Completa(5, 8, false) == true;
+            bool uguali = complete && sola.Polare!.Righe.SequenceEqual(divisa.Polare!.Righe)
+                && sola.Polare.Carichi!.OrderBy(c => (c.DeflessioneGradi, c.IncidenzaGradi)).Zip(divisa.Polare.Carichi!.OrderBy(c => (c.DeflessioneGradi, c.IncidenzaGradi))).All(c => c.First.Carico.Stazioni.SequenceEqual(c.Second.Carico.Stazioni))
+                && sola.Polare.Parassita!.Voci.SequenceEqual(divisa.Polare.Parassita!.Voci);
+            double scarto = complete ? sola.Polare!.Righe.Zip(divisa.Polare!.Righe).Max(r => new[] { r.First.CL - r.Second.CL, r.First.CD - r.Second.CD, r.First.CMy - r.Second.CMy }.Max(Math.Abs)) : double.NaN;
+            esito.Verifica($"{insieme} insieme: 40 punti, strisce e resistenza parassita identici", uguali, $"{divisa.Secondi:0.0} s, scarto massimo {scarto:E1}");
+        }
+        return;
+    }
+
     bool alta = caso == "stallo";
     Esito.Titolo(alta ? "POLARE AD ALTA INCIDENZA" : "POLARE DEL VELIVOLO, due deflessioni");
     string cartellaPolare = Path.Combine(lavoro, caso);

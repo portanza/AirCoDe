@@ -13,8 +13,14 @@ namespace AirCoDe.Aeronautica.OpenVsp;
 /// Output: testo dello script; percorso dove scriverlo (.vspscript); percorso del modello (.vsp3),
 /// accanto al quale VSPAERO scrive i suoi file (.vspaero, .polar, .lod, .stab, ...); riferimenti
 /// passati a VSPAERO. I nomi dei file sono unici per chiamata: due polari non si sovrascrivono.
+/// Parti: con piu deflessioni, gli stessi sweep in uno script per deflessione, da eseguire insieme
+/// (<see cref="EsecutoreVspScript.EseguiPolare"/>); vuoto con una sola. Testo descrive sempre tutta la polare.
 /// </remarks>
-public sealed record ScriptPolareVspAero(string Testo, string PercorsoScript, string PercorsoVsp3, RiferimentiVspAero Riferimenti);
+public sealed record ScriptPolareVspAero(string Testo, string PercorsoScript, string PercorsoVsp3, RiferimentiVspAero Riferimenti)
+{
+    /// <summary>Uno script per deflessione, nell'ordine chiesto; vuoto se la deflessione e una sola.</summary>
+    public IReadOnlyList<ScriptPolareVspAero> Parti { get; init; } = [];
+}
 
 /// <summary>
 /// Scrive gli script OpenVSP che costruiscono le superfici portanti, le analizzano con VSPAERO e stampano i risultati.
@@ -215,6 +221,7 @@ public static class ScrittoreScriptVspAero
     ///   calcolaDerivate: true = per ogni deflessione anche uno sweep -stab (derivate di stabilita in
     ///     ogni punto, compresi punto neutro X_np e margine statico SM di VSPAERO);
     ///   nomeFile: radice dei nomi dei file; null = nome unico generato (data, ora e un codice casuale);
+    ///   resistenzaParassita: false = senza l'analisi ParasiteDrag (la fa un altro script della stessa polare);
     ///   fusoliera: facoltativa. Entra nel modello nascosta (fuori da SET_SHOWN, quindi fuori dalle
     ///     superfici sottili del VLM) e serve solo all'analisi ParasiteDrag (vedi <see cref="AggiungiModello"/>).
     /// Alla fine dello script, dopo gli sweep, l'analisi ParasiteDrag su tutti i Geom (SET_ALL), in SI
@@ -226,6 +233,8 @@ public static class ScrittoreScriptVspAero
     /// (campi Alpha, CLtot, CDo, CDi, CDtot, CMytot del risultato VSPAERO_Polar), "AIRCODE;PLOAD;de;alfa;" con i campi
     /// di <see cref="AggiungiStampaStrisce"/> per ogni striscia di ogni punto (servono a <see cref="Xfoil.ResistenzaProfilo"/>) e, a richiesta,
     /// "AIRCODE;DERIV;de;alfa;nome;valore" (risultati VSPAERO_Stab, uno per alfa, alfa dal campo FC_AoA_).
+    /// Con piu deflessioni il risultato contiene anche gli stessi sweep divisi in uno script per deflessione
+    /// (<see cref="ScriptPolareVspAero.Parti"/>), da eseguire insieme.
     /// Solleva ArgumentException con i problemi in italiano se i dati non sono validi.
     /// </remarks>
     public static ScriptPolareVspAero ScriviPolare(
@@ -240,7 +249,8 @@ public static class ScrittoreScriptVspAero
         int strisceSemiala = StrisceSemialaPolare,
         bool calcolaDerivate = false,
         string? nomeFile = null,
-        DefinizioneFusoliera? fusoliera = null)
+        DefinizioneFusoliera? fusoliera = null,
+        bool resistenzaParassita = true)
     {
         IntervalloIncidenze incidenze = new(alfaDaGradi, alfaAGradi, numeroAlfa);
         (SuperficieMobile? gruppo, List<string> problemi) = ControllaPolare(superfici, incidenze, deflessioniGradi, gruppoComando, cartellaLavoro, strisceSemiala);
@@ -355,12 +365,18 @@ public static class ScrittoreScriptVspAero
         #endregion
 
         /* Dopo gli sweep: ParasiteDrag rifa la geometria (CompGeom) e non deve toccare il modello di VSPAERO. */
-        AggiungiResistenzaParassita(script, condizioni, riferimenti, fusoliera is not null);
+        if (resistenzaParassita)
+            AggiungiResistenzaParassita(script, condizioni, riferimenti, fusoliera is not null);
 
         ScrittoreScriptVsp.AggiungiControlloErrori(script);
         script.AppendLine("}");
 
-        return new ScriptPolareVspAero(script.ToString(), percorsoScript, percorsoVsp3, riferimenti);
+        /* Gli sweep non dipendono l'uno dall'altro: uno script per deflessione, con i suoi file. La resistenza parassita
+           non dipende dalla deflessione e la calcola solo il primo. */
+        ScriptPolareVspAero[] parti = deflessioni.Count < 2 ? [] : [.. deflessioni.Select((deflessioneGradi, i) => ScriviPolare(superfici, condizioni,
+            alfaDaGradi, alfaAGradi, numeroAlfa, [deflessioneGradi], gruppo!.Nome, cartellaLavoro, strisceSemiala, calcolaDerivate, $"{radice}_{i + 1}", fusoliera, i == 0))];
+
+        return new ScriptPolareVspAero(script.ToString(), percorsoScript, percorsoVsp3, riferimenti) { Parti = parti };
     }
 
     /// <summary>

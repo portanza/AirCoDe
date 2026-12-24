@@ -88,6 +88,50 @@ public static class EsecutoreVspScript
         }
     }
 
+    /// <summary>
+    /// Processori contati per ogni calcolo VSPAERO. Ne usa 4 (NCPU di VSPAEROSweep) ma non sempre tutti: misurato su 16
+    /// processori, 5 calcoli insieme finiscono prima (45 s) di 4 e poi 1 (56 s); uno alla volta 98 s.
+    /// </summary>
+    private const int ProcessoriPerCalcolo = 3;
+
+    /// <summary>
+    /// Esegue la polare: gli sweep delle deflessioni insieme, ognuno con il suo script e i suoi file.
+    /// </summary>
+    /// <remarks>
+    /// Input: cartella di OpenVSP, script della polare, secondi massimi per ogni sweep, gettone, sweep contemporanei (null = quanti ne
+    /// stanno nei processori del computer, a gruppi di <see cref="ProcessoriPerCalcolo"/>). Output: esito con il testo di
+    /// tutti gli sweep, quelli non riusciti in fondo; non riuscito, con il codice del primo errore, se uno non e riuscito.
+    /// VSPAERO risolve gli stessi casi con gli stessi dati, un processo per sweep come farebbe uno script solo: i
+    /// risultati non cambiano, cambia l'attesa.
+    /// </remarks>
+    public static EsitoVspScript EseguiPolare(string cartellaOpenVsp, ScriptPolareVspAero polare, int secondiMassimi,
+        CancellationToken annullamento, int? contemporanei = null)
+    {
+        if (polare.Parti.Count == 0)
+            return ScriviEdEsegui(cartellaOpenVsp, polare.PercorsoScript, polare.Testo, polare.PercorsoVsp3, null, secondiMassimi, annullamento).Esito;
+
+        int insieme = Math.Clamp(contemporanei ?? Environment.ProcessorCount / ProcessoriPerCalcolo, 1, polare.Parti.Count);
+        EsitoVspScript[] esiti = new EsitoVspScript[polare.Parti.Count];
+        /* Un filo per sweep, non il gruppo di fili comune: aspettano un programma e lo terrebbero occupato. */
+        using SemaphoreSlim posti = new(insieme);
+        Task[] lavori = [.. polare.Parti.Select((parte, i) => Task.Factory.StartNew(() =>
+        {
+            posti.Wait(annullamento);
+            try { esiti[i] = ScriviEdEsegui(cartellaOpenVsp, parte.PercorsoScript, parte.Testo, parte.PercorsoVsp3, null, secondiMassimi, annullamento).Esito; }
+            finally { posti.Release(); }
+        }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default))];
+
+        try { Task.WaitAll(lavori); }
+        catch (AggregateException eccezione)
+        {
+            annullamento.ThrowIfCancellationRequested();
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(eccezione.InnerExceptions[0]).Throw();
+        }
+
+        return new EsitoVspScript(esiti.All(esito => esito.Riuscita), esiti.FirstOrDefault(esito => !esito.Riuscita)?.CodiceUscita ?? 0,
+            string.Join(Environment.NewLine, esiti.OrderByDescending(esito => esito.Riuscita).Select(esito => esito.Uscita)));
+    }
+
     #endregion
 
     #region Impronte dei programmi e dei profili

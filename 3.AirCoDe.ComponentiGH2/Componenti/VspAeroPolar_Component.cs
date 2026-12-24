@@ -189,7 +189,7 @@ public sealed class VspAeroPolar_Component : ComponenteAirCoDe
         accesso.GetItem(2, out Angle alfaIniziale);
         accesso.GetItem(3, out Angle alfaFinale);
         accesso.GetItem(4, out int numeroAlfa);
-        double[] deflessioni = accesso.GetItemArray(5, out Angle[] angoli) ? [.. angoli.Select(angolo => angolo.Degrees)] : [];
+        double[] deflessioni = [.. LeggiLista<Angle>(accesso, 5).Select(angolo => angolo.Degrees)];
         string? gruppo = accesso.GetItem(6, out string testoGruppo) && !string.IsNullOrWhiteSpace(testoGruppo) ? testoGruppo.Trim() : null;
         accesso.GetItem(7, out bool stabilita);
         accesso.GetItem(8, out string cartellaOpenVsp);
@@ -306,6 +306,9 @@ public sealed class VspAeroPolar_Component : ComponenteAirCoDe
         int incompleti = curve.Count(curva => curva.Length != numeroAlfa);
         if (incompleti > 0)
             diagnostica.Avviso("Polar", $"{incompleti} curve su {curve.Length} non hanno tutte le {numeroAlfa} incidenze: vedi il diario.");
+        int deflessioniChieste = Math.Max(1, deflessioni.Distinct().Count());
+        if (curve.Length < deflessioniChieste)
+            diagnostica.Avviso("Polar", $"VSPAERO ha restituito {curve.Length} deflessioni su {deflessioniChieste}: la tabella e incompleta, vedi il diario.");
 
         if (stabilita)
         {
@@ -345,7 +348,7 @@ public sealed class VspAeroPolar_Component : ComponenteAirCoDe
         int numeroDeflessioni, int numeroIncidenze, bool conFusoliera, CancellationToken arresto)
     {
         /* Una polare con le derivate fa decine di casi VSPAERO: un'ora come limite. */
-        (EsitoVspScript esito, _) = EsecutoreVspScript.ScriviEdEsegui(cartellaOpenVsp, script.PercorsoScript, script.Testo, script.PercorsoVsp3, null, 3600, arresto);
+        EsitoVspScript esito = EsecutoreVspScript.EseguiPolare(cartellaOpenVsp, script, 3600, arresto);
         CasoCalcolato caso = LeggiUscita(script, esito);
         if (caso.Polare is PolareVspAero polare && polare.Completa(numeroDeflessioni, numeroIncidenze, conFusoliera))
             ArchivioCalcolo.Salva(archivio, chiave, esito.Uscita);
@@ -355,7 +358,7 @@ public sealed class VspAeroPolar_Component : ComponenteAirCoDe
     /// <summary>Legge la polare dal testo stampato da OpenVSP, appena calcolato o salvato.</summary>
     private static CasoCalcolato LeggiUscita(ScriptPolareVspAero script, EsitoVspScript esito)
     {
-        List<string> diario = [$"Script: {script.PercorsoScript}", $"Model: {script.PercorsoVsp3}"];
+        List<string> diario = [.. (script.Parti.Count > 0 ? script.Parti : [script]).SelectMany(parte => new[] { $"Script: {parte.PercorsoScript}", $"Model: {parte.PercorsoVsp3}" })];
         diario.AddRange(esito.Uscita.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
 
         IReadOnlyList<string> problemi = [];

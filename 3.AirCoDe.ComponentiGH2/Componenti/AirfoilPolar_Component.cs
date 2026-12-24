@@ -170,7 +170,7 @@ public sealed class AirfoilPolar_Component : ComponenteAirCoDe
             return;
         }
 
-        double[] reynolds = accesso.GetItemArray(IngressoReynolds, out double[] letti) && letti.Length > 0 ? [.. letti.Distinct()] : ReynoldsPredefiniti;
+        double[] reynolds = LeggiLista<double>(accesso, IngressoReynolds) is { Length: > 0 } letti ? [.. letti.Distinct()] : ReynoldsPredefiniti;
         accesso.GetItem(IngressoNcrit, out double ncrit);
         accesso.GetItem(IngressoAlfaDa, out Angle alfaDa);
         accesso.GetItem(IngressoAlfaA, out Angle alfaA);
