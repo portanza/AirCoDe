@@ -21,7 +21,7 @@ fa piacere sapere come lo usi e cosa ti servirebbe.
 | Airfoil From File | Draw | `AirCoDe.Geometria.Profili.RicostruttoreProfilo` |
 | Wing Definition | Draw | `AirCoDe.Aeronautica.Ali.DefinizioneAla` + `Geometria.Ali.AlaConProfili` |
 | Horizontal Tail / Vertical Tail | Draw | come Wing Definition (`Componenti.ComponenteDefinizioneSuperficie`); la deriva e un Wing ruotato di 90 gradi attorno a X, come in OpenVSP |
-| Wing | Draw | `AirCoDe.Geometria.Ali.CostruttoreAla` + `Aeronautica.Ali.CordaMediaAerodinamica`; con Tip Blend nella definizione la punta e una superficie curva tangente al tratto prima (`Aeronautica.Ali.RaccordoEstremita`) |
+| Wing | Draw | `AirCoDe.Geometria.Ali.CostruttoreAla` + `Aeronautica.Ali.CordaMediaAerodinamica`; con Tip Blend nella definizione la punta e una superficie curva; LE Softness e TE Softness dicono quanto, un bordo alla volta (`Aeronautica.Ali.RaccordoEstremita`) |
 | Fuselage Shape | Draw | `AirCoDe.Geometria.Fusoliera.CostruttoreCorpo` (corpo da linea superiore, linea inferiore e fianco) |
 | Canopy | Draw | `AirCoDe.Geometria.Fusoliera.CostruttoreCapottina` (vetro da una curva in vista laterale; la stessa curva apre le ordinate di Wood Fuselage Structure) |
 | Fuselage | Draw | `AirCoDe.Geometria.Fusoliera.CostruttoreFusoliera` (tagli normali all'asse Y di Rhino, o curve di sezione) + `Aeronautica.Fusoliera.DefinizioneFusoliera`, `CaratteristicheFusoliera` |

@@ -60,6 +60,31 @@ internal static class ProveRaccordo
 
         #endregion
 
+        #region Morbidezza separata dei due bordi
+
+        /* Scarto massimo del bordo dalla retta fra giunto ed estremita, in pianta. */
+        double Freccia(DefinizioneAla ala, Func<SezioneAla, Punto3D> bordo)
+        {
+            Punto3D[] punti = [.. CalcolatoreSezioniAla.Calcola(ala).Skip(1).Select(bordo)];
+            return punti.Max(punto => Math.Abs(punto.X - (punti[0].X + (punto.Y - punti[0].Y) / (punti[^1].Y - punti[0].Y) * (punti[^1].X - punti[0].X))));
+        }
+        /* Senza svergolamento: quello, curvando, sposta di qualche millimetro anche un bordo dritto. */
+        TrattoAla senzaTwist = principale with { TwistEstremitaGradi = 0.0 }, piana = punta with { DiedroGradi = 3.0, TwistEstremitaGradi = 0.0 };
+        DefinizioneAla Con(double entrata, double uscita) => dritta with { IncidenzaGradi = 0.0, Tratti = RaccordoEstremita.Applica([senzaTwist, piana], dritta.CordaRadice, 0.0, Pezzi, entrata, uscita) };
+        static Punto3D Entrata(SezioneAla sezione) => sezione.BordoEntrata;
+        static Punto3D Uscita(SezioneAla sezione) => sezione.BordoUscita;
+        double curvaEntrata = Freccia(Con(1.0, 1.0), Entrata), curvaUscita = Freccia(Con(1.0, 1.0), Uscita);
+        esito.Verifica("solo bordo d'entrata morbido: quello d'uscita e una retta", Math.Abs(Freccia(Con(1.0, 0.0), Entrata) - curvaEntrata) < 1e-9 && Freccia(Con(1.0, 0.0), Uscita) < 1e-9 && curvaUscita > 1e-3, $"entrata {curvaEntrata * 1000.0:0.0} mm, uscita {curvaUscita * 1000.0:0.0} -> 0 mm");
+        esito.Verifica("solo bordo d'uscita morbido: quello d'entrata e una retta", Math.Abs(Freccia(Con(0.0, 1.0), Uscita) - curvaUscita) < 1e-9 && Freccia(Con(0.0, 1.0), Entrata) < 1e-9, "retta");
+        esito.Verifica("morbidezza 0.5: meta della curva", Math.Abs(Freccia(Con(0.5, 1.0), Entrata) - 0.5 * curvaEntrata) < 1e-9, $"{Freccia(Con(0.5, 1.0), Entrata) * 1000.0:0.0} mm");
+        TrattoAla[] stretta = [new(5.0, 0.3, 0.0, 0.0, 0.0, 0.0, "a.dat"), new(1.0, 0.1, 43.53, 0.0, 0.0, 0.0, "a.dat")];
+        esito.Verifica("bordi che si incrociano fra due sezioni: trovati anche se le sezioni sono buone",
+            RaccordoEstremita.Applica(stretta, 0.5, 0.0, 4, 0.0, 1.0).All(tratto => tratto.CordaEstremita > 0.0)
+            && RaccordoEstremita.BordiIncrociati(stretta, 0.5, 0.0, 0.0, 1.0) && !RaccordoEstremita.BordiIncrociati(stretta, 0.5, 0.0, 1.0, 1.0), "0 e 1 incrociati, 1 e 1 no");
+        esito.Verifica("morbidezze 0 e 0: tratti del progettista", RaccordoEstremita.Applica(dritta.Tratti, 1.72, 0.0, Pezzi, 0.0, 0.0).Count == 2 && Con(0.3, 0.0).Valida().Count == 0, "uguali");
+
+        #endregion
+
         #region Tratti del progettista
 
         IReadOnlyList<(int Primo, int Numero)> gruppi = RaccordoEstremita.Gruppi(curva.Tratti);

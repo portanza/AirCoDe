@@ -46,8 +46,8 @@ public static class CostruttoreAla
     /// </summary>
     /// <remarks>
     /// Input: sezioni (NumeroSezioni), profili e corde (una coppia per sezione, oppure una
-    /// sola coppia valida per tutte), simmetria, superficie si/no, tolleranza del documento; tratti del progettista
-    /// (<see cref="RaccordoEstremita.Gruppi"/>), null se ogni tratto e dritto: una punta raccordata diventa una superficie
+    /// sola coppia valida per tutte), simmetria, superficie si/no, tolleranza del documento; tratti dell'ala, null se
+    /// sono tutti dritti: una punta raccordata (<see cref="RaccordoEstremita"/>) diventa una superficie
     /// curva sola, e le sue sezioni intermedie si prendono da li.
     /// Output: risultato, o null se un dato impedisce di costruire (spiegato in diagnostica).
     /// </remarks>
@@ -59,7 +59,7 @@ public static class CostruttoreAla
         bool costruisciSuperficie,
         double tolleranza,
         IDiagnostica diagnostica,
-        IReadOnlyList<(int Primo, int Numero)>? gruppi = null)
+        IReadOnlyList<TrattoAla>? tratti = null)
     {
         if (profili.Count != lineeCorda.Count)
         {
@@ -106,8 +106,7 @@ public static class CostruttoreAla
             corde.Add(new Line(pianoSezione.Origin, pianoSezione.Origin + pianoSezione.XAxis * sezioni[i].Corda));
         }
 
-        gruppi ??= [.. Enumerable.Range(0, sezioni.Count - 1).Select(i => (i, 1))];
-        Dictionary<int, PuntaCurva> punte = Punte(profiliDestra, corde, gruppi, diagnostica);
+        Dictionary<int, PuntaCurva> punte = Punte(profiliDestra, corde, tratti ?? [], diagnostica);
 
         /* Rettilinei su ogni tratto, curvi sulle punte raccordate. */
         Curve bordoEntrata = LineaApertura([.. corde.Select(corda => corda.From)], punte);
@@ -162,7 +161,7 @@ public static class CostruttoreAla
         sezioni = CalcolatoreSezioniAla.Calcola(ala.Definizione);
 
         return Costruisci(sezioni, profiliMetri, lineeCorda, ala.Definizione.Simmetrica, costruisciSuperficie, tolleranzaDocumento / unMetro, diagnostica,
-            RaccordoEstremita.Gruppi(ala.Definizione.Tratti));
+            ala.Definizione.Tratti);
     }
 
     #endregion
@@ -353,8 +352,42 @@ public static class CostruttoreAla
 
     #region Punta raccordata: superficie curva tangente al tratto prima
 
-    /// <summary>Una punta raccordata: superficie, pezzi dritti che sostituisce, rho della tangente al giunto.</summary>
-    private sealed record PuntaCurva(NurbsSurface Superficie, int Pezzi, double Rapporto);
+    /// <summary>
+    /// Una punta raccordata: superficie, pezzi dritti che sostituisce, tangente al giunto.
+    /// </summary>
+    private sealed record PuntaCurva(NurbsSurface Superficie, int Pezzi, TangentePunta Tangente);
+
+    /// <summary>
+    /// Tangente al giunto di ogni punto della punta, con la morbidezza dei due bordi.
+    /// </summary>
+    /// <remarks>
+    /// A, B, C le corde all'inizio del tratto prima, al giunto e all'estremita; a, b, c lo stesso punto del profilo sulle tre.
+    /// Le due tangenti estreme sono: morbida rho (b - a), quella del tratto prima; dritta (c - b). La differenza D = dritta -
+    /// morbida si aggiunge in parte: lungo la corda (1 - m) con la m del bordo d'entrata e di quello d'uscita, in modo
+    /// lineare fra i due; tutto il resto (altezza, apertura, svergolamento, forma del profilo) con la m della sezione. Lo
+    /// spessore segue la corda. Con le due m a 1 resta la tangente morbida, a 0 quella dritta.
+    /// </remarks>
+    private readonly record struct TangentePunta(Line A, Line B, Line C, FormaPunta Forma)
+    {
+        public Vector3d In(Point3d a, Point3d b, Point3d c)
+        {
+            Vector3d Differenza(Point3d prima, Point3d giunto, Point3d fine, double rapporto) => (fine - giunto) - rapporto * (giunto - prima);
+
+            Vector3d corda = B.Direction, morbida = Forma.Rapporto * (b - a), differenza = Differenza(a, b, c, Forma.Rapporto);
+            double lunghezza = corda.Length, frazione = (b - B.From) * corda / corda.SquareLength;
+            corda.Unitize();
+            Vector3d spessore = b - B.PointAt(frazione);
+            double entrata = Differenza(A.From, B.From, C.From, Forma.Rapporto) * corda, uscita = Differenza(A.To, B.To, C.To, Forma.Rapporto) * corda;
+
+            /* Spostamento del punto se i due bordi si spostano lungo la corda: lineare fra loro, spessore in scala. */
+            Vector3d LungoCorda(double bordoEntrata, double bordoUscita)
+                => ((1.0 - frazione) * bordoEntrata + frazione * bordoUscita) * corda + (bordoUscita - bordoEntrata) / lunghezza * spessore;
+
+            return morbida
+                + LungoCorda((1.0 - Forma.MorbidezzaEntrata) * entrata, (1.0 - Forma.MorbidezzaUscita) * uscita)
+                + (1.0 - Forma.MorbidezzaSezione) * (differenza - LungoCorda(entrata, uscita));
+        }
+    }
 
     /// <summary>
     /// Superfici delle punte raccordate, e loro sezioni intermedie al posto di quelle a tratti.
@@ -366,29 +399,27 @@ public static class CostruttoreAla
     /// stessa parametrizzazione (allora la punta resta a tratti dritti, con un avviso). Di solito e una sola; sono di piu se
     /// un'ala gia raccordata viene proseguita con un altro tratto.
     ///
-    /// Con A la sezione all'inizio del tratto prima, B quella del giunto, C l'estremita, a pari parametro:
-    ///   S(s) = B + T s + (C - B - T) s^2,   T = rho (B - A),
+    /// Con B la sezione del giunto e C l'estremita, a pari parametro:
+    ///   S(s) = B + T s + (C - B - T) s^2,   T da <see cref="TangentePunta"/>,
     /// la stessa parabola di <see cref="RaccordoEstremita"/> scritta per ogni punto del profilo. E una NURBS di grado 2 in
-    /// apertura, con le tre file di punti di controllo B, B + T / 2, C: al giunto ha la tangente della rigata A-B, quindi non
-    /// c'e spigolo. Rho si ricava dai bordi d'entrata: dopo il primo di n pezzi uguali n^2 (P1 - B) - (C - B) = (n - 1) T.
+    /// apertura, con le tre file di punti di controllo B, B + T / 2, C. Con morbidezza 1 al giunto ha la tangente della rigata
+    /// del tratto prima, quindi non c'e spigolo.
     /// </remarks>
-    private static Dictionary<int, PuntaCurva> Punte(List<Curve> sezioni, IReadOnlyList<Line> corde, IReadOnlyList<(int Primo, int Numero)> gruppi, IDiagnostica diagnostica)
+    private static Dictionary<int, PuntaCurva> Punte(List<Curve> sezioni, IReadOnlyList<Line> corde, IReadOnlyList<TrattoAla> tratti, IDiagnostica diagnostica)
     {
         Dictionary<int, PuntaCurva> punte = [];
-        foreach ((int giunto, int pezzi) in gruppi)
-            if (pezzi > 1 && giunto > 0 && Punta(sezioni, corde, giunto, pezzi, diagnostica) is { } punta)
+        foreach ((int giunto, int pezzi) in RaccordoEstremita.Gruppi(tratti))
+            if (pezzi > 1 && giunto > 0 && tratti[giunto].Forma is { } forma && Punta(sezioni, corde, giunto, pezzi, forma, diagnostica) is { } punta)
                 punte[giunto] = punta;
         return punte;
     }
 
     /// <summary>La punta che parte dalla sezione del giunto; null se resta a tratti dritti. Vedi <see cref="Punte"/>.</summary>
-    private static PuntaCurva? Punta(List<Curve> sezioni, IReadOnlyList<Line> corde, int giunto, int pezzi, IDiagnostica diagnostica)
+    private static PuntaCurva? Punta(List<Curve> sezioni, IReadOnlyList<Line> corde, int giunto, int pezzi, FormaPunta forma, IDiagnostica diagnostica)
     {
         /* Il tratto prima parte dalla sua prima sezione, o dall'ultimo pezzo se e raccordato anche lui. */
         int inizio = giunto - 1, fine = giunto + pezzi;
-        Vector3d tratto = corde[giunto].From - corde[inizio].From;
-        Vector3d tangente = ((double)pezzi * pezzi * (corde[giunto + 1].From - corde[giunto].From) - (corde[fine].From - corde[giunto].From)) / (pezzi - 1.0);
-        double rapporto = tangente * tratto / tratto.SquareLength;
+        TangentePunta tangente = new(corde[inizio], corde[giunto], corde[fine], forma);
 
         if (Compatibili([sezioni[inizio], sezioni[giunto], sezioni[fine]]) is not { } curve)
         {
@@ -400,10 +431,10 @@ public static class CostruttoreAla
         NurbsSurface superficie = NurbsSurface.Create(3, false, centro.Order, 3, centro.Points.Count, 3);
         for (int i = 0; i < centro.Points.Count; i++)
         {
-            Point3d punto = centro.Points[i].Location;
+            Point3d punto = centro.Points[i].Location, ultimo = estremita.Points[i].Location;
             superficie.Points.SetPoint(i, 0, punto);
-            superficie.Points.SetPoint(i, 1, punto + 0.5 * rapporto * (punto - prima.Points[i].Location));
-            superficie.Points.SetPoint(i, 2, estremita.Points[i].Location);
+            superficie.Points.SetPoint(i, 1, punto + 0.5 * tangente.In(prima.Points[i].Location, punto, ultimo));
+            superficie.Points.SetPoint(i, 2, ultimo);
         }
         for (int i = 0; i < centro.Knots.Count; i++)
             superficie.KnotsU[i] = centro.Knots[i];
@@ -418,13 +449,13 @@ public static class CostruttoreAla
             if (superficie.IsoCurve(0, (double)i / pezzi) is { } sezione)
                 sezioni[giunto + i] = sezione;
 
-        return new PuntaCurva(superficie, pezzi, rapporto);
+        return new PuntaCurva(superficie, pezzi, tangente);
     }
 
     /// <summary>
     /// Linea lungo l'apertura per un punto di ogni corda: spezzata fra le sezioni, parabola sulle punte raccordate.
     /// </summary>
-    /// <remarks>Input: un punto per sezione. La parabola e quella della superficie: punti di controllo B, B + rho (B - A) / 2, C.</remarks>
+    /// <remarks>Input: un punto per sezione. La parabola e quella della superficie: punti di controllo B, B + T / 2, C.</remarks>
     private static Curve LineaApertura(IReadOnlyList<Point3d> punti, IReadOnlyDictionary<int, PuntaCurva> punte)
     {
         if (punte.Count == 0)
@@ -442,7 +473,7 @@ public static class CostruttoreAla
             if (dritti.Count > 1)
                 linea.Append(new PolylineCurve(dritti));
             Point3d fine = punti[i + punta.Pezzi];
-            linea.Append(NurbsCurve.Create(false, 2, [punti[i], punti[i] + 0.5 * punta.Rapporto * (punti[i] - punti[i - 1]), fine]));
+            linea.Append(NurbsCurve.Create(false, 2, [punti[i], punti[i] + 0.5 * punta.Tangente.In(punti[i - 1], punti[i], fine), fine]));
             dritti = [fine];
             i += punta.Pezzi - 1;
         }

@@ -33,4 +33,7 @@ public sealed record TrattoAla(
     /// progettista, quindi non vuole una centina e non conta come tratto.
     /// </summary>
     public bool Intermedio { get; init; }
+
+    /// <summary>Come curva la punta raccordata di cui questo tratto e un pezzo; null se il tratto non lo e.</summary>
+    public FormaPunta? Forma { get; init; }
 }

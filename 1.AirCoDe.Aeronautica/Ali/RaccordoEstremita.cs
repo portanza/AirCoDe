@@ -1,16 +1,31 @@
 namespace AirCoDe.Aeronautica.Ali;
 
 /// <summary>
+/// Come curva una punta raccordata: tangente al giunto e morbidezza dei due bordi.
+/// </summary>
+/// <remarks>
+/// Rapporto: quante volte il tratto prima sta nella tangente al giunto (lunghezza della punta su quella del tratto prima,
+/// accorciata per i winglet). MorbidezzaEntrata e MorbidezzaUscita: 0 = bordo dritto fino all'estremita, con lo spigolo al
+/// giunto; 1 = bordo che parte tangente al tratto prima. MorbidezzaSezione: quella di cio che i due bordi hanno in comune
+/// (altezza, apertura, svergolamento), la maggiore delle due.
+/// </remarks>
+public readonly record struct FormaPunta(double Rapporto, double MorbidezzaEntrata, double MorbidezzaUscita)
+{
+    public double MorbidezzaSezione => Math.Max(MorbidezzaEntrata, MorbidezzaUscita);
+}
+
+/// <summary>
 /// Raccorda l'ultimo tratto di un'ala, la punta, con quello prima: i bordi diventano curvi, senza spigolo in pianta.
 /// </summary>
 /// <remarks>
 /// Un'ala di OpenVSP e fatta di tratti dritti: la curva si ottiene dividendo l'ultimo tratto in tratti piu corti. Cosi
 /// geometria, struttura e VSPAERO vedono la stessa ala, e l'estremita resta dove la mette il progettista.
 ///
-/// Per ogni grandezza (bordo d'entrata, corda, posizione in apertura e in altezza, svergolamento), con s da 0 a 1 lungo la punta:
-///   f(s) = f0 + t s + (f1 - f0 - t) s^2,
-/// f0 e f1 i valori ai due estremi, t la pendenza del tratto prima riportata alla lunghezza della punta. E la parabola che
-/// parte tangente al tratto prima e arriva al valore voluto; bordo d'entrata e bordo d'uscita sono quindi due parabole.
+/// Per ogni grandezza (bordo d'entrata, bordo d'uscita, posizione in apertura e in altezza, svergolamento), con s da 0 a 1 lungo la punta:
+///   f(s) = f0 + t s + (f1 - f0 - t) s^2,   t = m t1 + (1 - m) (f1 - f0),
+/// f0 e f1 i valori ai due estremi, t1 la pendenza del tratto prima riportata alla lunghezza della punta, m la morbidezza.
+/// Con m = 1 e la parabola che parte tangente al tratto prima e arriva al valore voluto; con m = 0 e la retta fra i due
+/// estremi. Bordo d'entrata e bordo d'uscita hanno ognuno la sua morbidezza (<see cref="FormaPunta"/>).
 /// Con una punta molto rialzata (winglet) la tangente intera passerebbe oltre l'estremita per poi tornare indietro: si accorcia
 /// t di tutte le grandezze dello stesso fattore, cosi la partenza resta tangente e la punta va sempre verso l'esterno.
 /// </remarks>
@@ -28,13 +43,15 @@ public static class RaccordoEstremita
     /// Sostituisce l'ultimo tratto con pezzi corti che seguono il raccordo.
     /// </summary>
     /// <remarks>
-    /// Input: tratti dell'ala dalla radice, corda e svergolamento [gradi] della radice, numero di pezzi. Output: i tratti nuovi;
-    /// quelli dati se il tratto e uno solo (non c'e a cosa raccordarsi) o i pezzi sono meno di 2. Le sezioni dentro la
-    /// punta tengono il profilo del tratto prima; l'ultima il suo.
+    /// Input: tratti dell'ala dalla radice, corda e svergolamento [gradi] della radice, numero di pezzi, morbidezza da 0 a 1 di
+    /// bordo d'entrata e d'uscita. Output: i tratti nuovi; quelli dati se il tratto e uno solo (non c'e a cosa raccordarsi),
+    /// se i pezzi sono meno di 2 o se le due morbidezze sono zero. Le sezioni dentro la punta tengono il profilo del
+    /// tratto prima; l'ultima il suo.
     /// </remarks>
-    public static IReadOnlyList<TrattoAla> Applica(IReadOnlyList<TrattoAla> tratti, double cordaRadice, double twistRadiceGradi, int pezzi)
+    public static IReadOnlyList<TrattoAla> Applica(IReadOnlyList<TrattoAla> tratti, double cordaRadice, double twistRadiceGradi, int pezzi,
+        double morbidezzaEntrata = 1.0, double morbidezzaUscita = 1.0)
     {
-        if (tratti.Count < 2 || pezzi < 2)
+        if (tratti.Count < 2 || pezzi < 2 || !(morbidezzaEntrata > 0.0 || morbidezzaUscita > 0.0))
             return tratti;
 
         pezzi = Math.Min(pezzi, PezziMassimi);
@@ -44,15 +61,22 @@ public static class RaccordoEstremita
         double diedroPrima = CalcolatoreSezioniAla.Radianti(prima.DiedroGradi), diedroPunta = CalcolatoreSezioniAla.Radianti(punta.DiedroGradi);
         double accorciamento = Math.Min(1.0, TangenteMassima * Math.Cos(diedroPunta) / Math.Cos(diedroPrima));
 
-        /* Valore a s = 0, pendenza del tratto prima, valore a s = 1. */
-        double Curva(double s, double inizio, double pendenza, double fine)
-            => inizio + accorciamento * pendenza * s + (fine - inizio - accorciamento * pendenza) * s * s;
+        FormaPunta forma = new(rapporto * accorciamento, Math.Clamp(morbidezzaEntrata, 0.0, 1.0), Math.Clamp(morbidezzaUscita, 0.0, 1.0));
 
-        double BordoEntrata(double s) => Curva(s, 0.0, AvanzamentoBordo(prima, cordaPrima) * rapporto, AvanzamentoBordo(punta, prima.CordaEstremita));
-        double Corda(double s) => Curva(s, prima.CordaEstremita, (prima.CordaEstremita - cordaPrima) * rapporto, punta.CordaEstremita);
-        double Twist(double s) => Curva(s, prima.TwistEstremitaGradi, (prima.TwistEstremitaGradi - twistPrima) * rapporto, punta.TwistEstremitaGradi);
-        double Largo(double s) => punta.Apertura * Curva(s, 0.0, Math.Cos(diedroPrima), Math.Cos(diedroPunta));
-        double Alto(double s) => punta.Apertura * Curva(s, 0.0, Math.Sin(diedroPrima), Math.Sin(diedroPunta));
+        /* Valore a s = 0, pendenza del tratto prima, valore a s = 1, morbidezza. */
+        double Curva(double s, double inizio, double pendenza, double fine, double morbidezza)
+        {
+            double tangente = morbidezza * accorciamento * pendenza + (1.0 - morbidezza) * (fine - inizio);
+            return inizio + tangente * s + (fine - inizio - tangente) * s * s;
+        }
+
+        double entrataPrima = AvanzamentoBordo(prima, cordaPrima), entrataPunta = AvanzamentoBordo(punta, prima.CordaEstremita), sezione = forma.MorbidezzaSezione;
+        double BordoEntrata(double s) => Curva(s, 0.0, entrataPrima * rapporto, entrataPunta, forma.MorbidezzaEntrata);
+        double BordoUscita(double s) => Curva(s, prima.CordaEstremita, (entrataPrima + prima.CordaEstremita - cordaPrima) * rapporto, entrataPunta + punta.CordaEstremita, forma.MorbidezzaUscita);
+        double Corda(double s) => BordoUscita(s) - BordoEntrata(s);
+        double Twist(double s) => Curva(s, prima.TwistEstremitaGradi, (prima.TwistEstremitaGradi - twistPrima) * rapporto, punta.TwistEstremitaGradi, sezione);
+        double Largo(double s) => punta.Apertura * Curva(s, 0.0, Math.Cos(diedroPrima), Math.Cos(diedroPunta), sezione);
+        double Alto(double s) => punta.Apertura * Curva(s, 0.0, Math.Sin(diedroPrima), Math.Sin(diedroPunta), sezione);
 
         List<TrattoAla> nuovi = [.. tratti.Take(tratti.Count - 1)];
         for (int i = 1; i <= pezzi; i++)
@@ -72,11 +96,22 @@ public static class RaccordoEstremita
                 ultimo ? punta.ProfiloEstremita : prima.ProfiloEstremita)
             {
                 Intermedio = !ultimo,
+                Forma = forma,
             });
         }
 
         return nuovi;
     }
+
+    /// <summary>
+    /// Vero se dentro la punta raccordata i due bordi si incrociano, anche fra una sezione e l'altra.
+    /// </summary>
+    /// <remarks>
+    /// Input: gli stessi di <see cref="Applica"/>. Con morbidezze diverse una punta molto rastremata puo stringersi a zero prima
+    /// dell'estremita, e con pochi pezzi nessuna sezione cade in quel punto: si guarda la divisione piu fitta.
+    /// </remarks>
+    public static bool BordiIncrociati(IReadOnlyList<TrattoAla> tratti, double cordaRadice, double twistRadiceGradi, double morbidezzaEntrata, double morbidezzaUscita)
+        => Applica(tratti, cordaRadice, twistRadiceGradi, PezziMassimi, morbidezzaEntrata, morbidezzaUscita).Any(tratto => !(tratto.CordaEstremita > 0.0));
 
     /// <summary>Di quanto il bordo d'entrata, senza svergolamento, va verso coda lungo un tratto.</summary>
     private static double AvanzamentoBordo(TrattoAla tratto, double cordaInterna)

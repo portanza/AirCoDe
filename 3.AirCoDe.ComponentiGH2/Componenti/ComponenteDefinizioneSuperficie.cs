@@ -130,6 +130,10 @@ public abstract class ComponenteDefinizioneSuperficie : ComponenteAirCoDe
             Access.Tree, Requirement.MayBeMissing);
         /* 17 */ inputs.AddInteger("Tip Blend", "Blend",
             "Blends the last segment (the tip) smoothly into the one before it: the surface starts tangent to that segment, with no crease, and curves to the tip section you give. The number is how many short pieces VSPAERO and the structure see: 0 = straight tip with a crease, 6 is usually enough. The surface needs at least two segments; a small Tip Chord gives a rounder tip.\n(Raccorda in modo morbido l'ultimo tratto, la punta, con quello prima: la superficie parte tangente a quel tratto, senza spigolo, e curva fino alla sezione d'estremita data. Il numero dice in quanti pezzi corti la vedono VSPAERO e la struttura: 0 = punta dritta con lo spigolo, 6 di solito basta. Servono almeno due tratti; con una Tip Chord piccola la punta e piu tonda.)").Set(0);
+        /* 18 */ inputs.AddNumber("LE Softness", "SoftLE",
+            "With Tip Blend: how softly the leading edge bends at the tip. 0 = straight line to the tip section, with a corner where the tip begins; 1 = starts tangent to the segment before it, no corner; values between for a sharper bend. Seen from above: a change of dihedral still bends both edges.\n(Con Tip Blend: quanto e morbida la curva del bordo d'entrata in punta. 0 = retta fino alla sezione d'estremita, con lo spigolo dove comincia la punta; 1 = parte tangente al tratto prima, senza spigolo; valori intermedi per una piega piu decisa. In pianta: un cambio di diedro piega comunque tutti e due i bordi.)").Set(1.0);
+        /* 19 */ inputs.AddNumber("TE Softness", "SoftTE",
+            "The same for the trailing edge, on its own: 0 = straight line to the tip section, 1 = starts tangent to the segment before it.\n(Lo stesso per il bordo d'uscita, da solo: 0 = retta fino alla sezione d'estremita, 1 = parte tangente al tratto prima.)").Set(1.0);
 
         #endregion
     }
@@ -176,6 +180,8 @@ public abstract class ComponenteDefinizioneSuperficie : ComponenteAirCoDe
             : [];
 
         accesso.GetItem(17, out int pezziRaccordo);
+        if (!accesso.GetItem(18, out double morbidezzaEntrata)) morbidezzaEntrata = 1.0;
+        if (!accesso.GetItem(19, out double morbidezzaUscita)) morbidezzaUscita = 1.0;
 
         /* Ala da proseguire: se collegata, qui si danno solo i tratti nuovi. */
         AlaConProfili? precedente = null;
@@ -302,11 +308,25 @@ public abstract class ComponenteDefinizioneSuperficie : ComponenteAirCoDe
             diagnostica.Avviso("Tip Blend", $"Il numero di pezzi va da 0 a {RaccordoEstremita.PezziMassimi}.");
             pezziRaccordo = Math.Clamp(pezziRaccordo, 0, RaccordoEstremita.PezziMassimi);
         }
+        foreach ((string nomeIngresso, double morbidezza) in new[] { ("LE Softness", morbidezzaEntrata), ("TE Softness", morbidezzaUscita) })
+            if (!(morbidezza >= 0.0 && morbidezza <= 1.0))
+                diagnostica.Avviso(nomeIngresso, "La morbidezza va da 0 a 1: uso il valore piu vicino.");
+        morbidezzaEntrata = double.IsNaN(morbidezzaEntrata) ? 1.0 : Math.Clamp(morbidezzaEntrata, 0.0, 1.0);
+        morbidezzaUscita = double.IsNaN(morbidezzaUscita) ? 1.0 : Math.Clamp(morbidezzaUscita, 0.0, 1.0);
+        /* Due bordi dritti: e la punta a trapezio, un pezzo solo. */
+        if (morbidezzaEntrata == 0.0 && morbidezzaUscita == 0.0)
+            pezziRaccordo = 0;
         if (pezziRaccordo > 1 && definizione.Tratti.Count < 2)
             diagnostica.Avviso("Tip Blend", "La superficie ha un tratto solo: per una punta raccordata serve un secondo tratto, con un'altra definizione collegata a Inboard Segment o con due valori in Segment Span.");
         else if (pezziRaccordo > 1)
         {
-            definizione = definizione with { Tratti = RaccordoEstremita.Applica(definizione.Tratti, definizione.CordaRadice, definizione.TwistRadiceGradi, pezziRaccordo) };
+            if (RaccordoEstremita.BordiIncrociati(definizione.Tratti, definizione.CordaRadice, definizione.TwistRadiceGradi, morbidezzaEntrata, morbidezzaUscita))
+            {
+                diagnostica.Errore("Tip Blend", "Dentro la punta il bordo d'entrata e quello d'uscita si incrociano. Avvicina LE Softness e TE Softness, oppure alza Tip Chord.");
+                return;
+            }
+
+            definizione = definizione with { Tratti = RaccordoEstremita.Applica(definizione.Tratti, definizione.CordaRadice, definizione.TwistRadiceGradi, pezziRaccordo, morbidezzaEntrata, morbidezzaUscita) };
 
             /* Le sezioni dentro la punta tengono il profilo di quella da cui parte. */
             ProfiloAla? profiloInterno = profiliSezioni[^2];
