@@ -324,7 +324,7 @@ public static class CostruttoreStrutturaLegno
                 ElementoMassa? dati = solido && pezzo.Materiale is { } materiale
                     ? MassaPezzo.DaSolidi(nome, pezzo.Dati.Tipo, materiale, geometria, diagnostica)
                     : MassaPezzo.DaSuperfici(nome, pezzo.Dati.Tipo, pezzo.Dati.Materiale, pezzo.Dati.Massa / pezzo.Geometria.Sum(forma => forma.GetArea()), geometria, diagnostica);
-                return dati is null ? null : pezzo with { Dati = dati, Geometria = geometria, SuperficieMobile = mobile };
+                return dati is null ? null : pezzo with { Dati = dati with { Corto = mobile is not null }, Geometria = geometria, SuperficieMobile = mobile };
             }
 
             List<Brep> fisse = [.. pezzo.Geometria];

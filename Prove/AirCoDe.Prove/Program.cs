@@ -63,6 +63,8 @@ ProveVirata.Esegui(esito);
 ProveTraiettoria.Esegui(esito);
 ProveAssetto.Esegui(esito);
 ProveStruttura.Esegui(esito);
+ProveTaglio.Esegui(esito);
+ProveTaglio.Carichi(esito);
 ProveRaccordo.Esegui(esito);
 ProveCalcolo.Esegui(esito);
 ProveXfoil.Esegui(esito);

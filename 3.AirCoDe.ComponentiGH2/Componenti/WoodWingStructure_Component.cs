@@ -200,32 +200,4 @@ public sealed class WoodWingStructure_Component : ComponenteAirCoDe
     }
 
     #endregion
-
-    #region Lettura di longheroni e rivestimenti
-
-    /// <summary>
-    /// Legge da un ingresso ad albero gli oggetti di un tipo (longheroni o rivestimenti).
-    /// </summary>
-    /// <remarks>
-    /// Output: la lista (vuota se l'ingresso non e collegato); valido = false con errore se
-    /// arriva un oggetto di un altro tipo.
-    /// </remarks>
-    private static List<T> Elementi<T>(IDataAccess accesso, int indice, string ingresso, string componente, IDiagnostica diagnostica, out bool valido)
-    {
-        valido = true;
-        if (!accesso.GetTree(indice, out Tree<object> albero) || albero is null)
-            return [];
-
-        object[] oggetti = [.. albero.AllItems.Where(oggetto => oggetto is not null)];
-        if (oggetti.Any(oggetto => oggetto is not T))
-        {
-            diagnostica.Errore(ingresso, $"Collega le uscite del componente {componente}.");
-            valido = false;
-            return [];
-        }
-
-        return [.. oggetti.Cast<T>()];
-    }
-
-    #endregion
 }

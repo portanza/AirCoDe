@@ -219,6 +219,8 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
             "Aerodynamic moment about the CG of each surface (wing, then Other Surfaces), in a turn also that of p, q, r, and last their sum, drawn from the CG as double-headed arrows: the moment turns about the arrow with the right-hand rule. The largest is Moment Scale long. Sum zero = moment equilibrium: with R + W = 0 the flight is steady. No fuselage.\n(Momento aerodinamico attorno al baricentro di ogni superficie, ala e poi Other Surfaces, in virata anche quello di p, q, r, e per ultima la loro somma, disegnati dal baricentro con la doppia freccia: il momento gira attorno alla freccia con la regola della mano destra. Il piu grande e lungo Moment Scale. Somma nulla = equilibrio dei momenti: con R + W = 0 il volo e uniforme. Senza fusoliera.)", Access.Twig);
         /* 30 */ outputs.AddMesh("Moment Tips", "MT",
             "Double arrow heads of Moment Vectors.\n(Doppie punte delle frecce di Moment Vectors.)", Access.Twig);
+        /* 31 */ outputs.AddGeneric("Strip Loads", "SLd",
+            "Force and moment of every VSPAERO strip, of all the surfaces, for Wing Loads.\n(Forza e momento di ogni striscia di VSPAERO, di tutte le superfici, per Wing Loads.)");
 
         #endregion
     }
@@ -404,6 +406,9 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
                 $"VSPAERO ha restituito le strisce di {risultatoTotale.Fogli.Count} superfici invece di {superfici.Sum(RisultatoCaricoApertura.FogliDi)}: non si possono attribuire con certezza. Vedi Log.");
             return;
         }
+
+        /* Forze e momenti come li da VSPAERO: per la struttura contano quelli, non il disegno corretto. */
+        accesso.SetItem(31, new Aeronautica.Strutture.CarichiVelivolo(condizione.PoloMomenti, pressioneDinamica, superfici, parti, massa, condizione.InVirata));
 
         /* Alle estremita e ai bordi delle superfici mobili le strisce di VSPAERO si correggono conservando
            la portanza (RisultatoCaricoApertura.Corretto).

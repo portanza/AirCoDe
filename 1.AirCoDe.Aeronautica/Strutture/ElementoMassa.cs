@@ -22,7 +22,9 @@ public sealed record ElementoMassa(
     /* Massa in kg. */
     double Massa,
     /* Baricentro in metri, terna OpenVSP. */
-    Punto3D Baricentro)
+    Punto3D Baricentro,
+    /* Vero se il pezzo non e lungo quanto l'ala: quello di una superficie mobile. */
+    bool Corto = false)
 {
     #region Massa totale e baricentro di un insieme di pezzi
 

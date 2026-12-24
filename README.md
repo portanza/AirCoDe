@@ -40,6 +40,8 @@ fa piacere sapere come lo usi e cosa ti servirebbe.
 | Material | Structure | `AirCoDe.Aeronautica.Strutture.Materiale` |
 | Spar | Structure | `AirCoDe.Aeronautica.Strutture.Longherone` |
 | Skin | Structure | `AirCoDe.Aeronautica.Strutture.Rivestimento` |
+| Wing Loads | Structure | `AirCoDe.Aeronautica.Strutture.CalcolatoreSollecitazioni` (vettori di carico, T2, M1, Mt) + `Diagrammi.DiagrammiStruttura` + `Geometria.Strutture.GeometriaFlussi` |
+| Shear Flow | Structure | `AirCoDe.Aeronautica.Strutture.SezioneAlare` + `SezioneSottile` (Navier, Jourawski, Bredt, congruenza delle celle) + `Geometria.Strutture.GeometriaFlussi` |
 | Wood Wing Structure | Structure | `AirCoDe.Geometria.Strutture.CostruttoreStrutturaLegno` + `Geometria.Masse.MassaPezzo` |
 | Earth Frame / Body Frame / Wind Frame | Frames | `AirCoDe.Aeronautica.Riferimenti.TerneVelivolo` + `Geometria.Riferimenti.GeometriaTerne`; quota del Wind Frame con `Aeronautica.Aerodinamica.AtmosferaIsa`; Earth e Body prendono il baricentro dalla Flight Condition del Wind Frame; Earth Frame disegna anche la traiettoria (`Aeronautica.Aerodinamica.Traiettoria`) |
 
