@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24">
+  <!-- Vertical Tail: deriva vista di lato sopra il cono di coda (grigio), bordo d'entrata
+       con freccia. Ambra la superficie, azzurro il quarto di corda. -->
+  <path d="M2 19.5h20" stroke="#9A9A9A" stroke-width="3" stroke-linecap="round"/>
+  <path d="M7.5 18 15.6 3.2h4.2l1.4 14.8z" fill="#F2A33C"/>
+  <path d="M10.3 18 17 3.4" fill="none" stroke="#4FB3D9" stroke-width="1.3" stroke-linecap="round"/>
+</svg>

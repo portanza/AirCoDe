@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24">
+  <!-- Layer Curves: tre sezioni in ambra, in fila, sopra un livello azzurro; punti di controllo bianchi. -->
+  <path d="M2 17.6 7.2 14.4H22L16.8 20.8H2Z" fill="#4FB3D9"/>
+  <ellipse cx="5.4" cy="10.4" rx="2.1" ry="4" fill="none" stroke="#F2A33C" stroke-width="1.7"/>
+  <ellipse cx="12" cy="9" rx="3" ry="6" fill="none" stroke="#F2A33C" stroke-width="1.7"/>
+  <ellipse cx="18.8" cy="9.8" rx="2.1" ry="4.2" fill="none" stroke="#F2A33C" stroke-width="1.7"/>
+  <circle cx="12" cy="3" r="1.4" fill="#EDF1F5"/>
+  <circle cx="15" cy="9" r="1.4" fill="#EDF1F5"/>
+  <circle cx="9" cy="9" r="1.4" fill="#EDF1F5"/>
+</svg>

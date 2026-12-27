@@ -1,0 +1,80 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<!--
+	  3. Componenti Grasshopper 2.
+	  Solo cablaggio: ogni componente dichiara i parametri, legge gli ingressi,
+	  chiama 1 e 2, scrive le uscite. Qui dentro non si calcola niente.
+	-->
+	<PropertyGroup>
+		<EnableDynamicLoading>true</EnableDynamicLoading>
+		<TargetExt>.rhp</TargetExt>
+		<NoWarn>NU1701</NoWarn>
+		<RootNamespace>AirCoDe</RootNamespace>
+		<AssemblyName>AirCoDe</AssemblyName>
+		<Title>AirCoDe</Title>
+		<Title Condition="'$(Edizione)' == 'Pro'">AirCoDe Pro</Title>
+		<Description>Aircraft Conceptual Design: strumenti Grasshopper 2 per la progettazione preliminare di velivoli.</Description>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<PackageReference Include="Grasshopper2" Version="9.0.26279.6303-beta" ExcludeAssets="runtime" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\1.AirCoDe.Aeronautica\1.AirCoDe.Aeronautica.csproj" />
+		<ProjectReference Include="..\2.AirCoDe.Geometria\2.AirCoDe.Geometria.csproj" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<!-- Le icone sono PNG rasterizzati dagli SVG in Icons\svg. -->
+		<EmbeddedResource Include="Icons\png\*.png" />
+		<EmbeddedResource Include="Pro\Icons\png\*.png" LogicalName="AirCoDe.Icons.png.%(Filename)%(Extension)" Condition="'$(Edizione)' == 'Pro'" />
+	</ItemGroup>
+
+	<!--
+	  Copia il plugin in una cartella stabile a ogni build, cosi Rhino lo trova
+	  anche quando non lo avvii da Visual Studio.
+
+	  La cartella Libraries di Grasshopper 1 non serve: verificato dentro Rhino 9 che
+	  Grasshopper 2 non la scandisce affatto. Depositandoci il .rhp, GH2 lo ignora e
+	  non compare nessun componente; GH1 invece carica il proprio .gha dalla stessa
+	  cartella, quindi quella strada vale solo per Grasshopper 1.
+
+	  La cartella qui sotto va invece fatta conoscere a Rhino una volta sola,
+	  impostando la variabile d'ambiente utente RHINO_PACKAGE_DIRS sul suo percorso.
+	  Fatto quello, qualunque avvio di Rhino carica l'ultima build.
+
+	  La cartella si cambia da riga di comando con -p:CartellaPlugin=...,
+	  e la copia si salta con -p:CopiaPlugin=false. La configurazione Free non si copia mai:
+	  prenderebbe il posto dell'edizione con cui si lavora.
+	-->
+	<PropertyGroup>
+		<CartellaPlugin Condition="'$(CartellaPlugin)' == ''">$(AppData)\AirCoDe\GH2</CartellaPlugin>
+	</PropertyGroup>
+
+	<Target Name="CopiaNellaCartellaPlugin" AfterTargets="Build" Condition="'$(CopiaPlugin)' != 'false' And '$(Configuration)' != 'Free'">
+		<ItemGroup>
+			<FileDelPlugin Include="$(TargetDir)$(AssemblyName).rhp" />
+			<FileDelPlugin Include="$(TargetDir)AirCoDe.*.dll" />
+			<FileDelPlugin Include="$(TargetDir)$(AssemblyName).deps.json" />
+			<FileDelPlugin Include="$(TargetDir)$(AssemblyName).runtimeconfig.json" />
+		</ItemGroup>
+
+		<!-- Se Rhino e aperto tiene i file bloccati: la copia fallisce ma la build no,
+		     altrimenti basterebbe avere Rhino aperto per non poter piu compilare. -->
+		<Copy SourceFiles="@(FileDelPlugin)"
+		      DestinationFolder="$(CartellaPlugin)"
+		      OverwriteReadOnlyFiles="true"
+		      SkipUnchangedFiles="false"
+		      ContinueOnError="true">
+			<Output TaskParameter="CopiedFiles" ItemName="FileCopiati" />
+		</Copy>
+
+		<Message Importance="high"
+		         Condition="'@(FileCopiati)' != ''"
+		         Text="AirCoDe: copiati @(FileCopiati->Count()) file in $(CartellaPlugin)" />
+		<Warning Condition="'@(FileCopiati)' == ''"
+		         Text="AirCoDe: copia in $(CartellaPlugin) non riuscita. Rhino e aperto e tiene i file bloccati?" />
+	</Target>
+
+</Project>

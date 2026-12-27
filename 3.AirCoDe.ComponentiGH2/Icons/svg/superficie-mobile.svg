@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24">
+  <!-- La semiala di ala.svg con una superficie mobile sul bordo d'uscita esterno:
+       la parte fissa in ambra, la parte mobile in azzurro abbassata (deflessa),
+       la cerniera in bianco. Profondita 30% della corda, dal 45% al 90% della semiala. -->
+  <path d="M2.8 6.2 21.4 10.5v5.0l-1.8 0.22v-1.69L11 14.18v2.6L2.8 17.8z" fill="#F2A33C"/>
+  <path d="M11.3 15.3 19.3 15.15v2.05L11.3 18.6z" fill="#4FB3D9"/>
+  <path d="M10.4 14.19 20.2 14.02" fill="none" stroke="#EDF1F5" stroke-width="1.1" stroke-linecap="round"/>
+</svg>

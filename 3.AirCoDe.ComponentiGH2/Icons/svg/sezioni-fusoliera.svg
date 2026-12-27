@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24">
+  <!-- Fuselage Sections: tre sezioni della fusoliera una dietro l'altra, in azzurro, e quella scelta in ambra con i punti da trascinare. -->
+  <ellipse cx="17.6" cy="9.4" rx="4" ry="5.4" fill="none" stroke="#4FB3D9" stroke-width="1.4"/>
+  <ellipse cx="14" cy="11" rx="5" ry="6.8" fill="none" stroke="#4FB3D9" stroke-width="1.4"/>
+  <ellipse cx="9" cy="12.8" rx="6.2" ry="8.4" fill="#F2A33C"/>
+  <circle cx="9" cy="4.4" r="1.5" fill="#EDF1F5"/>
+  <circle cx="15.2" cy="12.8" r="1.5" fill="#EDF1F5"/>
+  <circle cx="9" cy="21.2" r="1.5" fill="#EDF1F5"/>
+  <circle cx="2.8" cy="12.8" r="1.5" fill="#EDF1F5"/>
+</svg>

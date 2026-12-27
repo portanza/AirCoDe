@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<!--
+	  Prove numeriche del dominio, da riga di comando:
+	    dotnet run, progetto Prove/AirCoDe.Prove, con argomento facoltativo riferimento_python.json
+	  Codice di uscita 0 se tutte le prove passano, 1 altrimenti.
+	  Dipende solo da 1.AirCoDe.Aeronautica: niente Rhino, niente Grasshopper.
+	-->
+	<PropertyGroup>
+		<OutputType>Exe</OutputType>
+		<RootNamespace>AirCoDe.Prove</RootNamespace>
+		<AssemblyName>AirCoDe.Prove</AssemblyName>
+		<IsPackable>false</IsPackable>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\..\1.AirCoDe.Aeronautica\1.AirCoDe.Aeronautica.csproj" />
+	</ItemGroup>
+
+</Project>

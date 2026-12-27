@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<!-- Controlla i componenti GH2 senza aprire Rhino: servono solo le sue DLL. -->
+	<PropertyGroup>
+		<OutputType>Exe</OutputType>
+		<TargetFramework>net10.0</TargetFramework>
+		<Nullable>enable</Nullable>
+		<ImplicitUsings>enable</ImplicitUsings>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<!-- Il plugin si compila prima, ma si carica dal suo file come fa Rhino. -->
+		<ProjectReference Include="..\..\3.AirCoDe.ComponentiGH2\3.AirCoDe.ComponentiGH2.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" />
+	</ItemGroup>
+
+</Project>

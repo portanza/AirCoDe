@@ -1,0 +1,658 @@
+AirfoilPolar_Component	I	Airfoil	Item
+AirfoilPolar_Component	I	Reynolds	Twig
+AirfoilPolar_Component	I	Ncrit	Item
+AirfoilPolar_Component	I	Alpha From	Item
+AirfoilPolar_Component	I	Alpha To	Item
+AirfoilPolar_Component	I	Alpha Step	Item
+AirfoilPolar_Component	I	XFOIL Folder	Item
+AirfoilPolar_Component	I	Work Folder	Item
+AirfoilPolar_Component	I	Shown Airfoil	Item
+AirfoilPolar_Component	U	Polars	Twig
+AirfoilPolar_Component	U	Alpha	Tree
+AirfoilPolar_Component	U	cl	Tree
+AirfoilPolar_Component	U	cd	Tree
+AirfoilPolar_Component	U	cm	Tree
+AirfoilPolar_Component	U	Transition Upper	Tree
+AirfoilPolar_Component	U	Transition Lower	Tree
+AirfoilPolar_Component	U	cl max	Twig
+AirfoilPolar_Component	U	Summary	Item
+AirfoilPolar_Component	U	Log	Twig
+AirfoilPolar_Component	ID	3c7e52d4-9a0b-4d1f-8f63-b1d5a9e0c274
+Airfoil_Component	I	Folder Path	Item
+Airfoil_Component	I	Airfoil	Item
+Airfoil_Component	I	Chord	Item
+Airfoil_Component	I	Incidence	Item
+Airfoil_Component	I	Incidence Loc	Item
+Airfoil_Component	I	LE Points Removed	Item
+Airfoil_Component	I	LE Blend Bulge Upper	Item
+Airfoil_Component	I	LE Blend Bulge Lower	Item
+Airfoil_Component	I	TE Points Removed	Item
+Airfoil_Component	I	TE Close	Item
+Airfoil_Component	I	TE Blend Bulge Upper	Item
+Airfoil_Component	I	TE Blend Bulge Lower	Item
+Airfoil_Component	I	Fit Tolerance	Item
+Airfoil_Component	I	DAT Export Points	Item
+Airfoil_Component	U	Airfoil List	Twig
+Airfoil_Component	U	Selected Airfoil	Item
+Airfoil_Component	U	Original Coordinates	Twig
+Airfoil_Component	U	Original Points	Twig
+Airfoil_Component	U	Original Curve	Item
+Airfoil_Component	U	Rebuilt Curve	Item
+Airfoil_Component	U	DAT Export Points	Twig
+Airfoil_Component	U	Chord Line	Item
+Airfoil_Component	U	Incidence Loc	Item
+Airfoil_Component	U	Quarter-Chord Point	Item
+Airfoil_Component	U	Chord	Item
+Airfoil_Component	U	Leading Edge	Item
+Airfoil_Component	U	Trailing Edge	Item
+Airfoil_Component	U	Log	Twig
+Airfoil_Component	U	Max Deviation	Item
+Airfoil_Component	U	LE Deviation	Item
+Airfoil_Component	U	Curvature Wiggles	Item
+Airfoil_Component	U	Airfoil	Item
+Airfoil_Component	ID	e34baf40-9b12-4acc-b820-68850b728c0f
+BakeAircraft_Component	I	Fuselage	Tree
+BakeAircraft_Component	I	Fuselage Structure	Tree
+BakeAircraft_Component	I	Wing Surfaces	Tree
+BakeAircraft_Component	I	Wing Control Surfaces	Tree
+BakeAircraft_Component	I	Wing Structure	Tree
+BakeAircraft_Component	I	Tail Surfaces	Tree
+BakeAircraft_Component	I	Tail Control Surfaces	Tree
+BakeAircraft_Component	I	Tail Structure	Tree
+BakeAircraft_Component	I	Fin Surfaces	Tree
+BakeAircraft_Component	I	Fin Control Surfaces	Tree
+BakeAircraft_Component	I	Fin Structure	Tree
+BakeAircraft_Component	I	Wheels	Tree
+BakeAircraft_Component	I	Root Layer	Item
+BakeAircraft_Component	I	Bake	Item
+BakeAircraft_Component	I	Canopy	Tree
+BakeAircraft_Component	I	Cockpit	Tree
+BakeAircraft_Component	I	Crew	Tree
+BakeAircraft_Component	I	Whole Fuselage	Tree
+BakeAircraft_Component	I	Design Curves	Tree
+BakeAircraft_Component	U	Log	Twig
+BakeAircraft_Component	ID	c7a41e5b-2f86-4d39-8b10-6e93d5fa7c24
+BodyFrame_Component	I	Origin	Item
+BodyFrame_Component	I	Scale	Item
+BodyFrame_Component	I	Arrow Size	Item
+BodyFrame_Component	I	Datum Angle	Item
+BodyFrame_Component	I	Flight Condition	Item
+BodyFrame_Component	U	Frame	Item
+BodyFrame_Component	U	Axes	Twig
+BodyFrame_Component	U	Arrow Heads	Twig
+BodyFrame_Component	U	Axis Labels	Twig
+BodyFrame_Component	ID	78d50cb3-c3db-470e-af01-70af3c0dd2db
+Canopy_Component	I	Body	Item
+Canopy_Component	I	Cut Curve	Item
+Canopy_Component	I	Glass Thickness	Item
+Canopy_Component	I	Fairings	Tree
+Canopy_Component	U	Glass	Twig
+Canopy_Component	U	Fuselage	Twig
+Canopy_Component	U	Edge	Twig
+Canopy_Component	U	Glass Area	Item
+Canopy_Component	U	Fairings	Twig
+Canopy_Component	U	Element	Twig
+Canopy_Component	ID	d1f0b7a2-93c4-4e58-a6d7-2b8c41e95f30
+CentreOfGravity_Component	I	Elements	Tree
+CentreOfGravity_Component	I	Symbol Size	Item
+CentreOfGravity_Component	I	Empty Mass	Item
+CentreOfGravity_Component	I	Empty CG	Item
+CentreOfGravity_Component	I	Roll	Item
+CentreOfGravity_Component	I	Pitch	Item
+CentreOfGravity_Component	I	Weight Length	Item
+CentreOfGravity_Component	U	CG	Item
+CentreOfGravity_Component	U	Mass	Item
+CentreOfGravity_Component	U	Parts	Twig
+CentreOfGravity_Component	U	Part Masses	Twig
+CentreOfGravity_Component	U	Part CGs	Twig
+CentreOfGravity_Component	U	Symbols	Twig
+CentreOfGravity_Component	U	Labels	Twig
+CentreOfGravity_Component	U	Summary	Item
+CentreOfGravity_Component	U	Weights	Twig
+CentreOfGravity_Component	U	Weight Tips	Twig
+CentreOfGravity_Component	U	CG Aft	Item
+CentreOfGravity_Component	ID	9d41b6e8-27fa-4c53-8b0e-1a7c5f3d8e60
+Cockpit_Component	I	Body	Item
+Cockpit_Component	I	Canopy Cut	Item
+Cockpit_Component	I	Pilots	Tree
+Cockpit_Component	I	Clearance	Item
+Cockpit_Component	I	Thickness	Item
+Cockpit_Component	I	Material	Item
+Cockpit_Component	I	Wing Joint	Item
+Cockpit_Component	I	Wheel Supports	Item
+Cockpit_Component	U	Shell	Twig
+Cockpit_Component	U	Seats	Twig
+Cockpit_Component	U	Elements	Twig
+Cockpit_Component	U	Summary	Item
+Cockpit_Component	U	Fittings	Twig
+Cockpit_Component	ID	5e8a1c37-94d2-4b60-a7f1-3c0d6e92b845
+ControlSurface_Component	I	Name	Item
+ControlSurface_Component	I	Type	Item
+ControlSurface_Component	I	Start	Item
+ControlSurface_Component	I	Width	Item
+ControlSurface_Component	I	Hinge Start	Item
+ControlSurface_Component	I	Hinge End	Item
+ControlSurface_Component	I	Hinge Radius	Item
+ControlSurface_Component	I	Deflection	Item
+ControlSurface_Component	I	Centre Slot Depth	Item
+ControlSurface_Component	I	Centre Slot Width	Item
+ControlSurface_Component	I	Gap	Item
+ControlSurface_Component	I	Max Deflection	Item
+ControlSurface_Component	I	Moving Tip	Item
+ControlSurface_Component	U	Control Surface	Item
+ControlSurface_Component	ID	a5d23301-1a3b-4976-a213-ef4c38639861
+Diagrams_Component	I	CL min	Item
+Diagrams_Component	I	Operating CL	Item
+Diagrams_Component	I	Load Limit +	Item
+Diagrams_Component	I	Load Limit -	Item
+Diagrams_Component	I	VNE	Item
+Diagrams_Component	I	Polar	Item
+Diagrams_Component	I	Hodograph	Item
+Diagrams_Component	I	Drag	Item
+Diagrams_Component	I	V-n	Item
+Diagrams_Component	I	Show	Item
+Diagrams_Component	I	Glide Trim	Item
+Diagrams_Component	I	On Canvas	Item
+Diagrams_Component	I	CL - V - AoA	Item
+Diagrams_Component	I	Flight Condition	Item
+Diagrams_Component	I	Air Motion	Item
+Diagrams_Component	U	E max	Item
+Diagrams_Component	U	V E max	Item
+Diagrams_Component	U	Min Sink	Item
+Diagrams_Component	U	V Min Sink	Item
+Diagrams_Component	U	Stall Speed	Item
+Diagrams_Component	U	Load Factor	Item
+Diagrams_Component	U	Summary	Twig
+Diagrams_Component	U	Load Cases	Item
+Diagrams_Component	ID	0534558c-5863-48ff-a344-2f197b7c21d3
+EarthFrame_Component	I	Origin	Item
+EarthFrame_Component	I	Scale	Item
+EarthFrame_Component	I	Arrow Size	Item
+EarthFrame_Component	I	Roll	Item
+EarthFrame_Component	I	Pitch	Item
+EarthFrame_Component	I	Yaw	Item
+EarthFrame_Component	I	Flight Condition	Item
+EarthFrame_Component	I	Trajectory Time	Item
+EarthFrame_Component	I	Ground Distance	Item
+EarthFrame_Component	I	Ground Size	Item
+EarthFrame_Component	I	Wind Speed	Item
+EarthFrame_Component	I	Wind Direction	Item
+EarthFrame_Component	I	Wind Elevation	Item
+EarthFrame_Component	I	Gust	Item
+EarthFrame_Component	I	Fuselage	Item
+EarthFrame_Component	I	Triangle Distance	Item
+EarthFrame_Component	U	Frame	Item
+EarthFrame_Component	U	Axes	Twig
+EarthFrame_Component	U	Arrow Heads	Twig
+EarthFrame_Component	U	Axis Labels	Twig
+EarthFrame_Component	U	Euler Lines	Twig
+EarthFrame_Component	U	Euler Sectors	Twig
+EarthFrame_Component	U	Euler Labels	Twig
+EarthFrame_Component	U	Trajectory	Twig
+EarthFrame_Component	U	Ground	Twig
+EarthFrame_Component	U	Velocity Triangle	Twig
+EarthFrame_Component	U	Velocity Triangle Tips	Twig
+EarthFrame_Component	U	Velocity Triangle Labels	Twig
+EarthFrame_Component	U	Air Motion	Item
+EarthFrame_Component	U	Wind Summary	Item
+EarthFrame_Component	ID	967d90a7-aaac-48b7-b209-44471721abfa
+FlightAttitudes_Component	I	Surfaces	Twig
+FlightAttitudes_Component	I	Flight Condition	Item
+FlightAttitudes_Component	I	Mass	Item
+FlightAttitudes_Component	I	Span Strips	Item
+FlightAttitudes_Component	I	OpenVSP Folder	Item
+FlightAttitudes_Component	I	Work Folder	Item
+FlightAttitudes_Component	I	Apply	Item
+FlightAttitudes_Component	I	Slider Names	Twig
+FlightAttitudes_Component	I	Airfoil Polars	Tree
+FlightAttitudes_Component	I	Fuselage	Item
+FlightAttitudes_Component	I	Earth Frame	Item
+FlightAttitudes_Component	I	Air Motion	Item
+FlightAttitudes_Component	U	Names	Twig
+FlightAttitudes_Component	U	Values	Twig
+FlightAttitudes_Component	U	Summary	Item
+FlightAttitudes_Component	U	Log	Twig
+FlightAttitudes_Component	ID	5d0f3b9a-71c4-4e2e-a6b8-94c2e1d7f035
+FuselageSections_Component	I	Spacing	Twig
+FuselageSections_Component	U	Body	Item
+FuselageSections_Component	U	Sections	Twig
+FuselageSections_Component	U	Planes	Twig
+FuselageSections_Component	ID	d4a7196e-3c58-4b0d-9f21-5e8c70b3a6d2
+FuselageShape_Component	I	Top	Item
+FuselageShape_Component	I	Bottom	Item
+FuselageShape_Component	I	Side	Item
+FuselageShape_Component	I	Widest Line	Item
+FuselageShape_Component	I	Section Count	Item
+FuselageShape_Component	I	Fullness	Item
+FuselageShape_Component	U	Body	Item
+FuselageShape_Component	ID	8e5c2d74-61ba-4f0e-9a3d-f7046b1c8e92
+Fuselage_Component	I	Name	Item
+Fuselage_Component	I	Body	Item
+Fuselage_Component	I	Sections	Twig
+Fuselage_Component	I	Stations	Item
+Fuselage_Component	I	Points per Section	Item
+Fuselage_Component	I	Exposed Wheels	Item
+Fuselage_Component	U	Fuselage	Item
+Fuselage_Component	U	Sections	Twig
+Fuselage_Component	U	Length	Item
+Fuselage_Component	U	Max Width	Item
+Fuselage_Component	U	Max Height	Item
+Fuselage_Component	U	Fineness Ratio	Item
+Fuselage_Component	U	Log	Twig
+Fuselage_Component	ID	6a33c6da-700b-45bb-a25d-a2ecbb9d7bfa
+GlideTrim_Component	I	Aero Table	Item
+GlideTrim_Component	I	Mass	Item
+GlideTrim_Component	I	Speeds	Twig
+GlideTrim_Component	I	Delta CD0	Item
+GlideTrim_Component	I	CL max	Item
+GlideTrim_Component	I	Flight Condition	Item
+GlideTrim_Component	U	Glide Trim	Item
+GlideTrim_Component	U	Alpha	Twig
+GlideTrim_Component	U	Elevator	Twig
+GlideTrim_Component	U	Gamma	Twig
+GlideTrim_Component	U	Theta	Twig
+GlideTrim_Component	U	Sink Rate	Twig
+GlideTrim_Component	U	L/D	Twig
+GlideTrim_Component	U	CL	Twig
+GlideTrim_Component	U	CD	Twig
+GlideTrim_Component	U	Admissible	Twig
+GlideTrim_Component	U	Residuals	Twig
+GlideTrim_Component	U	Best L/D	Item
+GlideTrim_Component	U	Best Glide Speed	Item
+GlideTrim_Component	U	Min Sink	Item
+GlideTrim_Component	U	Min Sink Speed	Item
+GlideTrim_Component	U	Summary	Twig
+GlideTrim_Component	U	Neutral Point X	Twig
+GlideTrim_Component	U	Static Margin	Twig
+GlideTrim_Component	ID	7b10d62d-2bef-49ee-aa75-cc58792b7009
+HorizontalTail_Component	I	Name	Item
+HorizontalTail_Component	I	Root Chord	Item
+HorizontalTail_Component	I	Root Twist	Item
+HorizontalTail_Component	I	Root Airfoil	Item
+HorizontalTail_Component	I	Segment Span	Twig
+HorizontalTail_Component	I	Tip Chord	Twig
+HorizontalTail_Component	I	Sweep	Twig
+HorizontalTail_Component	I	Sweep Location	Twig
+HorizontalTail_Component	I	Dihedral	Twig
+HorizontalTail_Component	I	Tip Twist	Twig
+HorizontalTail_Component	I	Tip Airfoil	Tree
+HorizontalTail_Component	I	Twist Location	Item
+HorizontalTail_Component	I	Root LE Position	Item
+HorizontalTail_Component	I	Incidence	Item
+HorizontalTail_Component	I	Symmetric	Item
+HorizontalTail_Component	I	Inboard Segment	Item
+HorizontalTail_Component	I	Control Surfaces	Tree
+HorizontalTail_Component	I	Tip Blend	Item
+HorizontalTail_Component	I	LE Softness	Item
+HorizontalTail_Component	I	TE Softness	Item
+HorizontalTail_Component	I	Root Station	Item
+HorizontalTail_Component	I	Skin Thickness	Item
+HorizontalTail_Component	U	Wing Definition	Item
+HorizontalTail_Component	U	Area	Item
+HorizontalTail_Component	U	Projected Span	Item
+HorizontalTail_Component	U	Aspect Ratio	Item
+HorizontalTail_Component	U	Mean Aerodynamic Chord	Item
+HorizontalTail_Component	U	Taper Ratio	Item
+HorizontalTail_Component	ID	f324c393-2aa2-44ee-a94b-6705e68a91a8
+KarmanFairing_Component	I	Wing	Twig
+KarmanFairing_Component	I	Body	Item
+KarmanFairing_Component	I	Radius	Item
+KarmanFairing_Component	I	Tail Length	Item
+KarmanFairing_Component	U	Fairings	Twig
+KarmanFairing_Component	U	Joined	Twig
+KarmanFairing_Component	U	Junctions	Twig
+KarmanFairing_Component	U	Edges	Twig
+KarmanFairing_Component	U	Log	Twig
+KarmanFairing_Component	U	Fairing Data	Item
+KarmanFairing_Component	U	Trimmed Wing	Twig
+KarmanFairing_Component	ID	b7c0a4d2-5e0f-4c1b-9a3e-2f6d81c97e45
+LayerCurves_Component	I	Layer	Item
+LayerCurves_Component	I	Curves	Twig
+LayerCurves_Component	U	Curves	Twig
+LayerCurves_Component	U	Log	Item
+LayerCurves_Component	ID	b27f9d13-84c5-4e6a-a1f0-5d3e8c62b7a4
+LeggiParametro_Component	I	Workbook Path	Item
+LeggiParametro_Component	I	Parameter Code	Item
+LeggiParametro_Component	U	Code	Item
+LeggiParametro_Component	U	Description	Item
+LeggiParametro_Component	U	Value Text	Item
+LeggiParametro_Component	U	Value Number	Item
+LeggiParametro_Component	U	Formula	Item
+LeggiParametro_Component	U	Unit	Item
+LeggiParametro_Component	U	Type	Item
+LeggiParametro_Component	U	Revision	Item
+LeggiParametro_Component	U	Used By	Item
+LeggiParametro_Component	U	Notes	Item
+LeggiParametro_Component	ID	7c8f8d52-17f9-4c80-81f3-38402e64064e
+Material_Component	I	Name	Item
+Material_Component	I	Density	Item
+Material_Component	I	Source	Item
+Material_Component	I	Library	Item
+Material_Component	I	Young Modulus	Item
+Material_Component	I	Shear Modulus	Item
+Material_Component	I	Bending Strength	Item
+Material_Component	I	Tensile Strength	Item
+Material_Component	I	Compressive Strength	Item
+Material_Component	I	Shear Strength	Item
+Material_Component	I	Colour	Item
+Material_Component	U	Material	Item
+Material_Component	U	Density	Item
+Material_Component	U	Young Modulus	Item
+Material_Component	U	Shear Modulus	Item
+Material_Component	U	Properties	Twig
+Material_Component	ID	932b376d-6edd-4e3c-8e4d-d2361a15edc8
+MomentArms_Component	I	Wing	Item
+MomentArms_Component	I	Horizontal Tail	Item
+MomentArms_Component	I	Vertical Tail	Item
+MomentArms_Component	I	Centre of Gravity	Item
+MomentArms_Component	I	Dimension Offset [m]	Item
+MomentArms_Component	I	Arrow Size	Item
+MomentArms_Component	I	Fuselage	Item
+MomentArms_Component	U	Reference Point	Item
+MomentArms_Component	U	Aerodynamic Centres	Twig
+MomentArms_Component	U	Dimension Lines	Twig
+MomentArms_Component	U	Extension Lines	Twig
+MomentArms_Component	U	Arrow Heads	Twig
+MomentArms_Component	U	Labels	Twig
+MomentArms_Component	U	Wing Arm [m]	Item
+MomentArms_Component	U	Wing Height [m]	Item
+MomentArms_Component	U	Horizontal Tail Arm [m]	Item
+MomentArms_Component	U	Horizontal Tail Height [m]	Item
+MomentArms_Component	U	Vertical Tail Arm [m]	Item
+MomentArms_Component	U	Vertical Tail Height [m]	Item
+MomentArms_Component	U	Horizontal Tail Volume	Item
+MomentArms_Component	U	Vertical Tail Volume	Item
+MomentArms_Component	ID	ec33adeb-90a0-4595-bc9d-307595d56024
+MoveGroup_Component	I	Group	Twig
+MoveGroup_Component	I	X Location [m]	Item
+MoveGroup_Component	I	Z Location [m]	Item
+MoveGroup_Component	I	Body Frame	Item
+MoveGroup_Component	U	Group	Twig
+MoveGroup_Component	U	Transform	Item
+MoveGroup_Component	ID	e3b6f0a2-5c4d-4f81-9a37-2d8c1b7e6f40
+OpenVspExport_Component	I	Wing Definition	Item
+OpenVspExport_Component	I	Other Surfaces	Twig
+OpenVspExport_Component	I	Fuselage	Item
+OpenVspExport_Component	I	Flight Condition	Item
+OpenVspExport_Component	I	Script File	Item
+OpenVspExport_Component	I	VSP3 File	Item
+OpenVspExport_Component	I	OpenVSP Folder	Item
+OpenVspExport_Component	I	Run	Item
+OpenVspExport_Component	U	Script	Item
+OpenVspExport_Component	U	Log	Twig
+OpenVspExport_Component	U	VSP3 File	Item
+OpenVspExport_Component	ID	9a3e5c71-4d2b-4f8a-b6c0-2e7d1a9f4b33
+OpenVspImport_Component	I	VSP3 File	Item
+OpenVspImport_Component	I	Wing Name	Item
+OpenVspImport_Component	U	Wing Definition	Item
+OpenVspImport_Component	U	Airfoil Names	Twig
+OpenVspImport_Component	U	Log	Twig
+OpenVspImport_Component	ID	c47b2e19-6a0d-4e3f-8b51-7f9d2a6e0c84
+PartMass_Component	I	Name	Item
+PartMass_Component	I	Geometry	Tree
+PartMass_Component	I	Mass	Item
+PartMass_Component	I	Material	Item
+PartMass_Component	I	Thickness	Item
+PartMass_Component	U	Mass	Item
+PartMass_Component	U	CG	Item
+PartMass_Component	U	Element	Item
+PartMass_Component	ID	2b7f4d90-6c1e-4a85-9d3b-e8056fa17c42
+Pilot_Component	I	Seat Point	Item
+Pilot_Component	I	Height	Item
+Pilot_Component	I	Mass	Item
+Pilot_Component	I	Back Angle	Item
+Pilot_Component	I	Feet Spacing	Item
+Pilot_Component	I	Figure File	Item
+Pilot_Component	I	Pedal Distance	Item
+Pilot_Component	I	Pedal Height	Item
+Pilot_Component	I	On Board	Item
+Pilot_Component	I	Shirt Colour	Item
+Pilot_Component	I	Hair Colour	Item
+Pilot_Component	U	Pilot	Twig
+Pilot_Component	U	Eye Point	Item
+Pilot_Component	U	CG	Item
+Pilot_Component	U	Element	Item
+Pilot_Component	U	Summary	Item
+Pilot_Component	U	Seat	Item
+Pilot_Component	ID	7c2e91d4-5a0b-4f36-8e1d-b94f6a2c0d78
+ScriviParametro_Component	I	Workbook Path	Item
+ScriviParametro_Component	I	Parameter Code	Item
+ScriviParametro_Component	I	Value	Item
+ScriviParametro_Component	I	Model Unit	Item
+ScriviParametro_Component	I	Source Code	Item
+ScriviParametro_Component	I	Reliability	Item
+ScriviParametro_Component	I	Revision	Item
+ScriviParametro_Component	I	Note	Item
+ScriviParametro_Component	I	Write	Item
+ScriviParametro_Component	U	Log	Twig
+ScriviParametro_Component	U	Previous Value	Item
+ScriviParametro_Component	U	Written	Item
+ScriviParametro_Component	ID	b4e1c0a7-5d62-4f3b-9a18-7c4e2d0f6b31
+TailplaneSeat_Component	I	Fuselage	Twig
+TailplaneSeat_Component	I	Tailplane	Item
+TailplaneSeat_Component	I	Fin Parts	Twig
+TailplaneSeat_Component	I	Clearance	Item
+TailplaneSeat_Component	U	Fuselage	Twig
+TailplaneSeat_Component	U	Fin Parts	Twig
+TailplaneSeat_Component	U	Seat	Item
+TailplaneSeat_Component	U	Seat Data	Item
+TailplaneSeat_Component	U	Summary	Item
+TailplaneSeat_Component	ID	7c2e5b94-18d3-4f6a-b0c7-e59a3d61f824
+VerticalTail_Component	I	Name	Item
+VerticalTail_Component	I	Root Chord	Item
+VerticalTail_Component	I	Root Twist	Item
+VerticalTail_Component	I	Root Airfoil	Item
+VerticalTail_Component	I	Segment Span	Twig
+VerticalTail_Component	I	Tip Chord	Twig
+VerticalTail_Component	I	Sweep	Twig
+VerticalTail_Component	I	Sweep Location	Twig
+VerticalTail_Component	I	Dihedral	Twig
+VerticalTail_Component	I	Tip Twist	Twig
+VerticalTail_Component	I	Tip Airfoil	Tree
+VerticalTail_Component	I	Twist Location	Item
+VerticalTail_Component	I	Root LE Position	Item
+VerticalTail_Component	I	Incidence	Item
+VerticalTail_Component	I	Symmetric	Item
+VerticalTail_Component	I	Inboard Segment	Item
+VerticalTail_Component	I	Control Surfaces	Tree
+VerticalTail_Component	I	Tip Blend	Item
+VerticalTail_Component	I	LE Softness	Item
+VerticalTail_Component	I	TE Softness	Item
+VerticalTail_Component	I	Root Station	Item
+VerticalTail_Component	I	Skin Thickness	Item
+VerticalTail_Component	U	Wing Definition	Item
+VerticalTail_Component	U	Area	Item
+VerticalTail_Component	U	Projected Span	Item
+VerticalTail_Component	U	Aspect Ratio	Item
+VerticalTail_Component	U	Mean Aerodynamic Chord	Item
+VerticalTail_Component	U	Taper Ratio	Item
+VerticalTail_Component	ID	e9521a85-7c6e-40b8-bfa2-49c7810e76ee
+VspAeroPolar_Component	I	Surfaces	Twig
+VspAeroPolar_Component	I	Flight Condition	Item
+VspAeroPolar_Component	I	Alpha From	Item
+VspAeroPolar_Component	I	Alpha To	Item
+VspAeroPolar_Component	I	Alpha Count	Item
+VspAeroPolar_Component	I	Elevator Deflections	Twig
+VspAeroPolar_Component	I	Control Group	Item
+VspAeroPolar_Component	I	Stability	Item
+VspAeroPolar_Component	I	OpenVSP Folder	Item
+VspAeroPolar_Component	I	Work Folder	Item
+VspAeroPolar_Component	I	Fuselage	Item
+VspAeroPolar_Component	I	Airfoil Polars	Tree
+VspAeroPolar_Component	I	Air Motion	Item
+VspAeroPolar_Component	U	Aero Table	Item
+VspAeroPolar_Component	U	Polar	Item
+VspAeroPolar_Component	U	Alpha	Tree
+VspAeroPolar_Component	U	CL	Tree
+VspAeroPolar_Component	U	CD	Tree
+VspAeroPolar_Component	U	Cm	Tree
+VspAeroPolar_Component	U	Sref	Item
+VspAeroPolar_Component	U	bref	Item
+VspAeroPolar_Component	U	cref	Item
+VspAeroPolar_Component	U	Neutral Point X	Tree
+VspAeroPolar_Component	U	Static Margin	Tree
+VspAeroPolar_Component	U	Log	Twig
+VspAeroPolar_Component	U	Summary	Item
+VspAeroPolar_Component	U	Parasite CD0	Item
+VspAeroPolar_Component	U	Parasite Components	Twig
+VspAeroPolar_Component	ID	b9ef6b2e-0f58-4816-9d18-0aefe021378b
+VspAeroSpanLoad_Component	I	Wing Definition	Item
+VspAeroSpanLoad_Component	I	Flight Condition	Item
+VspAeroSpanLoad_Component	I	OpenVSP Folder	Item
+VspAeroSpanLoad_Component	I	Work Folder	Item
+VspAeroSpanLoad_Component	I	Scale	Item
+VspAeroSpanLoad_Component	I	Span Strips	Item
+VspAeroSpanLoad_Component	I	Stability	Item
+VspAeroSpanLoad_Component	I	Other Surfaces	Twig
+VspAeroSpanLoad_Component	I	Body Frame	Item
+VspAeroSpanLoad_Component	I	Earth Frame	Item
+VspAeroSpanLoad_Component	I	Mass	Item
+VspAeroSpanLoad_Component	I	Tail Scale	Item
+VspAeroSpanLoad_Component	I	Velocity Difference Scale	Item
+VspAeroSpanLoad_Component	I	Moment Scale	Item
+VspAeroSpanLoad_Component	I	Airfoil Polars	Tree
+VspAeroSpanLoad_Component	I	Half Wings	Item
+VspAeroSpanLoad_Component	I	Moments of Inertia	Item
+VspAeroSpanLoad_Component	I	Force Detail	Item
+VspAeroSpanLoad_Component	I	Fuselage	Item
+VspAeroSpanLoad_Component	I	Show Acceleration	Item
+VspAeroSpanLoad_Component	I	Air Motion	Item
+VspAeroSpanLoad_Component	U	Load Vectors	Twig
+VspAeroSpanLoad_Component	U	Lift Distribution	Item
+VspAeroSpanLoad_Component	U	Load Ribbon	Twig
+VspAeroSpanLoad_Component	U	Elliptic Distribution	Item
+VspAeroSpanLoad_Component	U	CL	Item
+VspAeroSpanLoad_Component	U	CL Integrated	Item
+VspAeroSpanLoad_Component	U	Station Y	Twig
+VspAeroSpanLoad_Component	U	Section cl	Twig
+VspAeroSpanLoad_Component	U	Section cdi	Twig
+VspAeroSpanLoad_Component	U	Span Load	Twig
+VspAeroSpanLoad_Component	U	Summary	Item
+VspAeroSpanLoad_Component	U	Centre of Pressure	Twig
+VspAeroSpanLoad_Component	U	Aerodynamic Centre	Item
+VspAeroSpanLoad_Component	U	Labels	Twig
+VspAeroSpanLoad_Component	U	Log	Twig
+VspAeroSpanLoad_Component	U	Turn Coefficients	Twig
+VspAeroSpanLoad_Component	U	Local Velocity	Twig
+VspAeroSpanLoad_Component	U	Local Airspeed	Twig
+VspAeroSpanLoad_Component	U	Local AoA	Twig
+VspAeroSpanLoad_Component	U	Other Distributions	Twig
+VspAeroSpanLoad_Component	U	Force Vectors	Twig
+VspAeroSpanLoad_Component	U	Surface Forces	Twig
+VspAeroSpanLoad_Component	U	Body Moments	Twig
+VspAeroSpanLoad_Component	U	Resultant Forces	Twig
+VspAeroSpanLoad_Component	U	Resultant Tips	Twig
+VspAeroSpanLoad_Component	U	Weight Balance	Twig
+VspAeroSpanLoad_Component	U	Weight Balance Tips	Twig
+VspAeroSpanLoad_Component	U	Residual Force	Twig
+VspAeroSpanLoad_Component	U	Local Velocity Tips	Twig
+VspAeroSpanLoad_Component	U	Moment Vectors	Twig
+VspAeroSpanLoad_Component	U	Moment Tips	Twig
+VspAeroSpanLoad_Component	U	Strip Loads	Item
+VspAeroSpanLoad_Component	U	Equilibrium	Item
+VspAeroSpanLoad_Component	U	Residual Moment	Twig
+VspAeroSpanLoad_Component	U	Aircraft CL	Item
+VspAeroSpanLoad_Component	U	Acceleration Vectors	Twig
+VspAeroSpanLoad_Component	U	Acceleration Tips	Twig
+VspAeroSpanLoad_Component	ID	5e8b2a47-93c1-4f0d-a6e2-7b14c9d03f58
+Wheels_Component	I	Body	Item
+Wheels_Component	I	Main Axle	Item
+Wheels_Component	I	Main Diameter	Item
+Wheels_Component	I	Main Width	Item
+Wheels_Component	I	Tail Axle	Item
+Wheels_Component	I	Tail Diameter	Item
+Wheels_Component	I	Tail Width	Item
+Wheels_Component	I	Exposed	Item
+Wheels_Component	I	Fairing Size	Item
+Wheels_Component	I	Main Mass	Item
+Wheels_Component	I	Tail Mass	Item
+Wheels_Component	I	Front Length	Item
+Wheels_Component	U	Body	Item
+Wheels_Component	U	Fairings	Twig
+Wheels_Component	U	Wheels	Twig
+Wheels_Component	U	Elements	Twig
+Wheels_Component	U	Summary	Item
+Wheels_Component	U	Supports	Item
+Wheels_Component	U	Exposed Wheels	Item
+Wheels_Component	ID	c4b7e2d1-6f38-4a95-9c0e-72d5a1f86b34
+WindFrame_Component	I	Origin	Item
+WindFrame_Component	I	Scale	Item
+WindFrame_Component	I	Arrow Size	Item
+WindFrame_Component	I	AoA	Item
+WindFrame_Component	I	Beta	Item
+WindFrame_Component	I	Vinf	Item
+WindFrame_Component	I	Rho	Item
+WindFrame_Component	I	Altitude	Item
+WindFrame_Component	U	Frame	Item
+WindFrame_Component	U	Axes	Twig
+WindFrame_Component	U	Arrow Heads	Twig
+WindFrame_Component	U	Axis Labels	Twig
+WindFrame_Component	U	Relative Wind	Item
+WindFrame_Component	U	Relative Wind Head	Item
+WindFrame_Component	U	Relative Wind Label	Item
+WindFrame_Component	U	Velocity	Item
+WindFrame_Component	U	Dynamic Pressure	Item
+WindFrame_Component	U	Mach	Item
+WindFrame_Component	U	Angle Diagram	Twig
+WindFrame_Component	U	Angle Planes	Twig
+WindFrame_Component	U	Angle Labels	Twig
+WindFrame_Component	U	Flight Condition	Item
+WindFrame_Component	ID	80b0e3d4-6d2b-499f-9d75-9b32e35c1cee
+WingDefinition_Component	I	Name	Item
+WingDefinition_Component	I	Root Chord	Item
+WingDefinition_Component	I	Root Twist	Item
+WingDefinition_Component	I	Root Airfoil	Item
+WingDefinition_Component	I	Segment Span	Twig
+WingDefinition_Component	I	Tip Chord	Twig
+WingDefinition_Component	I	Sweep	Twig
+WingDefinition_Component	I	Sweep Location	Twig
+WingDefinition_Component	I	Dihedral	Twig
+WingDefinition_Component	I	Tip Twist	Twig
+WingDefinition_Component	I	Tip Airfoil	Tree
+WingDefinition_Component	I	Twist Location	Item
+WingDefinition_Component	I	Root LE Position	Item
+WingDefinition_Component	I	Incidence	Item
+WingDefinition_Component	I	Symmetric	Item
+WingDefinition_Component	I	Inboard Segment	Item
+WingDefinition_Component	I	Control Surfaces	Tree
+WingDefinition_Component	I	Tip Blend	Item
+WingDefinition_Component	I	LE Softness	Item
+WingDefinition_Component	I	TE Softness	Item
+WingDefinition_Component	I	Root Station	Item
+WingDefinition_Component	I	Skin Thickness	Item
+WingDefinition_Component	U	Wing Definition	Item
+WingDefinition_Component	U	Area	Item
+WingDefinition_Component	U	Projected Span	Item
+WingDefinition_Component	U	Aspect Ratio	Item
+WingDefinition_Component	U	Mean Aerodynamic Chord	Item
+WingDefinition_Component	U	Taper Ratio	Item
+WingDefinition_Component	ID	0b6f2d0e-8f3a-4f61-a1e4-3c2f7d9b5a10
+Wing_Component	I	Wing Definition	Item
+Wing_Component	I	Airfoils	Tree
+Wing_Component	I	Build Surface	Item
+Wing_Component	U	Sections	Twig
+Wing_Component	U	Mirrored Sections	Twig
+Wing_Component	U	Section Planes	Twig
+Wing_Component	U	Chords	Twig
+Wing_Component	U	Root Airfoil	Item
+Wing_Component	U	Tip Airfoil	Item
+Wing_Component	U	Root Chord	Item
+Wing_Component	U	Tip Chord	Item
+Wing_Component	U	Leading Edge	Item
+Wing_Component	U	Trailing Edge	Item
+Wing_Component	U	Quarter Chord Line	Item
+Wing_Component	U	Surfaces	Twig
+Wing_Component	U	MAC Line	Item
+Wing_Component	U	Aerodynamic Centre	Item
+Wing_Component	U	Area	Item
+Wing_Component	U	Projected Span	Item
+Wing_Component	U	Aspect Ratio	Item
+Wing_Component	U	Taper Ratio	Item
+Wing_Component	U	MAC	Item
+Wing_Component	U	MAC Station	Item
+Wing_Component	U	AC Location	Item
+Wing_Component	U	Wetted Area	Item
+Wing_Component	U	Control Surfaces	Twig
+Wing_Component	U	Hinge Lines	Twig
+Wing_Component	U	Half Wings	Twig
+Wing_Component	ID	6d1c0f7a-2b8e-4c55-9e0d-8a4b1f3c7e21

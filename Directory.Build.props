@@ -1,0 +1,41 @@
+<Project>
+
+	<PropertyGroup>
+		<!-- Rhino 9 ospita il runtime .NET 10 (default di /netcore) e la guida McNeel
+		     raccomanda net10.0 per i plugin Rhino 9. Gli assembly di riferimento di
+		     RhinoCommon 9 e Grasshopper2 9 sono compilati net8.0: un progetto net10.0
+		     li referenzia senza problemi. -->
+		<TargetFramework>net10.0</TargetFramework>
+		<LangVersion>latest</LangVersion>
+		<Nullable>enable</Nullable>
+		<ImplicitUsings>enable</ImplicitUsings>
+		<InvariantGlobalization>false</InvariantGlobalization>
+		<EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+	</PropertyGroup>
+
+	<!--
+	  Due edizioni dallo stesso codice: AirCoDe, libera, e AirCoDe Pro, che contiene tutto.
+	  Cio che e solo della Pro sta nelle cartelle che si chiamano Pro, una per progetto, e da nessun'altra parte.
+	    Debug e Release   Pro, se le cartelle ci sono; nel repository pubblico non ci sono, e allora AirCoDe;
+	    Free              sempre AirCoDe, senza le cartelle Pro: e quella che si pubblica.
+	  Le due non si installano insieme: hanno lo stesso identificativo, perche i file .ghz passino dall'una all'altra.
+	-->
+	<PropertyGroup>
+		<Configurations>Debug;Release;Free</Configurations>
+		<Edizione Condition="'$(Configuration)' == 'Free' Or !Exists('$(MSBuildThisFileDirectory)3.AirCoDe.ComponentiGH2\Pro')">Free</Edizione>
+		<Edizione Condition="'$(Edizione)' == ''">Pro</Edizione>
+		<Optimize Condition="'$(Configuration)' == 'Free'">true</Optimize>
+	</PropertyGroup>
+
+	<PropertyGroup>
+		<!-- Unico posto in cui vive il numero di versione: da qui discendono la versione
+		     dell'assembly, quella del file e quella del pacchetto. Avanza di 0.0.1 a ogni
+		     commit, per mano del gancio pre-commit descritto nel README. -->
+		<Version>2.1.1</Version>
+		<Authors>Luca Filippone</Authors>
+		<Company>Luca Filippone</Company>
+		<Copyright>Copyright 2026 Luca Filippone</Copyright>
+		<Product>AirCoDe</Product>
+	</PropertyGroup>
+
+</Project>

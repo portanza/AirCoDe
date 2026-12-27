@@ -1,0 +1,12 @@
+<Project>
+
+	<!-- Che cosa entra in ciascuna edizione: vedi Directory.Build.props. -->
+	<PropertyGroup Condition="'$(Edizione)' == 'Pro'">
+		<DefineConstants>$(DefineConstants);PRO</DefineConstants>
+	</PropertyGroup>
+
+	<ItemGroup Condition="'$(Edizione)' == 'Free'">
+		<Compile Remove="Pro\**" />
+	</ItemGroup>
+
+</Project>

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24">
+  <!-- Coda vista dall'alto, muso fuori dall'icona in alto: la fusoliera grigia si
+       restringe verso la coda, il piano orizzontale in ambra la attraversa, e la
+       striscia azzurra sul bordo d'uscita e l'equilibratore. Niente ala: l'icona
+       dell'ala e un'altra, e qui deve leggersi "coda". -->
+  <path d="M8.6 1.2h6.8L13.2 22.6h-2.4z" fill="#9A9A9A"/>
+  <path d="M11.2 10.6 2.0 15.0v3.6l9.2 0.6z M12.8 10.6l9.2 4.4v3.6l-9.2 0.6z" fill="#F2A33C"/>
+  <path d="M2.0 17.3 11.2 17.8v1.4L2.0 18.6z M22.0 17.3l-9.2 0.5v1.4l9.2-0.6z" fill="#4FB3D9"/>
+</svg>

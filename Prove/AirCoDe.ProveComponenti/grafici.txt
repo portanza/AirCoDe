@@ -1,0 +1,125 @@
+# Approvato: curva ellittica di confronto di nuovo visibile, chiesta da Luca il 27 dicembre 2026
+1.AirCoDe.Aeronautica/Ali/PianiCentine.cs	private const double MezzoSpessore = 0.10;
+1.AirCoDe.Aeronautica/Diagrammi/Diagramma.cs	intero, 27 righe	3A1F2EE94EC48E23
+1.AirCoDe.Aeronautica/Diagrammi/DiagrammiPrestazioni.cs	intero, 420 righe	B72DC6F4FF9E6658
+1.AirCoDe.Aeronautica/Diagrammi/DiagrammiProfilo.cs	intero, 86 righe	FD17B80F140FD310
+1.AirCoDe.Aeronautica/Diagrammi/DisposizioneEtichette.cs	intero, 98 righe	A9882F7D310FFD0C
+1.AirCoDe.Aeronautica/Diagrammi/InviluppoRaffica.cs	intero, 29 righe	5655333E8E69DEAA
+1.AirCoDe.Aeronautica/Diagrammi/VelocitaMassime.cs	intero, 18 righe	29A574E3A71FD076
+1.AirCoDe.Aeronautica/Equipaggio/Capigliatura.cs	private const double SpessoreLati = 0.0050, SpessoreCima = 0.0060;
+1.AirCoDe.Aeronautica/Equipaggio/Capigliatura.cs	private const double AltezzaCranio = 0.062;
+2.AirCoDe.Geometria/Aerodinamica/GeometriaCaricoApertura.cs	intero, 156 righe	7079851C9A282D23
+2.AirCoDe.Geometria/Ali/CostruttoreSuperficiMobili.cs	private const double IngrandimentoMassimo = 1.5;
+2.AirCoDe.Geometria/Documento/LivelliVelivolo.cs	=> percorso.EndsWith(Struttura, StringComparison.Ordinal) ? Color.FromArgb(181, 125, 66)
+2.AirCoDe.Geometria/Documento/LivelliVelivolo.cs	: percorso.Contains(Mobili, StringComparison.Ordinal) ? Color.FromArgb(79, 145, 205)
+2.AirCoDe.Geometria/Documento/LivelliVelivolo.cs	: Color.FromArgb(120, 120, 120);
+2.AirCoDe.Geometria/Equipaggio/CostruttoreAbitacolo.cs	diagnostica.Errore("Thickness", "Il guscio interno non si chiude con questo spessore: cambia di poco Thickness o Clearance.");
+2.AirCoDe.Geometria/Equipaggio/CostruttorePilota.cs	public const double AltezzaPedaliNormale = 0.08;
+2.AirCoDe.Geometria/Fusoliera/CostruttoreSupportiRuota.cs	private const double Spessore = 0.010, Contatto = 0.10, Squadretta = 0.06;
+2.AirCoDe.Geometria/Masse/MassaPezzo.cs	diagnostica.Errore("Thickness", "La geometria e aperta: scrivi lo spessore in metri, oppure la massa in Mass.");
+2.AirCoDe.Geometria/Raccordi/BordoRaccordo.cs	public const double SpessoreMinimo = 0.002;
+2.AirCoDe.Geometria/Raccordi/CostruttoreKarman.cs	private const double SpessoreMassimoUscita = 0.05;
+2.AirCoDe.Geometria/Riferimenti/GeometriaTerne.cs	simbolo.VertexColors.Add(colore);
+2.AirCoDe.Geometria/Riferimenti/GeometriaTerne.cs	private const double AltezzaEtichettaMomento = 0.35;
+3.AirCoDe.ComponentiGH2/Componenti/BakeAircraft_Component.cs	colore = System.Drawing.Color.FromArgb(eto.Rb, eto.Gb, eto.Bb);
+3.AirCoDe.ComponentiGH2/Componenti/BodyFrame_Component.cs	internal static Eto.Drawing.Color ColoreCorpo => Tavolozza.Corpo.InEto();
+3.AirCoDe.ComponentiGH2/Componenti/Canopy_Component.cs	inputs.AddNumber("Glass Thickness", "t",
+3.AirCoDe.ComponentiGH2/Componenti/Canopy_Component.cs	"Thickness of the plexiglass, inwards, in metres. 0 = surface without thickness: the refraction is then wrong.\n(Spessore del plexiglass, verso l'interno, in metri. 0 = superficie senza spessore: la rifrazione allora e sbagliata.)").Set(0.003);
+3.AirCoDe.ComponentiGH2/Componenti/Canopy_Component.cs	outputs.AddGeneric("Element", "El", "Mass and centre of gravity of the glass, for Centre of Gravity; it needs Glass Thickness.\n(Massa e baricentro del vetro, per Centre of Gravity; serve Glass Thickness.)", Access.Twig);
+3.AirCoDe.ComponentiGH2/Componenti/Canopy_Component.cs	private static readonly System.Drawing.Color ColoreVetro = System.Drawing.Color.FromArgb(185, 215, 228);
+3.AirCoDe.ComponentiGH2/Componenti/Canopy_Component.cs	private const double OpacitaVetro = 0.22;
+3.AirCoDe.ComponentiGH2/Componenti/Canopy_Component.cs	diagnostica.Errore("Glass Thickness", "Lo spessore non puo essere negativo.");
+3.AirCoDe.ComponentiGH2/Componenti/Canopy_Component.cs	diagnostica.Avviso("Glass Thickness", "Con questo spessore il guscio non riesce: il vetro resta una superficie. Cambia di poco lo spessore o la curva.");
+3.AirCoDe.ComponentiGH2/Componenti/Canopy_Component.cs	dati.Add(suoi.ConColore(ColoreVetro, OpacitaVetro));
+3.AirCoDe.ComponentiGH2/Componenti/CentreOfGravity_Component.cs	Etichette.Scrivi(accesso, 6, Etichette.Riunite([new EtichettaColorata(string.Format(formato, "CG {0:0.0} kg", totale), centro, Tavolozza.Massa),
+3.AirCoDe.ComponentiGH2/Componenti/CentreOfGravity_Component.cs	.. parti.Select(parte => new EtichettaColorata(string.Format(formato, "{0} {1:0.0} kg", parte.Nome, parte.Massa), parte.Dove, Tavolozza.Massa))], 0.5 * raggio));
+3.AirCoDe.ComponentiGH2/Componenti/CentreOfGravity_Component.cs	Grasshopper2.Data.Meta.MetaData[] tinte = [.. pesi.Select(peso => DatiAggiuntivi.Da(("peso N", peso.Massa * AtmosferaIsa.GravitaStandard)).ConColore(Tavolozza.Massa))];
+3.AirCoDe.ComponentiGH2/Componenti/Cockpit_Component.cs	inputs.AddNumber("Thickness", "t", "Thickness of tub and seats, in metres.\n(Spessore di vasca e sedili, in metri.)").Set(0.002);
+3.AirCoDe.ComponentiGH2/Componenti/Cockpit_Component.cs	diagnostica.Errore("Thickness", "Lo spessore deve essere positivo e la distanza non negativa, in metri.");
+3.AirCoDe.ComponentiGH2/Componenti/Cockpit_Component.cs	accesso.SetTwig(4, [.. arredo.Select(pezzo => pezzo.Forma)], [.. arredo.Select(pezzo => DatiAggiuntivi.Da(("elemento", pezzo.Nome), ("tipo", "Cockpit")).ConColore(pezzo.Colore))], null);
+3.AirCoDe.ComponentiGH2/Componenti/ComponenteDefinizioneSuperficie.cs	inputs.AddNumber("Skin Thickness", "tSk",
+3.AirCoDe.ComponentiGH2/Componenti/ComponenteDefinizioneSuperficie.cs	"Thickness of the outer skin, resin or glass, in metres. The surface is the outside of the skin: ribs, spars and D-box stay under it. Wood Wing Structure, Wing Joint and Shear Flow all read it from here. 0 = the structure reaches the outer surface. With Inboard Segment set it on the innermost one.\n(Spessore della pelle esterna, resina o vetro, in metri. La superficie e l'esterno della pelle: centine, longheroni e D-box stanno sotto. Wood Wing Structure, Wing Joint e Shear Flow lo leggono tutti da qui. 0 = la struttura arriva alla superficie esterna. Con Inboard Segment si imposta nel tratto piu interno.)").Set(0.001);
+3.AirCoDe.ComponentiGH2/Componenti/ComponenteDefinizioneSuperficie.cs	diagnostica.Errore("Skin Thickness", "Lo spessore della pelle si scrive in metri: va da 0 a 0,02. Un millimetro e 0,001.");
+3.AirCoDe.ComponentiGH2/Componenti/EarthFrame_Component.cs	protected override Eto.Drawing.Color Colore => Tavolozza.Terra.InEto();
+3.AirCoDe.ComponentiGH2/Componenti/EarthFrame_Component.cs	Tavolozza.Inerzia.InEto(),
+3.AirCoDe.ComponentiGH2/Componenti/EarthFrame_Component.cs	Tavolozza.Aria.InEto(),
+3.AirCoDe.ComponentiGH2/Componenti/EarthFrame_Component.cs	Tavolozza.Moto.InEto(),
+3.AirCoDe.ComponentiGH2/Componenti/EarthFrame_Component.cs	Eto.Drawing.Color.FromArgb(118, 158, 84),
+3.AirCoDe.ComponentiGH2/Componenti/EarthFrame_Component.cs	Eto.Drawing.Color.FromArgb(100, 142, 70),
+3.AirCoDe.ComponentiGH2/Componenti/EarthFrame_Component.cs	Eto.Drawing.Color.FromArgb(88, 90, 94),
+3.AirCoDe.ComponentiGH2/Componenti/EarthFrame_Component.cs	Eto.Drawing.Color.FromArgb(245, 245, 245),
+3.AirCoDe.ComponentiGH2/Componenti/EarthFrame_Component.cs	private const int OpacitaSettori = 90;
+3.AirCoDe.ComponentiGH2/Componenti/EarthFrame_Component.cs	[.. diagramma.Settori.Select(parte => MetadatiColore(Trasparente(ColoriAngoli[parte.Angolo])))], null);
+3.AirCoDe.ComponentiGH2/Componenti/EarthFrame_Component.cs	[Tavolozza.Inerzia.InEto(), Tavolozza.Moto.InEto(), Tavolozza.VelocitaAria.InEto()];
+3.AirCoDe.ComponentiGH2/Componenti/EarthFrame_Component.cs	private static Eto.Drawing.Color Trasparente(Eto.Drawing.Color colore)
+3.AirCoDe.ComponentiGH2/Componenti/EarthFrame_Component.cs	=> Eto.Drawing.Color.FromArgb(colore.Rb, colore.Gb, colore.Bb, OpacitaSettori);
+3.AirCoDe.ComponentiGH2/Componenti/MomentArms_Component.cs	private static readonly Eto.Drawing.Color ColoreAla = Eto.Drawing.Colors.Black;
+3.AirCoDe.ComponentiGH2/Componenti/MomentArms_Component.cs	private static readonly Eto.Drawing.Color ColoreOrizzontale = Eto.Drawing.Colors.Black;
+3.AirCoDe.ComponentiGH2/Componenti/MomentArms_Component.cs	private static readonly Eto.Drawing.Color ColoreDeriva = Eto.Drawing.Colors.Black;
+3.AirCoDe.ComponentiGH2/Componenti/MomentArms_Component.cs	private static readonly Eto.Drawing.Color ColoreRiferimento = Eto.Drawing.Colors.Black;
+3.AirCoDe.ComponentiGH2/Componenti/PartMass_Component.cs	inputs.AddGeneric("Geometry", "Geo", "The part: closed solids or meshes, open surfaces with Thickness, or a point with Mass.\n(Il pezzo: solidi o mesh chiuse, superfici aperte con Thickness, oppure un punto con Mass.)", Access.Tree);
+3.AirCoDe.ComponentiGH2/Componenti/PartMass_Component.cs	inputs.AddNumber("Thickness", "t", "Thickness in metres, for sheets and shells drawn as surfaces; 0 = the geometry is solid.\n(Spessore in metri, per lastre e gusci disegnati come superfici; 0 = geometria piena.)").Set(0.0);
+3.AirCoDe.ComponentiGH2/Componenti/Pilot_Component.cs	TipoParteFigura.Pelle => System.Drawing.Color.FromArgb(222, 172, 142),
+3.AirCoDe.ComponentiGH2/Componenti/Pilot_Component.cs	TipoParteFigura.Maglia => System.Drawing.Color.FromArgb(120, 134, 150),
+3.AirCoDe.ComponentiGH2/Componenti/Pilot_Component.cs	TipoParteFigura.Pantaloni => System.Drawing.Color.FromArgb(58, 68, 92),
+3.AirCoDe.ComponentiGH2/Componenti/Pilot_Component.cs	TipoParteFigura.Scarpe => System.Drawing.Color.FromArgb(82, 60, 44),
+3.AirCoDe.ComponentiGH2/Componenti/Pilot_Component.cs	TipoParteFigura.Occhi => System.Drawing.Color.FromArgb(245, 245, 245),
+3.AirCoDe.ComponentiGH2/Componenti/Pilot_Component.cs	TipoParteFigura.Capelli => System.Drawing.Color.FromArgb(84, 56, 36),
+3.AirCoDe.ComponentiGH2/Componenti/Pilot_Component.cs	_ => System.Drawing.Color.FromArgb(92, 112, 138),
+3.AirCoDe.ComponentiGH2/Componenti/Pilot_Component.cs	return System.Drawing.Color.FromArgb(tinta.R, tinta.G, tinta.B);
+3.AirCoDe.ComponentiGH2/Componenti/Pilot_Component.cs	accesso.SetTwig(0, [.. pilota.Figura.Select(parte => parte.Forma)], [.. pilota.Figura.Select(parte => DatiAggiuntivi.Da(("elemento", "Pilot")).ConColore(Colore(parte.Tipo)))], null);
+3.AirCoDe.ComponentiGH2/Componenti/VspAeroSpanLoad_Component.cs	private const double IngrandimentoPredefinito = 10.0;
+3.AirCoDe.ComponentiGH2/Componenti/VspAeroSpanLoad_Component.cs	private const double OpacitaNastro = 0.5;
+3.AirCoDe.ComponentiGH2/Componenti/VspAeroSpanLoad_Component.cs	private const double AltezzaMomenti = 0.5;
+3.AirCoDe.ComponentiGH2/Componenti/VspAeroSpanLoad_Component.cs	etichetteForze.Add(new(Invariant($"L {NomeDi(pedice)} = {portanza:F0} N{Volte(ingrandimento)}"), GeometriaTerne.PostoEtichettaForza(puntaPortanza, frecciaPortanza, UnitaDocumento.UnMetro()), Tavolozza.Aria));
+3.AirCoDe.ComponentiGH2/Componenti/VspAeroSpanLoad_Component.cs	etichetteForze.Add(new(Invariant($"D {NomeDi(pedice)} = {forze.Resistenza:F1} N{Volte(ingrandimentoResistenza)}"), GeometriaTerne.PostoEtichettaForza(puntaResistenza, frecciaResistenza, UnitaDocumento.UnMetro()), Tavolozza.Aria));
+3.AirCoDe.ComponentiGH2/Componenti/VspAeroSpanLoad_Component.cs	etichetteForze.Add(new(Invariant($"R {NomeDi(pedice)} = {risultante.Modulo:F0} N{Volte(ingrandimento)}"), pedice == "W" ? fuoco + 0.5 * freccia : GeometriaTerne.PostoEtichettaForza(puntaRisultante, freccia, UnitaDocumento.UnMetro()), Tavolozza.Aria));
+3.AirCoDe.ComponentiGH2/Componenti/VspAeroSpanLoad_Component.cs	etichetteForze.Add(new(Invariant($"cl*c {NomeDi(pedice)}{Volte(ingrandimentoCarico)}"), curva.PointAtNormalizedLength(0.75), Tavolozza.Aria));
+3.AirCoDe.ComponentiGH2/Componenti/VspAeroSpanLoad_Component.cs	MetaData aerodinamica = MetaData.Empty.ConColore(Tavolozza.Aria);
+3.AirCoDe.ComponentiGH2/Componenti/VspAeroSpanLoad_Component.cs	var nastri = GeometriaCaricoApertura.PerColore(nastro, Tavolozza.Aria);
+3.AirCoDe.ComponentiGH2/Componenti/VspAeroSpanLoad_Component.cs	accesso.SetTwig(2, [.. nastri.Select(pezzo => pezzo.Mesh)], [.. nastri.Select(pezzo => Colori.Banda(pezzo.Colore, OpacitaNastro))], null);
+3.AirCoDe.ComponentiGH2/Componenti/VspAeroSpanLoad_Component.cs	accesso.SetItem(3, ellittica, MetaData.Empty.ConColore(Tavolozza.Neutro));
+3.AirCoDe.ComponentiGH2/Componenti/VspAeroSpanLoad_Component.cs	List<EtichettaColorata> etichette = [new("AC", fuoco, Tavolozza.Aria)];
+3.AirCoDe.ComponentiGH2/Componenti/VspAeroSpanLoad_Component.cs	etichette.Add(new(centro.Nome, punto, Tavolozza.Aria));
+3.AirCoDe.ComponentiGH2/Componenti/VspAeroSpanLoad_Component.cs	etichette.Add(new(Invariant($"CL = {risultato.CL:F3}"), puntoEtichettaCL, Tavolozza.Aria));
+3.AirCoDe.ComponentiGH2/Componenti/VspAeroSpanLoad_Component.cs	etichette.Add(new("cl*c", distribuzione.PointAtNormalizedLength(0.75), Tavolozza.Aria));
+3.AirCoDe.ComponentiGH2/Componenti/VspAeroSpanLoad_Component.cs	etichette.Add(new("Elliptic (same CL)", ellittica.PointAtNormalizedLength(0.62), Tavolozza.Neutro));
+3.AirCoDe.ComponentiGH2/Componenti/VspAeroSpanLoad_Component.cs	System.Drawing.Color colore = nome == NomeResiduo ? Tavolozza.Residuo(momento.Length, Tavolozza.MomentoTrascurabile * pressionePerSuperficie * cordaMomenti) : nome == NomeInerzia ? Tavolozza.Inerzia : Tavolozza.Aria;
+3.AirCoDe.ComponentiGH2/Componenti/VspAeroSpanLoad_Component.cs	coloriMomenti.Add(MetaData.Empty.ConColore(colore));
+3.AirCoDe.ComponentiGH2/Componenti/VspAeroSpanLoad_Component.cs	("R total", risultanteRhino.AlVettore3d(), Tavolozza.Aria),
+3.AirCoDe.ComponentiGH2/Componenti/VspAeroSpanLoad_Component.cs	("Weight", pesoRhino.AlVettore3d(), Tavolozza.Massa),
+3.AirCoDe.ComponentiGH2/Componenti/VspAeroSpanLoad_Component.cs	forze.Add((NomeForzaInerzia, inerziaRhino.AlVettore3d(), Tavolozza.Inerzia));
+3.AirCoDe.ComponentiGH2/Componenti/VspAeroSpanLoad_Component.cs	forze.Add(("F residual", residuaRhino.AlVettore3d(), Tavolozza.Residuo(residuaRhino.Modulo, Tavolozza.ForzaTrascurabile * bilancio.Peso)));
+3.AirCoDe.ComponentiGH2/Componenti/VspAeroSpanLoad_Component.cs	coloriForze.Add(MetaData.Empty.ConColore(colore));
+3.AirCoDe.ComponentiGH2/Componenti/VspAeroSpanLoad_Component.cs	etichetteForze.Add(new(Invariant($"{nome} = {valore:F2} m/s2"), GeometriaTerne.PostoEtichettaForza(vertice, freccia, UnitaDocumento.UnMetro()), Tavolozza.Moto, TipoEtichetta.Accelerazioni));
+3.AirCoDe.ComponentiGH2/Componenti/VspAeroSpanLoad_Component.cs	etichetteForze.Add(new(Invariant($"\u03c9 = {gradi:F1} deg/s"), GeometriaTerne.PostoEtichettaForza(linea.To, omega * lunga, UnitaDocumento.UnMetro()), Tavolozza.Moto, TipoEtichetta.Accelerazioni));
+3.AirCoDe.ComponentiGH2/Componenti/VspAeroSpanLoad_Component.cs	MetaData[] coloriAccelerazione = [.. lineeAccelerazione.Select(_ => MetaData.Empty.ConColore(Tavolozza.Moto))];
+3.AirCoDe.ComponentiGH2/Componenti/VspAeroSpanLoad_Component.cs	accesso.SetItem(12, fuoco, MetaData.Empty.ConColore(Tavolozza.Aria));
+3.AirCoDe.ComponentiGH2/Componenti/VspAeroSpanLoad_Component.cs	MetaData[] colori = [.. moduli.Select(modulo => MetaData.Empty.ConColore(GeometriaCaricoApertura.ColoreScala(Frazione(modulo), Tavolozza.Aria)))];
+3.AirCoDe.ComponentiGH2/Componenti/VspAeroSpanLoad_Component.cs	etichetteVelocita = [new(Etichetta(moduli[0]), vettori[0].To, Tavolozza.Aria, TipoEtichetta.Velocita), new(Etichetta(moduli[^1]), vettori[^1].To, Tavolozza.Aria, TipoEtichetta.Velocita)];
+3.AirCoDe.ComponentiGH2/Componenti/Wheels_Component.cs	private static readonly System.Drawing.Color ColoreGomma = System.Drawing.Color.FromArgb(45, 45, 48), ColoreCerchio = System.Drawing.Color.FromArgb(200, 203, 208), ColoreAcciaio = System.Drawing.Color.FromArgb(120, 125, 132);
+3.AirCoDe.ComponentiGH2/Componenti/Wheels_Component.cs	[.. esito.Gomme.Select(_ => DatiAggiuntivi.Da(("elemento", "Tyre")).ConColore(ColoreGomma)), .. esito.Cerchi.Select(_ => DatiAggiuntivi.Da(("elemento", "Rim")).ConColore(ColoreCerchio)),
+3.AirCoDe.ComponentiGH2/Componenti/Wheels_Component.cs	.. metallo.Select(pezzo => DatiAggiuntivi.Da(("elemento", pezzo.Nome)).ConColore(ColoreAcciaio))], null);
+3.AirCoDe.ComponentiGH2/Componenti/WindFrame_Component.cs	protected override Eto.Drawing.Color Colore => Tavolozza.Aria.InEto();
+3.AirCoDe.ComponentiGH2/Componenti/WindFrame_Component.cs	private static readonly Eto.Drawing.Color ColoreVento = Tavolozza.VelocitaAria.InEto();
+3.AirCoDe.ComponentiGH2/Componenti/WindFrame_Component.cs	etichetta.FontHeight = Etichette.Altezza;
+3.AirCoDe.ComponentiGH2/Componenti/WindFrame_Component.cs	MetaData metadatiLinee = MetaData.Empty.Add(StandardNames.Display.Colour, Eto.Drawing.Colors.Black);
+3.AirCoDe.ComponentiGH2/Componenti/WindFrame_Component.cs	MetaData metadatiPiani = MetaData.Empty.Add(StandardNames.Display.Colour, Eto.Drawing.Color.FromArgb(70, 130, 220, 110));
+3.AirCoDe.ComponentiGH2/Infrastruttura/Colori.cs	intero, 27 righe	8A102B79CE960825
+3.AirCoDe.ComponentiGH2/Infrastruttura/DisegnoEtichette.cs	intero, 125 righe	BE304B64A424097F
+3.AirCoDe.ComponentiGH2/Infrastruttura/Etichette.cs	internal const int Altezza = 12;
+3.AirCoDe.ComponentiGH2/Infrastruttura/Etichette.cs	=> Scrivi(accesso, uscita, [.. etichette.Select(etichetta => etichetta.Punto)], [.. etichette.Select(etichetta => etichetta.Tipo is { } tipo ? MetaData.Empty.ConColore(etichetta.Colore).ConTipo(tipo) : MetaData.Empty.ConColore(etichetta.Colore))], altezza, piccole);
+3.AirCoDe.ComponentiGH2/Infrastruttura/Etichette.cs	internal static MetaData ConAltezza(this MetaData dati, int altezza) => dati.Add(StandardNames.Display.FontSize, altezza);
+3.AirCoDe.ComponentiGH2/Infrastruttura/Etichette.cs	etichette[i].FontHeight = AltezzaDi(i);
+3.AirCoDe.ComponentiGH2/Infrastruttura/PezziInUscita.cs	("superficie mobile", pezzo.SuperficieMobile)).ConColore(pezzo.Materiale?.Colore);
+3.AirCoDe.ComponentiGH2/Infrastruttura/Tavolozza.cs	intero, 22 righe	6F0619F97AAF4AC6
+3.AirCoDe.ComponentiGH2/Interfaccia/AttributiDiagrammi.cs	intero, 105 righe	ED49123C044A483A
+3.AirCoDe.ComponentiGH2/Interfaccia/AttributiSezioni.cs	intero, 375 righe	3D98817567533347
+3.AirCoDe.ComponentiGH2/Interfaccia/DisegnoDiagramma.cs	intero, 537 righe	D2F27BFBE3A287C3
+3.AirCoDe.ComponentiGH2/Interfaccia/FinestraDiagrammi.cs	intero, 78 righe	7477DB122388D2E1
+3.AirCoDe.ComponentiGH2/Interfaccia/FinestraProfilo.cs	intero, 181 righe	DB4B03E0130549D1
+3.AirCoDe.ComponentiGH2/Interfaccia/PannelloDiagramma.cs	intero, 81 righe	783D54FB9AA915A1
+3.AirCoDe.ComponentiGH2/Interfaccia/PannelloSceltaProfilo.cs	intero, 75 righe	D282A7F591A4C602
+3.AirCoDe.ComponentiGH2/Interfaccia/ParametroFinestra.cs	intero, 29 righe	89C18FD3524A47BF
+3.AirCoDe.ComponentiGH2/Oggetti/AttributiTitolo.cs	intero, 52 righe	FBF56BFAAAA4A3CC
+3.AirCoDe.ComponentiGH2/Oggetti/Title_Object.cs	internal const double AltezzaIniziale = 170.0, AltezzaMinima = 10.0, AltezzaMassima = 2000.0;
