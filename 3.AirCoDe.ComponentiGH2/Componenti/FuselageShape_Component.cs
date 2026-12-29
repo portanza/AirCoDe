@@ -46,7 +46,7 @@ public sealed class FuselageShape_Component : ComponenteAirCoDe
         /* 1 */ inputs.AddCurve("Bottom", "Bot",
             "Lower line in side view. Where it meets Top the fuselage ends in a point, otherwise in a flat face.\n(Linea inferiore in vista laterale. Dove incontra Top la fusoliera finisce a punta, altrimenti con una faccia piana.)");
         /* 2 */ inputs.AddCurve("Side", "Side",
-            "One side in plan view: its distance from the plane of symmetry (X = 0) is half the width.\n(Un fianco in pianta: la sua distanza dal piano di simmetria, X = 0, e la meta larghezza.)");
+            "One side in plan view: its distance from the plane of symmetry (X = 0) is half the width.\n(Un fianco in pianta: la sua distanza dal piano di simmetria (X = 0) corrisponde a meta larghezza.)");
         /* 3 */ inputs.AddCurve("Widest Line", "Wide",
             "Optional, side view: height of the widest point of every section. Empty = halfway between Top and Bottom.\n(Facoltativa, in vista laterale: altezza del punto piu largo di ogni sezione. Vuota = a meta fra Top e Bottom.)",
             Access.Item, Requirement.MayBeMissing);

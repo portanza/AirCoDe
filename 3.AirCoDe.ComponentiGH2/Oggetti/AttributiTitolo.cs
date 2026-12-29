@@ -16,7 +16,7 @@ internal sealed class AttributiTitolo(Title_Object titolo) : Attributes<Title_Ob
 {
     #region Costanti del disegno
 
-    /// <summary>Distanza fra due righe, e margine attorno al testo, in altezze del carattere.</summary>
+    /// <summary>Distanza fra due righe e margine attorno al testo, in altezze del carattere.</summary>
     private const float Interlinea = 1.15f, Margine = 0.08f;
 
     /// <summary>Punti tipografici per unita del canvas: Eto misura il carattere in punti e disegna a 96 per pollice.</summary>

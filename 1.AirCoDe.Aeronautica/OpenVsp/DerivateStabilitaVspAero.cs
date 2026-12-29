@@ -1,4 +1,3 @@
-using System.Globalization;
 using AirCoDe.Aeronautica.Aerodinamica;
 using AirCoDe.Aeronautica.Ali;
 using AirCoDe.Aeronautica.Fusoliera;
@@ -21,7 +20,7 @@ namespace AirCoDe.Aeronautica.OpenVsp;
 /// </remarks>
 public sealed record DerivateStabilitaVspAero(IReadOnlyDictionary<string, double> Valori)
 {
-    /// <summary>I valori misurati con passi veri (<see cref="ConPassi"/>): non hanno il rumore di -stab, e <see cref="SenzaRumore"/> non li tocca.</summary>
+    /// <summary>I valori misurati con passi veri (<see cref="ConPassi"/>): non hanno il rumore di -stab e <see cref="SenzaRumore"/> non li tocca.</summary>
     private IReadOnlySet<string> Misurate { get; init; } = new HashSet<string>();
 
     #region Nomi dei risultati di VSPAERO
@@ -120,7 +119,7 @@ public sealed record DerivateStabilitaVspAero(IReadOnlyDictionary<string, double
     /// misurare: sull'MDM Cm_alfa dava +0.15 invece di -1.1, Cm_q -6.3, -7.6, -5.3 in tre calcoli uguali. Piu iterazioni della scia
     /// (20 invece di 5) costano il triplo e non cambiano niente (prove del 25 dic 2026).
     /// Rimedi, a derapata nulla:
-    ///   derapata, p, r, alettoni e timone non cambiano portanza, resistenza e beccheggio: quei casi sono ripetizioni del caso base, e la
+    ///   derapata, p, r, alettoni e timone non cambiano portanza, resistenza e beccheggio: quei casi sono ripetizioni del caso base e la
     ///   loro media e la base buona per le altre differenze (Cm_q -7.2, -8.4, -8.5); le loro derivate su questi coefficienti sono 0,
     ///   come quelle di incidenza, q ed equilibratore su rollio, imbardata e forza laterale;
     ///   CL_alfa, CD_alfa, Cm_alfa vengono dalle due incidenze stampate dallo script, distanti un grado (<see cref="Leggi"/>);
@@ -304,7 +303,7 @@ public sealed record DerivateStabilitaVspAero(IReadOnlyDictionary<string, double
     /// </summary>
     /// <remarks>
     /// Input: momento della fusoliera, incidenza e derapata del caso base [gradi], riferimenti dei coefficienti.
-    /// Output: cambiano beccheggio (CMm, CMy) e imbardata (CMn = -CMz) nelle colonne Total, Alpha e Beta, e di conseguenza il punto
+    /// Output: cambiano beccheggio (CMm, CMy) e imbardata (CMn = -CMz) nelle colonne Total, Alpha e Beta e di conseguenza il punto
     /// neutro e il margine statico: SM diminuisce di dCm/dalfa della fusoliera diviso CL_alfa, X_np dello stesso per cref.
     /// </remarks>
     public DerivateStabilitaVspAero ConFusoliera(MomentoFusoliera fusoliera, double incidenzaGradi, double derapataGradi, RiferimentiVspAero riferimenti)
@@ -355,24 +354,22 @@ public sealed record DerivateStabilitaVspAero(IReadOnlyDictionary<string, double
         foreach (string riga in uscita.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
             string[] campi = riga.Split(';');
-            if (campi.Length >= 7 && campi[0] == ScrittoreScriptVspAero.Prefisso && campi[1] == "ALFA")
+            if (campi.Length < 4 || campi[0] != ScrittoreScriptVspAero.Prefisso)
+                continue;
+            switch (campi[1])
             {
-                double[] numeri = [.. campi[2..7].Select(campo => double.TryParse(campo, NumberStyles.Float, CultureInfo.InvariantCulture, out double numero) ? numero : double.NaN)];
-                if (numeri.All(double.IsFinite))
+                case "ALFA" when campi.Length >= 7 && LettoreUscitaVspAero.Numeri(campi, 2, 5) is { } numeri:
                     incidenze.Add(numeri);
-                continue;
-            }
-            if (campi.Length == 4 + ForzeEMomenti.Length && campi[0] == ScrittoreScriptVspAero.Prefisso && campi[1] == "PASSO")
-            {
-                double[] numeri = [.. campi[3..].Select(campo => double.TryParse(campo, NumberStyles.Float, CultureInfo.InvariantCulture, out double numero) ? numero : double.NaN)];
-                if (numeri.All(double.IsFinite))
+                    break;
+
+                case "PASSO" when campi.Length == 4 + ForzeEMomenti.Length && LettoreUscitaVspAero.Numeri(campi, 3, 1 + ForzeEMomenti.Length) is { } numeri:
                     passi[campi[2]] = numeri;
-                continue;
+                    break;
+
+                case "STAB" when LettoreUscitaVspAero.Numero(campi[3], out double valore):
+                    valori[campi[2].Trim()] = valore;
+                    break;
             }
-            if (campi.Length < 4 || campi[0] != ScrittoreScriptVspAero.Prefisso || campi[1] != "STAB")
-                continue;
-            if (double.TryParse(campi[3], NumberStyles.Float, CultureInfo.InvariantCulture, out double valore) && double.IsFinite(valore))
-                valori[campi[2].Trim()] = valore;
         }
 
         if (valori.Count > 0)

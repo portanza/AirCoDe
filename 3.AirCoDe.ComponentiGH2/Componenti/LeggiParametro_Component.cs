@@ -23,7 +23,7 @@ public sealed class LeggiParametro_Component : ComponenteAirCoDe
     #region Creazione, lettura da file e icona del componente
 
     public LeggiParametro_Component()
-        : base("Leggi Parametro", "Legge un parametro dal master dati Excel AirCoDe.", "Data")
+        : base("Leggi Parametro", "This component reads one piece of data, for example the scale, from the Excel file where the data of the project are collected, so that it does not have to be typed again on the canvas. The file needs a sheet called 02_PARAMETRI with one row for each piece of data, and in its heading a column called Codice with the code that identifies each row. Parameter Code chooses the row, and the outputs give its value, unit, description and notes. The file is only read and never changed: Scrivi Parametro is the component that writes in it.\n(Questo componente legge un dato, per esempio la scala, dal file Excel in cui sono raccolti i dati del progetto, cosi non serve riscriverlo sul canvas. Il file deve avere un foglio di nome 02_PARAMETRI con una riga per ogni dato e nell'intestazione una colonna di nome Codice con la sigla che distingue ogni riga. Parameter Code sceglie la riga e le uscite ne mostrano valore, unita di misura, descrizione e note. Il file viene solo letto e non cambia mai: per scriverci c'e Scrivi Parametro.)", "Data")
     {
     }
 

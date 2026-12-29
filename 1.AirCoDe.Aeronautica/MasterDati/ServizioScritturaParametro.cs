@@ -10,7 +10,7 @@ namespace AirCoDe.Aeronautica.MasterDati;
 /// Input: una <see cref="RichiestaScritturaParametro"/> e un canale di diagnostica.
 /// Output: un <see cref="EsitoScritturaParametro"/> con il diario dell'operazione.
 /// Il servizio non crea righe nuove: il parametro deve gia esistere nel master.
-/// Vive nel progetto di dominio perche non dipende ne da Rhino ne da Grasshopper,
+/// Vive nel progetto di dominio perche non dipende ne da Rhino ne da Grasshopper
 /// e quindi e collaudabile da riga di comando.
 /// </remarks>
 public sealed class ServizioScritturaParametro

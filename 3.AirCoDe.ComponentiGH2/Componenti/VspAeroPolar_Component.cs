@@ -6,17 +6,19 @@ using AirCoDe.Aeronautica.Fusoliera;
 using AirCoDe.Aeronautica.OpenVsp;
 using AirCoDe.Aeronautica.Xfoil;
 using AirCoDe.Geometria.Ali;
+using AirCoDe.Geometria.Unita;
 using AirCoDe.Infrastruttura;
 using Grasshopper2.Components;
 using Grasshopper2.Data;
 using Grasshopper2.Parameters;
 using Grasshopper2.Types.Numeric;
 using GrasshopperIO;
+using Rhino.Geometry;
 
 namespace AirCoDe.Componenti;
 
 /// <summary>
-/// Polare aerodinamica del velivolo con VSPAERO: sweep in alfa per ogni deflessione dell'equilibratore,
+/// Polare aerodinamica del velivolo con VSPAERO: sweep in alfa per ogni deflessione dell'equilibratore
 /// e la tabella aerodinamica pronta per il solutore della planata.
 /// </summary>
 /// <remarks>
@@ -77,7 +79,7 @@ public sealed class VspAeroPolar_Component : ComponenteAirCoDe
     public VspAeroPolar_Component()
         : base(
             "VSPAERO Polar",
-            "Aircraft aerodynamic polar with VSPAERO (vortex lattice) in the background: an alpha sweep for each elevator deflection, and the aero table for the glide trim.\n(Polare aerodinamica del velivolo con VSPAERO, vortex lattice, in sottofondo: uno sweep in alfa per ogni deflessione dell'equilibratore, e la tabella aerodinamica per l'equilibrio della planata.)",
+            "Aircraft aerodynamic polar with VSPAERO (vortex lattice) in the background: an alpha sweep for each elevator deflection, and the aero table for the glide trim.\n(Polare aerodinamica del velivolo con VSPAERO, vortex lattice, in sottofondo: uno sweep in alfa per ogni deflessione dell'equilibratore, piu la tabella aerodinamica per l'equilibrio della planata.)",
             "VSP")
     {
     }
@@ -113,7 +115,7 @@ public sealed class VspAeroPolar_Component : ComponenteAirCoDe
             "Lifting surfaces from Wing Definition, Horizontal Tail, Vertical Tail. The FIRST is the reference wing: Sref = S, bref = b, cref = S/b. Names must differ.\n(Superfici portanti da Wing Definition, Horizontal Tail, Vertical Tail. La PRIMA e l'ala di riferimento: Sref = S, bref = b, cref = S/b. I nomi devono essere diversi.)",
             Access.Twig);
         /* 1 */ inputs.AddGeneric("Flight Condition", "FC",
-            "Flight condition from Wind Frame: Vinf, Rho, Mach and Reynolds (from Altitude if given), the frame Origin (CG) is the moment reference. Its AoA is not used: the sweep sets alpha. The polar is that of the straight glide: sideslip, ailerons and rudder are taken as zero.\n(Condizione di volo dal Wind Frame: Vinf, Rho, Mach e Reynolds, dalla quota se data; l'origine della terna, il baricentro, e il polo dei momenti. La sua incidenza non si usa: l'alfa la da lo sweep. La polare e quella della planata diritta: derapata, alettoni e timone contano come zero.)",
+            "Flight condition from Wind Frame: Vinf, Rho, Mach and Reynolds (from Altitude if given), the frame Origin (CG) is the moment reference. Its AoA is not used: the sweep sets alpha. The polar is that of the straight glide: sideslip, ailerons and rudder are taken as zero.\n(Condizione di volo dal Wind Frame: Vinf, Rho, Mach e Reynolds, dalla quota se data; l'origine della terna (il baricentro) e il polo dei momenti. La sua incidenza non si usa: l'alfa la da lo sweep. La polare e quella della planata diritta: derapata, alettoni e timone contano come zero.)",
             Access.Item, Requirement.MayBeMissing);
         /* 2 */ inputs.AddAngle("Alpha From", "A0",
             "First angle of attack of the sweep (AlphaStart).\n(Prima incidenza dello sweep, AlphaStart.)").Set(Angle.FromDegrees(-2.0));
@@ -122,7 +124,7 @@ public sealed class VspAeroPolar_Component : ComponenteAirCoDe
         /* 4 */ inputs.AddInteger("Alpha Count", "An",
             "Number of angles of attack, equally spaced, ends included (AlphaNpts).\n(Numero di incidenze, a passo costante, estremi compresi, AlphaNpts.)").Set(8);
         /* 5 */ inputs.AddAngle("Elevator Deflections", "De",
-            "Deflections of the control group, positive trailing edge down: one alpha sweep each. Empty = one sweep with the deflections written in the control surfaces (no Aero Table: it needs at least two).\n(Deflessioni del gruppo di comando, positive con il bordo d'uscita in basso: uno sweep in alfa per ciascuna. Vuoto = un solo sweep con le deflessioni scritte nelle superfici mobili; niente Aero Table, che ne vuole almeno due.)",
+            "A list of angles for the elevator, or for the control surface named in Control Group: for each angle VSPAERO computes the aircraft at all the angles of attack from Alpha From to Alpha To. An angle is positive when the trailing edge goes down; the angle that the surface has at the moment does not count. At least two different angles are needed to build Aero Table, the table with which Glide Trim finds, for each speed, the elevator angle that keeps the aircraft in balance. Glide Trim marks as not admissible a glide that needs an angle smaller than the smallest or larger than the largest of this list, so they must be far enough apart to contain the angles that are needed. Every extra angle adds one more run of VSPAERO. If the list is empty only one run is made, with the angle that the elevator already has and with ailerons and rudder at zero, and Aero Table is not produced.\n(Un elenco di angoli per l'equilibratore, o per la superficie mobile scritta in Control Group: per ogni angolo VSPAERO calcola il velivolo a tutte le incidenze da Alpha From ad Alpha To. Un angolo vale come positivo quando il bordo d'uscita va in basso; l'angolo che la superficie ha in quel momento non conta. Servono almeno due angoli diversi per costruire Aero Table, la tabella con cui Glide Trim trova, per ogni velocita, l'angolo dell'equilibratore che tiene il velivolo in equilibrio. Glide Trim segna come non ammissibile una planata che chiede un angolo piu piccolo del minimo o piu grande del massimo di questo elenco, quindi gli angoli devono essere abbastanza lontani fra loro da comprendere quelli che servono. Ogni angolo in piu aggiunge un calcolo di VSPAERO. Se l'elenco resta vuoto si fa un calcolo solo, con l'angolo che l'equilibratore ha gia e con alettoni e timone a zero. Aero Table non si produce.)",
             Access.Twig, Requirement.MayBeMissing);
         /* 6 */ inputs.AddText("Control Group", "Grp",
             "Name of the control surface (VSPAERO control group) to deflect. Empty = the first Elevator.\n(Nome della superficie mobile, gruppo di comando VSPAERO, da deflettere. Vuoto = il primo Elevator.)",
@@ -134,11 +136,11 @@ public sealed class VspAeroPolar_Component : ComponenteAirCoDe
             "Folder for the script, the .vsp3 and the VSPAERO files; empty = %TEMP%\\AirCoDe\\VSPAERO.\n(Cartella per lo script, il .vsp3 e i file di VSPAERO; vuoto = %TEMP%\\AirCoDe\\VSPAERO.)",
             Access.Item, Requirement.MayBeMissing);
         /* 10 */ inputs.AddGeneric("Fuselage", "Fus",
-            "Optional fuselage from Fuselage. It goes into the OpenVSP model only for the parasite drag analysis (ParasiteDrag, SI units): its CD0, which VSPAERO lacks, is added to the Aero Table. Its pitching moment, which takes some stability away, is computed from its shape (Munk) and added to Cm, neutral point, static margin and Aero Table. The lift stays that of the lifting surfaces.\n(Fusoliera facoltativa dal componente Fuselage. Entra nel modello OpenVSP solo per l'analisi della resistenza parassita, ParasiteDrag in unita SI: il suo CD0, che a VSPAERO manca, si aggiunge alla Aero Table. Il suo momento di beccheggio, che toglie un po' di stabilita, si calcola dalla sua forma, con la teoria di Munk, e si aggiunge a Cm, punto neutro, margine statico e Aero Table. La portanza resta quella delle superfici portanti.)",
+            "Optional fuselage from Fuselage. It goes into the OpenVSP model only for the parasite drag analysis (ParasiteDrag, SI units): its CD0, which VSPAERO lacks, is added to the Aero Table. Its pitching moment, which takes some stability away, is computed from its shape (Munk) and added to Cm, neutral point, static margin and Aero Table. The lift stays that of the lifting surfaces.\n(Fusoliera facoltativa dal componente Fuselage. Entra nel modello OpenVSP solo per l'analisi della resistenza parassita, ParasiteDrag in unita SI: il suo CD0, che a VSPAERO manca, si aggiunge alla Aero Table. Il suo momento di beccheggio, che toglie un po' di stabilita, si calcola dalla sua forma, con la teoria di Munk. Poi si aggiunge a Cm, punto neutro, margine statico e Aero Table. La portanza resta quella delle superfici portanti.)",
             Access.Item, Requirement.MayBeMissing);
         /* 11 */ IngressoPolariProfili.Aggiungi(inputs);
         /* 12 */ inputs.AddGeneric("Air Motion", "Air",
-            "Optional: output Air Motion of Earth Frame, found without a wire. With Gust on, the polar keeps the speed of the flight before the gust, and does not run again.\n(Facoltativa: uscita Air Motion di Earth Frame, trovata senza filo. Con Gust acceso la polare tiene la velocita del volo prima della raffica, e non si ricalcola.)",
+            "Optional: output Air Motion of Earth Frame, found without a wire. With Gust on, the polar keeps the speed of the flight before the gust, and does not run again.\n(Facoltativa: uscita Air Motion di Earth Frame, trovata senza filo. Con Gust acceso la polare tiene la velocita del volo prima della raffica e non si ricalcola.)",
             Access.Item, Requirement.MayBeMissing);
     }
 
@@ -167,12 +169,27 @@ public sealed class VspAeroPolar_Component : ComponenteAirCoDe
         /* 11 */ outputs.AddText("Log", "Log",
             "Files written and what OpenVSP / VSPAERO printed.\n(File scritti e cosa hanno stampato OpenVSP e VSPAERO.)", Access.Twig);
         /* 12 */ outputs.AddText("Summary", "Sum",
-            "Short summary: references, flight condition, per deflection CL_alpha, maximum L/D (VSPAERO, and with the fuselage CD0) and -dCm/dCL (static margin from the polar), and which drag is included.\n(Sintesi: riferimenti, condizione di volo, per deflessione CL_alfa, efficienza massima, di VSPAERO e con il CD0 della fusoliera, e -dCm/dCL, margine statico dalla polare, e quale resistenza e compresa.)");
+            "Short summary: references, flight condition, per deflection CL_alpha, maximum L/D (VSPAERO, and with the fuselage CD0) and -dCm/dCL (static margin from the polar), and which drag is included.\n(Sintesi: riferimenti, condizione di volo, per deflessione CL_alfa, efficienza massima (di VSPAERO e con il CD0 della fusoliera), -dCm/dCL, margine statico dalla polare. Dice anche quale resistenza e compresa.)");
         /* 13 */ outputs.AddNumber("Parasite CD0", "CD0p",
             "Drag coefficient on Sref added to the Aero Table: parasite drag of fuselage and wheels from OpenVSP ParasiteDrag, minus the friction VSPAERO counts on the part of the surfaces inside the fuselage (see Summary). 0 without a fuselage.\n(Coefficiente di resistenza su Sref aggiunto alla Aero Table: resistenza parassita di fusoliera e ruote dall'analisi ParasiteDrag di OpenVSP, meno l'attrito che VSPAERO conta sulla parte delle superfici dentro la fusoliera; vedi Summary. 0 senza fusoliera.)");
         /* 14 */ outputs.AddText("Parasite Components", "CD0c",
             "ParasiteDrag of every component: CD0 on Sref, Swet, reference length, fineness, form factor, Reynolds, Cf; and whether it is added (fuselage, wheels) or already in the VSPAERO CDo (lifting surfaces).\n(ParasiteDrag di ogni componente: CD0 su Sref, Swet, lunghezza di riferimento, snellezza, fattore di forma, Reynolds, Cf; e se si aggiunge, fusoliera e ruote, o se e gia nel CDo di VSPAERO, le superfici portanti.)", Access.Twig);
+        /* 15 */ outputs.AddMesh("Neutral Point Symbol", "NP",
+            "A small red ball at the neutral point, which is the aerodynamic centre of the whole aircraft: wing, tail and, if connected, fuselage. When the angle of attack changes, the change of lift acts there. The aircraft is stable in pitch when the ball is behind the centre of gravity, and the distance between the two is the static margin. The ball is placed at the angle of attack of Flight Condition, at the height of the centre of gravity, because only its position along the aircraft is computed. It needs at least two angles of attack.\n(Una piccola sfera rossa nel punto neutro, che e il fuoco del velivolo intero: ala, coda e, se collegata, fusoliera. Quando cambia l'incidenza, la variazione di portanza agisce li. Il velivolo e stabile in beccheggio quando la sfera sta dietro il baricentro; la distanza fra i due e il margine statico. La sfera si mette all'incidenza di Flight Condition, all'altezza del baricentro, perche si calcola solo la sua posizione lungo il velivolo. Servono almeno due incidenze.)");
+        /* 16 */ outputs.AddDot("Labels", "Lbl", "Name of the neutral point, NP, for the viewport.\n(Nome del punto neutro, NP, per il viewport.)", Access.Twig);
     }
+
+    /// <inheritdoc />
+    internal override IReadOnlyList<int> UsciteEtichette => [16];
+
+    /// <inheritdoc />
+    internal override TipoEtichetta TipoEtichette(int uscita) => TipoEtichetta.Forze;
+
+    /// <inheritdoc />
+    internal override bool EtichetteAccanto => true;
+
+    /// <summary>Diametro della sfera del punto neutro [m]: meta di quello di partenza del simbolo del baricentro.</summary>
+    private const double DiametroPuntoNeutro = 0.06;
 
     #endregion
 
@@ -184,16 +201,7 @@ public sealed class VspAeroPolar_Component : ComponenteAirCoDe
         #region Lettura di superfici, condizione di volo e sweep
 
         if (!accesso.GetIPears(0, out IPear[] datiSuperfici)) return;
-        List<DefinizioneAla> superfici = [];
-        foreach (IPear dato in datiSuperfici)
-        {
-            if (!AlaConProfili.Prova(dato?.Item, out AlaConProfili superficie))
-            {
-                diagnostica.Errore("Surfaces", "Un elemento non e una definizione di superficie: collega Wing Definition, Horizontal Tail o Vertical Tail.");
-                return;
-            }
-            superfici.Add(superficie.Definizione);
-        }
+        if (ComeSuperfici(datiSuperfici.Select(dato => dato?.Item), "Surfaces", "Wing Definition, Horizontal Tail o Vertical Tail", diagnostica) is not { } superfici) return;
 
         if (LeggiCondizione(accesso, 1, diagnostica) is not { } condizione) return;
 
@@ -215,7 +223,7 @@ public sealed class VspAeroPolar_Component : ComponenteAirCoDe
 
         #region Script e calcolo (o ultimo calcolo, se nulla e cambiato)
 
-        /* Polare della planata diritta: niente derapata, alettoni e timone in centro. Cosi vale per ogni assetto, e cambiare gli
+        /* Polare della planata diritta: niente derapata, alettoni e timone in centro. Cosi vale per ogni assetto e cambiare gli
            slider della virata non la fa ricalcolare. Con Elevator Deflections anche l'equilibratore attuale non conta. */
         condizione = (LeggiMotoAria(accesso, IngressoAria)?.SenzaRaffica(condizione) ?? condizione) with { DerapataGradi = 0.0, Virata = null };
         superfici = [.. superfici.Select(superficie => superficie with
@@ -301,7 +309,7 @@ public sealed class VspAeroPolar_Component : ComponenteAirCoDe
         if (problemiTabella.Count == 0)
             accesso.SetItem(0, polare.Tabella(cd0Corpi, "VSPAERO" + (conXfoil ? " + XFOIL (profile drag)" : "") + (cd0Corpi != 0.0 ? $" + ParasiteDrag ({polare.Parassita!.NomeCorpi} CD0)" : "") + (momentoFusoliera is not null ? " + Munk (fuselage moment)" : "")));
         else if (senzaEquilibratore)
-            diagnostica.Avviso("Aero Table", "La Aero Table, che serve a Glide Trim, si fa quando c'e un equilibratore: collega Control Surface (Type = Elevator) a Control Surfaces di Horizontal Tail, e Horizontal Tail a Surfaces. Polar, CL, CD e Cm valgono gia.");
+            diagnostica.Avviso("Aero Table", "La Aero Table, che serve a Glide Trim, si fa quando c'e un equilibratore: collega Control Surface (Type = Elevator) a Control Surfaces di Horizontal Tail e Horizontal Tail a Surfaces. Polar, CL, CD e Cm valgono gia.");
         else
             diagnostica.Avviso("Aero Table", "Tabella non costruita: " + string.Join(" ", problemiTabella) + " Servono almeno due Elevator Deflections.");
 
@@ -329,6 +337,16 @@ public sealed class VspAeroPolar_Component : ComponenteAirCoDe
         var puntiNeutri = valoriDeflessione.Select(polare.PuntiNeutri).ToArray();
         accesso.SetTree(9, Garden.TreeFromArrays(puntiNeutri.Select(serie => serie.Select(punto => punto.X).ToArray()).ToArray(), null, null));
         accesso.SetTree(10, Garden.TreeFromArrays(puntiNeutri.Select(serie => serie.Select(punto => punto.Margine).ToArray()).ToArray(), null, null));
+
+        /* Il fuoco del velivolo intero: una sfera rossa, grande meta del baricentro, con il suo nome. */
+        if (polare.PuntoNeutro(condizione.IncidenzaGradi) is { } neutro)
+        {
+            Point3d dove = CostruttoreAla.PuntoRhino(neutro);
+            dove.Transform(UnitaDocumento.DaMetri());
+            accesso.SetItem(15, Mesh.CreateFromSphere(new Sphere(dove, 0.5 * DiametroPuntoNeutro * UnitaDocumento.UnMetro()), 24, 16), Colori.Banda(Tavolozza.Attenzione, 1.0));
+            Etichette.Scrivi(accesso, 16, [new EtichettaColorata("NP", dove, Tavolozza.Attenzione)]);
+        }
+
         if (stabilita && polare.Derivate.Count == 0)
             diagnostica.Avviso("Stability", "VSPAERO non ha restituito le derivate di stabilita: vedi il diario (righe AIRCODE;DERIV).");
 
@@ -402,7 +420,7 @@ public sealed class VspAeroPolar_Component : ComponenteAirCoDe
     /// minimi quadrati sui punti della curva (per un velivolo lineare -dCm/dCL = (X_np - X_cg)/cref,
     /// il margine statico), efficienza massima CL/CD fra i punti (di VSPAERO e con il CD0 dei corpi)
     /// e la sua incidenza; X_np e SM medi dalla pendenza della polare. Poi la resistenza: cosa c'e
-    /// nella tabella, ParasiteDrag per componente, e il confronto fra il CDo di VSPAERO e il CD0 che
+    /// nella tabella, ParasiteDrag per componente e il confronto fra il CDo di VSPAERO e il CD0 che
     /// ParasiteDrag da alle superfici portanti (non sommato).
     /// </remarks>
     private static string Sintesi(PolareVspAero polare, CondizioneVolo condizione, RigaPolareVspAero[][] curve, double cd0Corpi, bool conXfoil, MomentoFusoliera? momentoFusoliera)

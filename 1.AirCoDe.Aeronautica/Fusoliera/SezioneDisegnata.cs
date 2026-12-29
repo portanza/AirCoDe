@@ -34,7 +34,7 @@ public sealed record SezioneDisegnata(double Stazione, IReadOnlyList<Punto2D> Pu
     /// <summary>Punti di mezza sezione.</summary>
     public const int NumeroPunti = 5;
 
-    /// <summary>Distanza minima fra due punti in altezza, e mezza larghezza minima [m].</summary>
+    /// <summary>Distanza minima fra due punti in altezza e mezza larghezza minima [m].</summary>
     public const double Minimo = 0.002;
 
     public SezioneDisegnata(double stazione, double cima, Punto2D spalla, Punto2D fianco, Punto2D ventre, double fondo)
@@ -95,7 +95,7 @@ public sealed record SezioneDisegnata(double Stazione, IReadOnlyList<Punto2D> Pu
     /// <remarks>
     /// In ogni nodo la spline vale (c[i-1] + 4 c[i] + c[i+1]) / 6. Per la simmetria le incognite sono cinque: in cima e in fondo
     /// il vicino mancante e lo specchio dell'altro, uguale in quota e opposto in larghezza. Restano due sistemi tridiagonali.
-    /// Output: dalla cima, lungo il lato positivo fino al fondo, e ritorno dall'altro lato.
+    /// Output: dalla cima, lungo il lato positivo fino al fondo e ritorno dall'altro lato.
     /// </remarks>
     public IReadOnlyList<Punto2D> PuntiControllo()
     {

@@ -3,7 +3,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.Loader;
 
 /*
- * Prove dei componenti GH2: che si carichino tutti, e che un file .ghz salvato con la versione precedente continui a funzionare.
+ * Prove dei componenti GH2: che si carichino tutti e che un file .ghz salvato con la versione precedente continui a funzionare.
  *
  * Si prova l'edizione con cui e compilato questo programma: Debug e Release provano AirCoDe Pro, Free prova AirCoDe, che non deve contenere niente della Pro.
  *
@@ -91,7 +91,7 @@ string[] righeSalvate = [.. new[] { fotografia, fotografiaPro }.Where(File.Exist
 #if !PRO
 righeSalvate = [.. righeSalvate.Where(riga => !SoloPro(riga[..riga.IndexOf('\t')]))];
 foreach (string nome in attuali.Keys.Where(SoloPro))
-    Fallita($"{nome}: e della Pro, e in AirCoDe non deve esserci.");
+    Fallita($"{nome}: e della Pro e in AirCoDe non deve esserci.");
 #endif
 if (righeSalvate.Length > 0)
     foreach (IGrouping<string, string> salvato in righeSalvate.Where(riga => riga.Length > 0).GroupBy(riga => riga[..riga.IndexOf('\t')], riga => riga[(riga.IndexOf('\t') + 1)..]))
@@ -99,7 +99,7 @@ if (righeSalvate.Length > 0)
         if (!attuali.ContainsKey(salvato.Key))
         {
             if (componentiTolti.Contains(salvato.Key)) Console.WriteLine($"  {salvato.Key}: tolto di proposito.");
-            else Fallita($"{salvato.Key}: il componente non c'e piu, e i file che lo usano si aprirebbero senza. Se e voluto va scritto in componentiTolti.");
+            else Fallita($"{salvato.Key}: il componente non c'e piu e i file che lo usano si aprirebbero senza. Se e voluto va scritto in componentiTolti.");
             continue;
         }
         provati++;
@@ -128,7 +128,28 @@ else
 
 #endregion
 
-#region Cosa si disegna, e con che colori
+#region Spiegazioni dei componenti gia salvati
+
+/* GH2 salva nel file nome e spiegazione del componente: aprendolo devono diventare quelli della versione installata; il nome dato a mano resta. */
+{
+    int aggiornate = 0;
+    foreach (Type tipo in componenti)
+    {
+        dynamic componente = Activator.CreateInstance(tipo)!;
+        string nome = componente.Nomen.Name, spiegazione = componente.Nomen.Info;
+        componente.ModifyNameAndInfo(nome, "spiegazione di una versione precedente");
+        componente.UserName = "nome dato a mano";
+        Antenati(tipo).First(voce => voce.Name == "ComponenteAirCoDe").GetMethod("AggiungiParametriMancanti", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke((object)componente, null);
+        if (componente.Nomen.Info != spiegazione || componente.Nomen.Name != nome) Fallita($"{tipo.Name}: da un vecchio file si legge ancora la vecchia spiegazione.");
+        else if (componente.UserName != "nome dato a mano") Fallita($"{tipo.Name}: si perde il nome dato a mano.");
+        else aggiornate++;
+    }
+    Console.WriteLine($"  [OK] spiegazioni aggiornate aprendo un vecchio file: {aggiornate} componenti.");
+}
+
+#endregion
+
+#region Cosa si disegna e con che colori
 
 /* Le centine restano parallele alla corrente solo nella deriva: e il componente a dirlo, la struttura la riceve gia distesa. */
 {
@@ -167,7 +188,7 @@ else
             if (Math.Abs(frazione - i / 20.0) > 0.01 || colore.B < colore.R) Fallita($"scala {nome}, {i / 20.0}: {colore}, che torna {frazione:0.000}.");
         }
 
-    /* Bande di carico e di flusso: senza bordi, altrimenti si vedono solo righe nere, e abbastanza piene da leggere il colore. */
+    /* Bande di carico e di flusso: senza bordi, altrimenti si vedono solo righe nere e abbastanza piene da leggere il colore. */
     {
         dynamic banda = tipi.First(tipo => tipo.Name == "Colori").GetMethod("Banda", BindingFlags.Static | BindingFlags.NonPublic)!.Invoke(null, [tavolozza["Aria"], 0.5])!;
         string scritti = banda.ToString() + string.Join(" ", ((System.Collections.IEnumerable)banda.Names()).Cast<object>());
@@ -183,7 +204,7 @@ else
         Console.WriteLine("  [OK] bande colorate: senza bordi e con il colore leggibile.");
     }
 
-    /* Colori smorzati, tutti diversi, e un rosso solo. */
+    /* Colori smorzati, tutti diversi e un rosso solo. */
     static double Vivezza(System.Drawing.Color colore) => (Math.Max(colore.R, Math.Max(colore.G, colore.B)) - Math.Min(colore.R, Math.Min(colore.G, colore.B))) / 255.0;
     if (tavolozza.Count < 10 || tavolozza.Values.Distinct().Count() != tavolozza.Count) Fallita("tavolozza: due grandezze hanno lo stesso colore.");
     foreach ((string nome, System.Drawing.Color colore) in tavolozza)
@@ -213,7 +234,7 @@ else
         object ruota = Activator.CreateInstance(tipoRuota, "Main Axle", centro, diametro, larghezza, 0.5)!;
         if ((bool)passa.Invoke(null, [ruota, (lungo, largo)])! == atteso) continue;
         senza++;
-        Fallita($"ruota da {diametro} m, foro largo {2.0 * largo} m: le fiancate che reggono l'asse {(atteso ? "non passano piu" : "non ci passano, e nessuno avvisa")}.");
+        Fallita($"ruota da {diametro} m, foro largo {2.0 * largo} m: le fiancate che reggono l'asse {(atteso ? "non passano piu" : "non ci passano e nessuno avvisa")}.");
     }
     if (senza == 0) Console.WriteLine("  [OK] ruote: le fiancate che reggono l'asse passano dal foro, anche con l'asse al bordo della carenatura.");
 }
@@ -222,7 +243,7 @@ else
 {
     Type? segnaposto = Antenati(componenti[0]).First(antenato => antenato.Name == "Component").Assembly.GetType("Grasshopper2.SpecialObjects.PlaceholderComponent");
     if (segnaposto?.GetProperty("OriginalPluginName")?.PropertyType != typeof(string)) Fallita("Grasshopper non dice piu di quale plugin e un segnaposto: Centre of Gravity non avviserebbe delle masse mancanti.");
-    else Console.WriteLine("  [OK] componenti mancanti: si riconoscono, e Centre of Gravity avvisa.");
+    else Console.WriteLine("  [OK] componenti mancanti: si riconoscono e Centre of Gravity avvisa.");
 }
 
 /* Difetti trovati sul velivolo vero, che senza Rhino non si possono rifare: si controlla che la correzione resti nel sorgente. */
@@ -239,11 +260,11 @@ else
         ("3.AirCoDe.ComponentiGH2/Componenti/CentreOfGravity_Component.cs", "RicercaVoci.NonLetti(documento)", "un file fatto con AirCoDe Pro, aperto senza, perde le masse della struttura e il baricentro e sbagliato senza avvisi"),
         ("3.AirCoDe.ComponentiGH2/Componenti/BakeAircraft_Component.cs", "pronti, conservati, passati", "un file fatto con AirCoDe Pro, aperto senza, al primo bake cancella dal modello la struttura gia portata"),
         ("3.AirCoDe.ComponentiGH2/Componenti/Cockpit_Component.cs", ".Contains(\"Wing Joint\")", "senza AirCoDe Pro la vasca attraversa l'attacco dell'ala senza avvisi"),
-        ("2.AirCoDe.Geometria/Ali/CostruttoreSuperficiMobili.cs", "DuplicateBrep().Chiuso(tolleranza)", "un'estremita sottile quanto la tolleranza del documento non si chiude, e la superficie mobile sparisce"),
+        ("2.AirCoDe.Geometria/Ali/CostruttoreSuperficiMobili.cs", "DuplicateBrep().Chiuso(tolleranza)", "un'estremita sottile quanto la tolleranza del documento non si chiude e la superficie mobile sparisce"),
         ("2.AirCoDe.Geometria/OrientamentoSolidi.cs", "0.01 * tolleranza, 0.1 * tolleranza, tolleranza", "una punta sottile non si chiude con la tolleranza di un documento in metri"),
         ("2.AirCoDe.Geometria/Fusoliera/CostruttoreRuote.cs", "CostruttoreSupportiRuota.Costruisci(", "l'asse delle ruote non ha a cosa appoggiarsi"),
         ("2.AirCoDe.Geometria/Fusoliera/CostruttoreSupportiRuota.cs", "Contorno(corpo, esterno, ruota", "il contorno delle fiancate torna a dipendere dalle unioni di curve, che con certe misure della ruota non riescono"),
-        ("2.AirCoDe.Geometria/Ali/DivisoreSuperficieMobile.cs", "faccia.OuterLoop.To2dCurve()", "un pezzetto di rivestimento sulla cerniera non si riconosce, e il rivestimento resta intero"),
+        ("2.AirCoDe.Geometria/Ali/DivisoreSuperficieMobile.cs", "faccia.OuterLoop.To2dCurve()", "un pezzetto di rivestimento sulla cerniera non si riconosce e il rivestimento resta intero"),
         ("2.AirCoDe.Geometria/Ali/DivisoreSuperficieMobile.cs", "Mobile.CernieraInFondo", "i correnti della parte mobile non seguono la cerniera prolungata nella punta"),
         ("2.AirCoDe.Geometria/Ali/CostruttoreSuperficiMobili.cs", "mobile.CernieraInFondo * (fine", "la cerniera disegnata non va dritta nella punta"),
         ("3.AirCoDe.ComponentiGH2/Componenti/Wheels_Component.cs", "Costruisci(corpo, ruote, grandezza, diagnostica, davanti)", "Front Length non arriva al bozzo"),
@@ -258,8 +279,8 @@ else
         ("2.AirCoDe.Geometria/Raccordi/CostruttoreKarman.cs", "BaseSporgente", "una deriva piu larga della fusoliera fa un raccordo ondulato senza dire perche"),
         ("2.AirCoDe.Geometria/Raccordi/CostruttoreKarman.cs", "Prolungata(corpo, ala, alaEsterna, apertura) is", "il raccordo di una deriva piu larga della fusoliera torna ondulato"),
         ("2.AirCoDe.Geometria/Raccordi/CostruttoreKarman.cs", "rami[1].PointA), sale) is", "con una deriva piu larga della fusoliera Canopy tiene la toppa sotto il raccordo e butta la fusoliera"),
-        ("2.AirCoDe.Geometria/Fusoliera/CostruttoreFusoliera.cs", "Math.Min(tolleranza, PrecisioneTaglio)", "in un documento in metri una sezione vicino al foro della ruota resta aperta, e la fusoliera sparisce"),
-        ("2.AirCoDe.Geometria/Fusoliera/CostruttoreFusoliera.cs", "2.0 * CostruttoreRuote.TolleranzaUnione", "in un documento in millimetri i tagli dei bozzi delle ruote non si chiudono, e la fusoliera sparisce"),
+        ("2.AirCoDe.Geometria/Fusoliera/CostruttoreFusoliera.cs", "Math.Min(tolleranza, PrecisioneTaglio)", "in un documento in metri una sezione vicino al foro della ruota resta aperta e la fusoliera sparisce"),
+        ("2.AirCoDe.Geometria/Fusoliera/CostruttoreFusoliera.cs", "2.0 * CostruttoreRuote.TolleranzaUnione", "in un documento in millimetri i tagli dei bozzi delle ruote non si chiudono e la fusoliera sparisce"),
         ("3.AirCoDe.ComponentiGH2/Componenti/VspAeroSpanLoad_Component.cs", "\"Elliptic (same CL)\"", "la curva ellittica si vede senza dire che cosa e"),
         ("3.AirCoDe.ComponentiGH2/Componenti/VspAeroSpanLoad_Component.cs", "Parameters.Output(3).Display != ObjectDisplay.Hidden", "l'etichetta della curva ellittica resta anche con la curva nascosta"),
         ("3.AirCoDe.ComponentiGH2/Componenti/Wheels_Component.cs", "(Voci.RuoteEsposte, 6)", "OpenVSP non riceve ne i bozzi ne le ruote"),
@@ -291,7 +312,7 @@ else
     if (fallite == prima) Console.WriteLine("  [OK] struttura intera: ogni struttura ha il suo livello.");
 }
 
-/* Ogni etichetta ha un tipo, e per ogni tipo c'e un interruttore: una nuova senza tipo non si potrebbe spegnere insieme alle sue simili. */
+/* Ogni etichetta ha un tipo e per ogni tipo c'e un interruttore: una nuova senza tipo non si potrebbe spegnere insieme alle sue simili. */
 {
     const BindingFlags Interno = BindingFlags.NonPublic | BindingFlags.Instance;
     int prima = fallite, uscite = 0;
@@ -315,6 +336,21 @@ else
         if (disegnatore.GetMethod(passaggio, BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly) is null) Fallita($"ComponenteAirCoDe non governa {passaggio}: l'interruttore lascerebbe meta del disegno.");
     foreach (Type flussi in tipi.Where(voce => voce.Name == "ShearFlow_Component"))
         if (flussi.GetProperty("DisegnoDelTipo", Interno)!.GetValue(flussi.GetConstructor(Type.EmptyTypes)!.Invoke(null))?.ToString() != "Flussi") Fallita("Shear Flow: con l'interruttore dei flussi spento restano nastri e frecce.");
+    /* L'interruttore della portanza spegne nastro e curve del carico in apertura e lascia le forze. */
+    Type carico = tipi.First(voce => voce.Name == "VspAeroSpanLoad_Component");
+    object daSpegnere = carico.GetProperty("DisegnoDelleUscite", Interno)!.GetValue(carico.GetConstructor(Type.EmptyTypes)!.Invoke(null))!;
+    if (string.Join(" ", ((System.Collections.IEnumerable)daSpegnere).Cast<object>()) != "[0, Portanza] [1, Portanza] [2, Portanza] [3, Portanza] [19, Portanza]") Fallita("VSPAERO Span Load: con Show Lift Distribution spento resta una parte del carico in apertura, o sparisce altro.");
+    /* Earth View cambia le forze disegnate e la vista di Rhino: chi disegna le forze si ricalcola; la terna terra gira solo la vista, per non far ripartire chi la usa. */
+    string DiCalcolo(string nome)
+    {
+        Type tipo = tipi.First(voce => voce.Name == nome);
+        return string.Join(", ", (IReadOnlyList<string>)tipo.GetProperty("InterruttoriDiCalcolo", Interno)!.GetValue(tipo.GetConstructor(Type.EmptyTypes)!.Invoke(null))!);
+    }
+    if (DiCalcolo("VspAeroSpanLoad_Component") != "Run Analyses, Earth View") Fallita("VSPAERO Span Load non si ricalcola con Run Analyses o con Earth View: resterebbero le forze dell'altro riferimento.");
+    if (DiCalcolo("VspAeroPolar_Component") != "Run Analyses") Fallita("VSPAERO Polar deve ricalcolarsi solo con Run Analyses.");
+    Type terra = tipi.First(voce => voce.Name == "EarthFrame_Component");
+    if (DiCalcolo("EarthFrame_Component") != "") Fallita("Earth Frame si ricalcola con un interruttore: farebbe ripartire tutto cio che usa la terna.");
+    if (terra.GetMethod("InterruttoreToccato", Interno | BindingFlags.DeclaredOnly) is null) Fallita("Earth Frame non risponde a Earth View: la vista di Rhino non girerebbe.");
     if (fallite == prima) Console.WriteLine($"  [OK] etichette divise per tipo: {uscite} uscite.");
 }
 

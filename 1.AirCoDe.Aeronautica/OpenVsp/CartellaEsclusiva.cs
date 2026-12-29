@@ -1,16 +1,13 @@
-using System.Security.Cryptography;
-using System.Text;
-
 namespace AirCoDe.Aeronautica.OpenVsp;
 
 /// <summary>
-/// Un calcolo OpenVSP per volta sugli stessi file, e file separati per i calcoli che girano insieme.
+/// Un calcolo OpenVSP per volta sugli stessi file e file separati per i calcoli che girano insieme.
 /// </summary>
 /// <remarks>
 /// Due componenti uguali con la stessa cartella di lavoro (quella predefinita, per esempio) scrivono file
 /// con lo stesso nome: insieme mescolerebbero i risultati. Il blocco e un file vuoto nella cartella
 /// temporanea, uno per modello, aperto in esclusiva per tutto il calcolo: vale fra componenti, fra
-/// documenti e fra due Rhino aperti, e se Rhino si chiude Windows lo libera da solo.
+/// documenti e fra due Rhino aperti e se Rhino si chiude Windows lo libera da solo.
 /// </remarks>
 public static class CartellaEsclusiva
 {
@@ -52,10 +49,10 @@ public static class CartellaEsclusiva
     public static IDisposable Riserva(string percorsoModello, CancellationToken annullamento)
     {
         /* Windows non distingue maiuscole e minuscole nei percorsi. */
-        byte[] impronta = SHA256.HashData(Encoding.UTF8.GetBytes(Path.GetFullPath(percorsoModello).ToUpperInvariant()));
+        string impronta = ArchivioCalcolo.Impronta(Path.GetFullPath(percorsoModello).ToUpperInvariant());
         string cartella = Path.Combine(Path.GetTempPath(), "AirCoDe", "Blocchi");
         Directory.CreateDirectory(cartella);
-        string blocco = Path.Combine(cartella, Convert.ToHexString(impronta)[..32] + ".lock");
+        string blocco = Path.Combine(cartella, impronta[..32] + ".lock");
 
         while (true)
         {

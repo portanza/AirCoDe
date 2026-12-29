@@ -71,7 +71,7 @@ internal static class Icone
                 return null;
 
             // La risorsa viene letta per intero: un bitmap costruito su uno stream lo
-            // rilegge in modo pigro al momento del disegno, e lo stream sarebbe gia chiuso.
+            // rilegge in modo pigro al momento del disegno e lo stream sarebbe gia chiuso.
             using MemoryStream memoria = new();
             flusso.CopyTo(memoria);
 

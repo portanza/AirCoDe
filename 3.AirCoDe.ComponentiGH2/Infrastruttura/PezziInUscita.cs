@@ -15,28 +15,19 @@ internal static class PezziInUscita
     /// <summary>Nome del dato che hanno i pezzi della struttura senza tagli; il valore <see cref="CentinaInComune"/> distingue le centine che uniscono parte fissa e mobile.</summary>
     internal const string StrutturaIntera = "struttura intera", CentinaInComune = "centina in comune";
 
+    /// <summary>Scrive i solidi di ogni pezzo nelle unita del documento, ognuno con i dati del suo pezzo.</summary>
+    internal static void ScriviSolidi(IDataAccess accesso, int uscita, IEnumerable<(IReadOnlyList<Brep> Solidi, MetaData Dati)> pezzi, Transform daMetri)
+    {
+        (Brep Solido, MetaData Dati)[] voci = [.. pezzi.SelectMany(pezzo => pezzo.Solidi.Select(solido => (solido.CopiaTrasformata(daMetri), pezzo.Dati)))];
+        accesso.SetTwig(uscita, [.. voci.Select(voce => voce.Solido)], [.. voci.Select(voce => voce.Dati)], null);
+    }
+
     /// <summary>
     /// Scrive la geometria di un gruppo di pezzi nelle unita del documento, con i metadati di
     /// massa del pezzo e il colore del materiale su ognuno dei suoi solidi o superfici.
     /// </summary>
     internal static void Scrivi(IDataAccess accesso, int uscita, IReadOnlyList<PezzoStrutturale> pezzi, Transform daMetri)
-    {
-        List<Brep> geometrie = [];
-        List<MetaData> metadati = [];
-
-        foreach (PezzoStrutturale pezzo in pezzi)
-        {
-            MetaData dati = Metadati(pezzo);
-
-            foreach (Brep solido in pezzo.Geometria)
-            {
-                geometrie.Add(solido.CopiaTrasformata(daMetri));
-                metadati.Add(dati);
-            }
-        }
-
-        accesso.SetTwig(uscita, [.. geometrie], [.. metadati], null);
-    }
+        => ScriviSolidi(accesso, uscita, pezzi.Select(pezzo => (pezzo.Geometria, Metadati(pezzo))), daMetri);
 
     /// <summary>Un pezzo fatto di un solido solo, su un'uscita che ne vuole uno.</summary>
     internal static void Scrivi(IDataAccess accesso, int uscita, PezzoStrutturale pezzo, Transform daMetri)

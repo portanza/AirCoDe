@@ -45,7 +45,7 @@ public sealed record DefinizioneFusoliera(
     /// <remarks>
     /// Input: nessuno. Output: problemi in italiano, vuoto se la fusoliera e valida.
     /// Servono: un nome, una lunghezza positiva, almeno tre sezioni (naso, una intermedia, coda)
-    /// a stazioni crescenti che vanno da 0 alla lunghezza, ciascuna valida, e almeno una
+    /// a stazioni crescenti che vanno da 0 alla lunghezza, ciascuna valida e almeno una
     /// sezione non degenere.
     /// </remarks>
     public IReadOnlyList<string> Valida()

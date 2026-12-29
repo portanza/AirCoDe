@@ -105,7 +105,7 @@ public sealed record SezioneFusoliera(double Stazione, IReadOnlyList<Punto2D> Pu
     #region Regole di OpenVSP (XS_FILE_FUSE)
 
     /// <summary>
-    /// Punti come li vuole SetXSecPnts di OpenVSP per una sezione XS_FILE_FUSE, e il centro da cui partono.
+    /// Punti come li vuole SetXSecPnts di OpenVSP per una sezione XS_FILE_FUSE e il centro da cui partono.
     /// </summary>
     /// <remarks>
     /// Input: nessuno (sezione valida, non degenere).
@@ -120,7 +120,7 @@ public sealed record SezioneFusoliera(double Stazione, IReadOnlyList<Punto2D> Pu
     /// a destra di 0.2 m su una larghezza di 0.6, da l'errore 22 ("The points must form a closed
     /// section in the XY plane, running from the right-hand point down through the bottom, round
     /// the side and over the top"); centrato, anche se non simmetrico (0.4 a destra e 0.2 a
-    /// sinistra), e accettato cosi com'e, senza ricentrarlo, e Width e Height diventano
+    /// sinistra) e accettato cosi com'e, senza ricentrarlo; Width e Height diventano
     /// l'estensione dei punti. Per questo i punti si centrano sempre e la posizione la danno
     /// YLocPercent e ZLocPercent.
     /// </remarks>

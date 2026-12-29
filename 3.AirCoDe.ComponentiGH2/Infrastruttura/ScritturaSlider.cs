@@ -8,7 +8,7 @@ namespace AirCoDe.Infrastruttura;
 /// </summary>
 /// <remarks>
 /// Serve quando il filo chiuderebbe un anello (assetto -> comandi -> ala -> assetto), che Grasshopper non accetta.
-/// Lo slider resta dell'utente: dopo la scrittura si puo spostare a mano, e il valore si salva col file.
+/// Lo slider resta dell'utente: dopo la scrittura si puo spostare a mano e il valore si salva col file.
 /// Il nome conta fino alla prima parentesi: "Alpha [deg]" e "Alpha" sono lo stesso slider, "Alpha From [deg]" no.
 /// </remarks>
 public static class ScritturaSlider
@@ -31,7 +31,7 @@ public static class ScritturaSlider
     /// <summary>
     /// Trova uno slider per ogni nome.
     /// </summary>
-    /// <remarks>Output: slider nello stesso ordine dei nomi, e i problemi: un nome che manca o che portano piu slider.</remarks>
+    /// <remarks>Output: slider nello stesso ordine dei nomi e i problemi: un nome che manca o che portano piu slider.</remarks>
     public static (NumberSliderObject?[] Slider, string[] Problemi) Trova(Document documento, IReadOnlyList<string> nomi)
     {
         List<string> problemi = [];

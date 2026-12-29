@@ -1,6 +1,8 @@
 using System.Threading;
 using AirCoDe.Aeronautica.Aerodinamica;
+using AirCoDe.Aeronautica.Ali;
 using AirCoDe.Aeronautica.Diagnostica;
+using AirCoDe.Geometria.Ali;
 using AirCoDe.Geometria.Equipaggio;
 using Grasshopper2.Components;
 using Grasshopper2.Doc;
@@ -99,11 +101,26 @@ public abstract class ComponenteAirCoDe : Component
     /// <summary>Vero se l'interruttore di <see cref="DisegnoDelTipo"/> e spento.</summary>
     private bool DisegnoSpento => DisegnoDelTipo is { } tipo && InterruttoriCanvas.EtichetteSpente(Document).Contains(tipo);
 
+    /// <summary>Uscite il cui disegno si spegne con l'interruttore di un tipo, come la distribuzione di portanza; il resto del componente si vede ancora.</summary>
+    internal virtual IReadOnlyDictionary<int, TipoEtichetta> DisegnoDelleUscite => new Dictionary<int, TipoEtichetta>();
+
+    /// <summary>Le uscite di <see cref="DisegnoDelleUscite"/> con l'interruttore spento.</summary>
+    private IReadOnlySet<Grasshopper2.Parameters.IParameter> UsciteSpente(IReadOnlySet<TipoEtichetta> spenti)
+        => DisegnoDelleUscite.Where(uscita => uscita.Key < Parameters.OutputCount && spenti.Contains(uscita.Value)).Select(uscita => Parameters.Output(uscita.Key)).ToHashSet();
+
     /// <inheritdoc />
     public override void DisplayFaces(Rhino.Display.DisplayPipeline pipeline, Grasshopper2.Display.Guises guises, ref Rhino.Geometry.BoundingBox box)
     {
-        if (!DisegnoSpento)
+        if (DisegnoSpento)
+            return;
+        if (DisegnoDelleUscite.Count == 0 || UsciteSpente(InterruttoriCanvas.EtichetteSpente(Document)) is not { Count: > 0 } spente)
+        {
             base.DisplayFaces(pipeline, guises, ref box);
+            return;
+        }
+        foreach (Grasshopper2.Parameters.IParameter parametro in DisplayParameters)
+            if (!spente.Contains(parametro))
+                parametro.DisplayFaces(pipeline, guises, ref box);
     }
 
     /// <inheritdoc />
@@ -120,8 +137,11 @@ public abstract class ComponenteAirCoDe : Component
         bool visibili = DisegnoEtichette.Visibili(Document);
         double ingrandimento = DisegnoEtichette.Ingrandimento(Document);
         IReadOnlySet<TipoEtichetta> spenti = InterruttoriCanvas.EtichetteSpente(Document);
+        IReadOnlySet<Grasshopper2.Parameters.IParameter> spente = UsciteSpente(spenti);
         foreach (Grasshopper2.Parameters.IParameter parametro in DisplayParameters)
         {
+            if (spente.Contains(parametro))
+                continue;
             int uscita = UsciteEtichette.FirstOrDefault(numero => numero < Parameters.OutputCount && ReferenceEquals(Parameters.Output(numero), parametro), -1);
             if (uscita < 0 || (visibili && EtichetteFerme))
                 parametro.DisplayWires(pipeline, guises, ref box);
@@ -137,7 +157,14 @@ public abstract class ComponenteAirCoDe : Component
     /// <summary>Vero per i componenti di meccanica del volo e di verifica della struttura, che partono solo con l'interruttore <see cref="InterruttoriCanvas.Analisi"/>.</summary>
     internal virtual bool Analisi => false;
 
-    /// <summary>Vero se il componente e un'analisi e le analisi sono spente: non calcola, e per gli altri e come se non ci fosse.</summary>
+    /// <summary>Gli interruttori del canvas che fanno ricalcolare il componente. Di base quello delle analisi, per chi ne fa.</summary>
+    internal virtual IReadOnlyList<string> InterruttoriDiCalcolo => Analisi ? [InterruttoriCanvas.Analisi] : [];
+
+    /// <summary>Un interruttore del canvas e cambiato, comparso o sparito. Di base non fa nulla.</summary>
+    /// <remarks>Lo riceve solo chi segue il documento (<see cref="AscoltaDocumento"/>). Lo stato puo essere ancora quello di prima.</remarks>
+    protected virtual void InterruttoreToccato(Grasshopper2.Parameters.Special.ToggleObject interruttore) { }
+
+    /// <summary>Vero se il componente e un'analisi e le analisi sono spente: non calcola e per gli altri e come se non ci fosse.</summary>
     internal bool Spenta => Analisi && InterruttoriCanvas.Stato(Document, InterruttoriCanvas.Analisi) is not true;
 
     /// <summary>Cosa si legge su un'analisi spenta.</summary>
@@ -170,7 +197,7 @@ public abstract class ComponenteAirCoDe : Component
     /// </summary>
     private void AscoltaDocumento()
     {
-        if (Ascolta.Count == 0 && !Analisi) return;
+        if (Ascolta.Count == 0 && !Analisi && DisegnoDelTipo is null && DisegnoDelleUscite.Count == 0) return;
         DocumentChanged += (_, _) =>
         {
             if (_documentoSeguito is { } vecchio)
@@ -189,16 +216,41 @@ public abstract class ComponenteAirCoDe : Component
         };
     }
 
-    private void SorgenteCambiata(object? mittente, ObjectEventArgs evento) => ScadiSeAscolto(evento.Object);
+    private void SorgenteCambiata(object? mittente, ObjectEventArgs evento) => Segui(evento.Object);
 
-    private void SorgenteAggiunta(object? mittente, AfterAddObjectEventArgs evento) => ScadiSeAscolto(evento.Object);
+    private void SorgenteAggiunta(object? mittente, AfterAddObjectEventArgs evento) => Segui(evento.Object);
 
-    private void SorgenteTolta(object? mittente, AfterRemoveObjectEventArgs evento) => ScadiSeAscolto(evento.Object);
+    private void SorgenteTolta(object? mittente, AfterRemoveObjectEventArgs evento) => Segui(evento.Object);
+
+    /// <summary>Un oggetto del documento e cambiato, comparso o sparito: forse c'e da ricalcolare, forse solo da ridisegnare.</summary>
+    private void Segui(IDocumentObject? oggetto)
+    {
+        ScadiSeAscolto(oggetto);
+        RidisegnaSeInterruttore(oggetto);
+        if (oggetto is Grasshopper2.Parameters.Special.ToggleObject interruttore)
+            InterruttoreToccato(interruttore);
+    }
+
+    /// <summary>
+    /// Fa ridisegnare superfici e nastri quando si tocca un interruttore che li spegne.
+    /// </summary>
+    /// <remarks>
+    /// Grasshopper tiene le facce in un elenco e lo rifa solo se cambia il disegno di qualche oggetto; le linee invece le ridisegna sempre. L'interruttore non
+    /// ha fili e il componente non ricalcola: senza questo passo il nastro resterebbe com'era. Si rifa solo il disegno, i risultati restano.
+    /// </remarks>
+    private void RidisegnaSeInterruttore(IDocumentObject? oggetto)
+    {
+        if (oggetto is not Grasshopper2.Parameters.Special.ToggleObject interruttore || Document is not { } documento) return;
+        if (!InterruttoriCanvas.EtichettePerTipo.Any(tipo => (tipo.Key == DisegnoDelTipo || DisegnoDelleUscite.Values.Contains(tipo.Key)) && InterruttoriCanvas.SiChiama(interruttore, tipo.Value))) return;
+        foreach (Grasshopper2.Parameters.IParameter parametro in DisplayParameters)
+            if (parametro.State.Data is { } dati)
+                parametro.UpdateDisplay(dati, documento.Display.CurrentRuleSet, CancellationToken.None);
+    }
 
     /// <summary>Vero mentre il componente sta scadendo.</summary>
     private bool _staScadendo;
 
-    /// <summary>Scade se l'oggetto pubblica una voce che un ingresso senza filo sta ascoltando, o se e l'interruttore delle analisi.</summary>
+    /// <summary>Scade se l'oggetto pubblica una voce che un ingresso senza filo sta ascoltando, o se e un interruttore che lo fa ricalcolare.</summary>
     /// <remarks>Se la sorgente dipende a sua volta da questo componente, scadendo farebbe scadere lui di nuovo, senza fine: la seconda volta non si risponde.</remarks>
     private void ScadiSeAscolto(IDocumentObject? oggetto)
     {
@@ -206,7 +258,7 @@ public abstract class ComponenteAirCoDe : Component
         bool riguarda = oggetto switch
         {
             ComponenteAirCoDe sorgente => Ascolta.Any(ascolto => InAscolto(ascolto) && sorgente.Pubblica.Any(offerta => offerta.Voce == ascolto.Voce)),
-            Grasshopper2.Parameters.Special.ToggleObject interruttore => Analisi && InterruttoriCanvas.SiChiama(interruttore, InterruttoriCanvas.Analisi),
+            Grasshopper2.Parameters.Special.ToggleObject interruttore => InterruttoriDiCalcolo.Any(nome => InterruttoriCanvas.SiChiama(interruttore, nome)),
             _ => false,
         };
         if (!riguarda) return;
@@ -314,7 +366,7 @@ public abstract class ComponenteAirCoDe : Component
         if (sentito.Vuoti.Count > 0)
             diagnostica.Avviso(nome, $"Senza risultato, quindi non contati qui: {string.Join(", ", sentito.Vuoti)}. Guarda prima i loro avvisi.");
         if (sentito.InGiro.Count > 0)
-            diagnostica.Avviso(nome, $"Lasciati fuori: {string.Join(", ", sentito.InGiro.Distinct())}. Per calcolarsi usano il risultato di questo componente, e il conto girerebbe in tondo.");
+            diagnostica.Avviso(nome, $"Lasciati fuori: {string.Join(", ", sentito.InGiro.Distinct())}. Per calcolarsi usano il risultato di questo componente: il conto girerebbe in tondo.");
     }
 
     #endregion
@@ -410,6 +462,23 @@ public abstract class ComponenteAirCoDe : Component
         return dato is not null;
     }
 
+    /// <summary>Le definizioni delle superfici portanti lette da un ingresso a lista, nell'ordine dato; null, con l'errore, se un elemento non lo e.</summary>
+    /// <remarks>Input: elementi letti, nome dell'ingresso, componenti da collegare per il testo dell'errore. Output: lista vuota se non c'e nessun elemento.</remarks>
+    private protected static List<DefinizioneAla>? ComeSuperfici(IEnumerable<object?> elementi, string ingresso, string sorgenti, IDiagnostica diagnostica)
+    {
+        List<DefinizioneAla> superfici = [];
+        foreach (object? elemento in elementi)
+        {
+            if (!AlaConProfili.Prova(elemento, out AlaConProfili superficie))
+            {
+                diagnostica.Errore(ingresso, $"Un elemento non e una definizione di superficie: collega {sorgenti}.");
+                return null;
+            }
+            superfici.Add(superficie.Definizione);
+        }
+        return superfici;
+    }
+
     /// <summary>I posti dei piloti, dal naso alla coda; null, con l'errore, se mancano o se arriva un altro dato.</summary>
     /// <remarks>Input: indice dell'ingresso Pilots, testo dell'errore quando non c'e nessun pilota. Senza fili prende tutti i Pilot.</remarks>
     private protected PostoPilota[]? LeggiPiloti(IDataAccess accesso, int indice, string seManca, IDiagnostica diagnostica)
@@ -427,7 +496,7 @@ public abstract class ComponenteAirCoDe : Component
     /// <summary>
     /// Avvisa se un ingresso facoltativo ha un filo ma il filo non porta niente.
     /// </summary>
-    /// <remarks>Senza l'avviso il componente calcola come se l'ingresso non ci fosse, e il risultato sembra giusto.</remarks>
+    /// <remarks>Senza l'avviso il componente calcola come se l'ingresso non ci fosse e il risultato sembra giusto.</remarks>
     protected void AvvisaSeVuoto(int indice, string ingresso, string componente, IDiagnostica diagnostica)
     {
         if (Parameters.Input(indice).Inputs.Count > 0)
@@ -578,7 +647,7 @@ public abstract class ComponenteAirCoDe : Component
     /// Input: nessuno. Output: true se coincidono (o se il confronto non si puo fare).
     /// GH2 rilegge dal file .ghz gli ingressi cosi come erano salvati (nome, tipo di accesso):
     /// un componente salvato con una versione precedente tiene i vecchi ingressi anche dopo
-    /// l'aggiornamento, e leggerli con gli indici nuovi darebbe errori incomprensibili.
+    /// l'aggiornamento e leggerli con gli indici nuovi darebbe errori incomprensibili.
     /// Si confronta quindi la firma (nomi e accessi) con quella di un componente nuovo dello
     /// stesso tipo, creato una sola volta per tipo.
     /// </remarks>
@@ -619,10 +688,12 @@ public abstract class ComponenteAirCoDe : Component
     /// Input: nessuno (il componente appena letto). Output: gli ingressi di <see cref="IngressiTolti"/> e le uscite di <see cref="UsciteTolte"/> spariscono; quelli che la versione
     /// installata ha in piu vengono aggiunti al loro posto, le uscite in piu in coda, con i loro valori predefiniti; fili e
     /// valori interni degli altri restano intatti.
+    /// Il componente prende dalla versione installata il suo nome e la sua spiegazione, che GH2 salva nel file: senza, un vecchio
+    /// file mostrerebbe per sempre il testo di quando fu creato. Il nome scritto a mano dall'utente resta.
     /// Gli ingressi esistenti prendono dalla versione installata descrizione, obbligo e voci dei menu, che GH2
     /// salva nel file: senza, una voce nuova di un menu non si vedrebbe.
     /// Si aggiorna solo se gli ingressi salvati, senza quelli tolti, stanno tutti fra quelli attuali con lo stesso nome, lo stesso
-    /// accesso e nello stesso ordine, e le uscite salvate sono l'inizio di quelle attuali. Solo un'uscita puo passare da un valore a piu
+    /// accesso e nello stesso ordine e le uscite salvate sono l'inizio di quelle attuali. Solo un'uscita puo passare da un valore a piu
     /// valori: prende l'accesso nuovo e tiene i suoi fili. In ogni altro caso non si tocca nulla e resta il blocco di
     /// <see cref="IngressiAggiornati"/>, che chiede di sostituire il componente a mano.
     /// I parametri mancanti si prendono da un componente nuovo dello stesso tipo: si staccano da
@@ -634,6 +705,8 @@ public abstract class ComponenteAirCoDe : Component
         {
             if (Activator.CreateInstance(GetType()) is not ComponenteAirCoDe nuovo)
                 return;
+
+            RiallineaTesto(this, nuovo);
 
             Grasshopper2.Parameters.IParameter[] usciteTolte = [.. Parameters.Outputs.Where(uscita => UsciteTolte.Contains(uscita.Nomen.Name))];
             string[] usciteTenute = [.. Parameters.Outputs.Except(usciteTolte).Select(uscita => uscita.Nomen.Name)];
@@ -688,7 +761,7 @@ public abstract class ComponenteAirCoDe : Component
         static bool Uguale(Grasshopper2.Parameters.IParameter salvato, Grasshopper2.Parameters.IParameter attuale)
             => salvato.Nomen.Name == attuale.Nomen.Name && salvato.Access == attuale.Access;
 
-        static void RiallineaTesto(Grasshopper2.Parameters.IParameter salvato, Grasshopper2.Parameters.IParameter attuale)
+        static void RiallineaTesto(Grasshopper2.Doc.IDocumentObject salvato, Grasshopper2.Doc.IDocumentObject attuale)
         {
             if (salvato.Nomen.Info != attuale.Nomen.Info)
                 salvato.ModifyNameAndInfo(attuale.Nomen.Name, attuale.Nomen.Info);

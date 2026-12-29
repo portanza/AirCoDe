@@ -44,7 +44,7 @@ public readonly record struct PuntoPolare(
 ///
 /// Volo librato (odografa, appunti di Luca): CF = sqrt(CL^2 + CD^2),
 ///   V = sqrt(2 (W/S) / (rho CF)),  tan(Gamma) = -CD / CL  (Gamma di rampa, negativo in discesa;
-///   l'angolo di discesa degli appunti, positivo in discesa, e gamma = -Gamma: tan(gamma) = CD / CL),
+///   l'angolo di discesa degli appunti, positivo in discesa: e gamma = -Gamma: tan(gamma) = CD / CL),
 ///   Vx = V CL / CF,  Vz = V CD / CF   (Vz = velocita di discesa, positiva verso il basso).
 /// Per CL = 0 si ottiene la picchiata in candela: V = sqrt(2 (W/S) / (rho CD0)).
 /// E una velocita teorica: la VNE dipende dalla struttura e sta in <see cref="Diagrammi.VelocitaMassime"/>.

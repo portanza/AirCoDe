@@ -122,16 +122,8 @@ public sealed class OpenVspExport_Component : ComponenteAirCoDe
 
         /* A OpenVSP servono solo i numeri e i file dei profili, che sono nella definizione. */
         DefinizioneAla ala = alaConProfili.Definizione;
-        List<DefinizioneAla> superfici = [ala];
-        foreach (object altro in LeggiLista<object>(accesso, 1))
-        {
-            if (!AlaConProfili.Prova(altro, out AlaConProfili superficie))
-            {
-                diagnostica.Errore("Other Surfaces", "Un elemento non e una definizione di superficie: collega Horizontal Tail o Vertical Tail.");
-                return;
-            }
-            superfici.Add(superficie.Definizione);
-        }
+        if (ComeSuperfici(LeggiLista<object>(accesso, 1), "Other Surfaces", "Horizontal Tail o Vertical Tail", diagnostica) is not { } altre) return;
+        List<DefinizioneAla> superfici = [ala, .. altre];
         if (!LeggiFacoltativo(accesso, IngressoFusoliera, "Fuselage", "Fuselage del componente Fuselage", diagnostica, out DefinizioneFusoliera? fusoliera)
             || !LeggiFacoltativo(accesso, IngressoCondizione, "Flight Condition", "Flight Condition di Wind Frame", diagnostica, out CondizioneVolo? condizione)) return;
 

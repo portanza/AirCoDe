@@ -22,7 +22,7 @@ namespace AirCoDe.Componenti;
 /// ascissa del baricentro x_G [m, terna OpenVSP] facoltativa.
 /// Output per ogni velocita: alfa_B, delta_e, gamma (positivo in discesa), theta = alfa_B - gamma
 /// [gradi], Vz [m/s], E, CL, CD, ammissibilita, residui; poi efficienza massima e discesa minima
-/// con le loro velocita, sintesi, e in coda punto neutro x_PN [m] e margine statico SM (frazione di cref).
+/// con le loro velocita, sintesi e in coda punto neutro x_PN [m] e margine statico SM (frazione di cref).
 ///
 /// Equazioni (appunti R19, sezione 6.3, solve_trim), q = rho V^2 / 2, W = m g:
 ///   q S CL = W cos(gamma),   q S CD = W sin(gamma),   Cm = 0 (momenti al baricentro)
@@ -107,7 +107,7 @@ public sealed class GlideTrim_Component : ComponenteAirCoDe
             "True airspeeds in m/s (km/h / 3.6), one trimmed glide each.\n(Velocita vere in m/s, km/h diviso 3.6: una planata equilibrata per ciascuna.)",
             Access.Twig);
         /* 3 */ inputs.AddNumber("Delta CD0", "dCD0",
-            "Declared extra drag coefficient the table does not see (e.g. fuselage for VSPAERO), added to the table's own Delta CD0. It gives no pitching moment.\n(Resistenza aggiuntiva dichiarata che la tabella non vede, per esempio la fusoliera per VSPAERO, sommata al Delta CD0 della tabella. Non da momento.)").Set(0.0);
+            "It adds by hand the drag of the parts of the aircraft that are not in Aero Table, for example the fuselage if VSPAERO Polar computed only wing and tail. It is written as a drag coefficient referred to the area of the wing, and the same value is added at every speed. A larger value lowers the glide ratio: every glide becomes steeper and the aircraft sinks faster. With 0, the starting value, nothing is added. If VSPAERO Polar already has the Fuselage, its drag is already in Aero Table and must not be added again here. This extra drag produces neither lift nor pitching moment.\n(Aggiunge a mano la resistenza delle parti del velivolo che non sono in Aero Table, per esempio la fusoliera se VSPAERO Polar ha calcolato solo ala e coda. Si scrive come coefficiente di resistenza riferito alla superficie dell'ala; lo stesso valore si aggiunge a ogni velocita. Un valore piu grande abbassa l'efficienza: ogni planata diventa piu ripida e il velivolo scende piu in fretta. Con 0, il valore di partenza, non si aggiunge niente. Se VSPAERO Polar ha gia la Fuselage, la sua resistenza sta gia in Aero Table e qui non va aggiunta un'altra volta. Questa resistenza in piu non produce ne portanza ne momento di beccheggio.)").Set(0.0);
         /* 4 */ inputs.AddNumber("CL max", "CLmax",
             "Maximum lift coefficient of the aircraft (given: the VLM does not predict stall). Glides above it are not admissible.\n(CL massimo del velivolo, dato assegnato: il VLM non vede lo stallo. Le planate sopra non sono ammissibili.)").Set(1.5);
         /* 5 */ inputs.AddGeneric("Flight Condition", "FC",
@@ -166,7 +166,7 @@ public sealed class GlideTrim_Component : ComponenteAirCoDe
         if (!accesso.GetItemArray(IngressoVelocita, out double[] velocita) || velocita.Length == 0) return;
         accesso.GetItem(IngressoDeltaCD0, out double deltaCD0);
         accesso.GetItem(IngressoCLmax, out double clMassimo);
-        /* I Cm della tabella valgono attorno al suo polo: il baricentro e quello, e si sposta dal Wind Frame. */
+        /* I Cm della tabella valgono attorno al suo polo: il baricentro e quello e si sposta dal Wind Frame. */
         double? baricentroX = tabellaData.AscissaPolo;
 
         TabellaAerodinamica tabella = deltaCD0 != 0.0 ? tabellaData.ConDeltaCD0(tabellaData.DeltaCD0 + deltaCD0) : tabellaData;
@@ -213,7 +213,7 @@ public sealed class GlideTrim_Component : ComponenteAirCoDe
         IReadOnlyList<PuntoPlanata> punti = planata.Curva.Punti;
         if (planata.Curva.Ammissibili.Count == 0)
             diagnostica.Avviso("Glide Trim", "Nessuna planata ammissibile: guarda i motivi in Summary (velocita, CL max, campo della tabella).");
-        /* Solo sulle planate ammissibili: le altre stanno fuori dai dati per definizione, e lo dice gia Summary. */
+        /* Solo sulle planate ammissibili: le altre stanno fuori dai dati per definizione e lo dice gia Summary. */
         PuntoNeutro[] problematici = [.. planata.PuntiNeutri.Where((neutro, i) => punti[i].Ammissibile && neutro is not null && neutro.Valida().Count > 0).Select(neutro => neutro!)];
         if (problematici.Length > 0)
             diagnostica.Avviso("Neutral Point", $"{problematici.Length} planate ammissibili: " + string.Join(" ", problematici[0].Valida()));

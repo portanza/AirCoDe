@@ -6,7 +6,7 @@ using AirCoDe.Aeronautica.OpenVsp;
 namespace AirCoDe.Prove;
 
 /// <summary>
-/// Prove dei calcoli lunghi: un programma esterno si ferma con l'annullamento o a tempo scaduto, e il
+/// Prove dei calcoli lunghi: un programma esterno si ferma con l'annullamento o a tempo scaduto e il
 /// pulsante Run premuto e rilasciato non perde il calcolo. Usa cmd e ping di Windows, non OpenVSP.
 /// </summary>
 internal static class ProveCalcolo
@@ -117,7 +117,7 @@ internal static class ProveCalcolo
         Giro(tanti, true, giro, (chiave, _) => chiave, cento);
         esito.Verifica("cento casi: restano tutti in memoria", Giro(tanti, false, giro, Lungo, cento)!.All(risposta => risposta.Stato == StatoCalcolo.Pronto), "100");
 
-        /* Caso riletto da un file: si trova senza Run, e non cambia quello gia in memoria. */
+        /* Caso riletto da un file: si trova senza Run e non cambia quello gia in memoria. */
         GestoreCalcoli<string> riletto = new(_ => true);
         riletto.Ricorda("Q", "salvato");
         riletto.Ricorda("Q", "altro");
@@ -154,7 +154,7 @@ internal static class ProveCalcolo
             esito.Verifica("ultimo calcolo su disco: cartella inesistente, nessuna eccezione",
                 !ArchivioCalcolo.Salva(Path.Combine(cartella, "manca", "x.txt"), "chiave", uscita), "non salvato");
 
-            /* Ripreso dall'archivio, o eseguito e salvato: si salva solo un calcolo riuscito e completo, e il file letto (.polar) torna con lui. */
+            /* Ripreso dall'archivio, o eseguito e salvato: si salva solo un calcolo riuscito e completo e il file letto (.polar) torna con lui. */
             string ripreso = Path.Combine(cartella, "ripreso.saved.txt");
             int eseguiti = 0;
             EsitoVspScript Chiedi(string chiave, bool completo, EsitoVspScript calcolato) => ArchivioCalcolo.RiprendiOEsegui(ripreso, chiave, _ => completo, () => { eseguiti++; return calcolato; });
@@ -178,7 +178,7 @@ internal static class ProveCalcolo
                 bool aspettato = false;
                 try { CartellaEsclusiva.Riserva(modello.ToUpperInvariant(), annullamentoAttesa.Token).Dispose(); }
                 catch (OperationCanceledException) { aspettato = true; }
-                esito.Verifica("stessi file: il secondo calcolo aspetta, e si puo annullare", aspettato, "300 ms");
+                esito.Verifica("stessi file: il secondo calcolo aspetta e si puo annullare", aspettato, "300 ms");
                 CartellaEsclusiva.Riserva(Path.Combine(cartella, "altro.vsp3"), CancellationToken.None).Dispose();
                 esito.Verifica("file diversi: nessuna attesa", true, "subito");
             }

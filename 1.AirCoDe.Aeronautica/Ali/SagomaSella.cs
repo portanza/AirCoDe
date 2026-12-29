@@ -59,31 +59,7 @@ public static class SagomaSella
         tetto.Add(new Punto2D(fine, tetto[^1].Y));
         fondo.Add(new Punto2D(fine, fondo[^1].Y));
 
-        return [.. Semplice(fondo), .. Semplice(tetto).Skip(1).Reverse()];
-    }
-
-    /// <summary>La spezzata senza i punti che distano dalla corda meno dello scarto; gli estremi restano.</summary>
-    private static List<Punto2D> Semplice(List<Punto2D> spezzata)
-    {
-        bool[] tenuto = new bool[spezzata.Count];
-        tenuto[0] = tenuto[^1] = true;
-        Stack<(int Da, int A)> tratti = new([(0, spezzata.Count - 1)]);
-        while (tratti.TryPop(out (int Da, int A) tratto))
-        {
-            (Punto2D inizio, Punto2D fine) = (spezzata[tratto.Da], spezzata[tratto.A]);
-            double lungo = inizio.DistanzaDa(fine), massimo = Scarto;
-            int lontano = -1;
-            for (int i = tratto.Da + 1; i < tratto.A; i++)
-            {
-                double distanza = lungo > 0.0 ? Math.Abs((fine.X - inizio.X) * (spezzata[i].Y - inizio.Y) - (fine.Y - inizio.Y) * (spezzata[i].X - inizio.X)) / lungo : inizio.DistanzaDa(spezzata[i]);
-                if (distanza > massimo) (massimo, lontano) = (distanza, i);
-            }
-            if (lontano < 0) continue;
-            tenuto[lontano] = true;
-            tratti.Push((tratto.Da, lontano));
-            tratti.Push((lontano, tratto.A));
-        }
-        return [.. spezzata.Where((_, i) => tenuto[i])];
+        return [.. Poligono.Semplice(fondo, Scarto), .. Poligono.Semplice(tetto, Scarto).Skip(1).Reverse()];
     }
 
     #endregion

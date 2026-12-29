@@ -5,7 +5,7 @@ namespace AirCoDe.Aeronautica.Diagrammi;
  *
  * Schema: SEPARAZIONE DATI / DISEGNO. Qui ci sono solo numeri e testi: cosa si disegna.
  * Come si disegna (colori, zoom, mouse) lo decide la finestra in 3.AirCoDe.ComponentiGH2.
- * Cosi lo stesso pannello disegna polare, odografa, resistenze e V-n (DRY), e il calcolo
+ * Cosi lo stesso pannello disegna polare, odografa, resistenze e V-n (DRY) e il calcolo
  * resta provabile senza Rhino.
  */
 

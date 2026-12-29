@@ -193,7 +193,7 @@ public static class GeometriaCaricoApertura
     /// Divide il nastro in mesh di un colore solo, senza colori ai vertici: solo cosi si puo disegnare trasparente.
     /// </summary>
     /// <remarks>
-    /// Input: uno o piu nastri in una mesh, con i colori di <see cref="ColoreScala"/> ai vertici, e il colore pieno della loro scala. Output: al massimo 24 mesh, dal
+    /// Input: uno o piu nastri in una mesh, con i colori di <see cref="ColoreScala"/> ai vertici e il colore pieno della loro scala. Output: al massimo 24 mesh, dal
     /// carico minimo al massimo; ogni faccia prende il colore medio dei suoi vertici.
     /// </remarks>
     public static IReadOnlyList<(Color Colore, Mesh Mesh)> PerColore(Mesh nastro, Color pieno)

@@ -42,6 +42,9 @@ public sealed record CondizioneVolo(double IncidenzaGradi, double DerapataGradi,
 
     #region Velocita in assi corpo e virata
 
+    /// <summary>Oltre questa incidenza [gradi] si avvisa che lo stallo e vicino: VSPAERO non lo vede.</summary>
+    public const double IncidenzaDiAvviso = 10.0;
+
     /// <summary>
     /// Velocita del baricentro in assi corpo [m/s]: u = V cos(a) cos(b), v = V sin(b), w = V sin(a) cos(b).
     /// </summary>

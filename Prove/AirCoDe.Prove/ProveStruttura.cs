@@ -38,7 +38,7 @@ internal static partial class ProveStruttura
 
     #region Carico della deriva riportato in piano
 
-    /// <summary>Una deriva con la forza laterale nota: in piano diventa portanza, e il punto torna al suo posto.</summary>
+    /// <summary>Una deriva con la forza laterale nota: in piano diventa portanza e il punto torna al suo posto.</summary>
     private static void CaricoDeriva(Esito esito)
     {
         DefinizioneAla deriva = new("Deriva", 1.0, 0.0, null, 0.25, [new TrattoAla(1.3, 0.7, 0.0, 0.25, 0.0, 0.0, null)], new Punto3D(5.85, 0.1, 0.05), 0.0, false, 90.0);
@@ -76,7 +76,7 @@ internal static partial class ProveStruttura
             && Math.Abs(destra.Carico.Stazioni[0].Cl - 0.3) < 1e-12 && Math.Abs(sinistra.Carico.Stazioni[0].Cl + 0.3) < 1e-12,
             $"cl {meta[0].Carico.Stazioni[0].Cl:0.0} e {meta[^1].Carico.Stazioni[0].Cl:0.0}");
 
-        /* Radice data a sinistra, e forze diverse: la meta non specchiata e quella di sinistra. */
+        /* Radice data a sinistra e forze diverse: la meta non specchiata e quella di sinistra. */
         RisultatoCaricoApertura diverse = due with { Stazioni = [due.Stazioni[0], due.Stazioni[1] with { Forza = new Vettore3D(0.01, -0.5, 0.0) }] };
         var daSinistra = diverse.InPiano(doppia with { PosizioneRadice = new Punto3D(5.85, -1.0, 0.05) });
         esito.Verifica("doppia deriva con la radice a sinistra: ogni carico resta sulla sua deriva",

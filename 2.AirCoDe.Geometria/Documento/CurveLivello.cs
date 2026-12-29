@@ -41,7 +41,7 @@ public static class CurveLivello
     /// </summary>
     /// <remarks>
     /// La fila segue l'asse di Rhino lungo cui i centri sono piu distanti, da minimo a massimo. Una curva chiusa disegnata al
-    /// contrario, o che comincia da un'altra parte, attorciglierebbe il loft: si inverte, e si sposta il suo inizio.
+    /// contrario, o che comincia da un'altra parte, attorciglierebbe il loft: si inverte e si sposta il suo inizio.
     /// </remarks>
     public static IReadOnlyList<Curve> InOrdine(IReadOnlyList<Curve> curve)
     {

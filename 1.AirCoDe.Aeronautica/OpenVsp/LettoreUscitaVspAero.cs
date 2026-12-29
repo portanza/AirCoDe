@@ -93,7 +93,21 @@ public static class LettoreUscitaVspAero
 
     #endregion
 
+    #region Lettura dei numeri di una riga, comune a tutti i lettori dell'uscita
+
     /// <summary>Legge un numero con il punto decimale; false se non e un numero finito.</summary>
-    private static bool Numero(string testo, out double valore)
+    internal static bool Numero(string testo, out double valore)
         => double.TryParse(testo, NumberStyles.Float, CultureInfo.InvariantCulture, out valore) && double.IsFinite(valore);
+
+    /// <summary>Legge <paramref name="quanti"/> numeri a partire dal campo <paramref name="primo"/>; null se uno non e un numero finito.</summary>
+    internal static double[]? Numeri(string[] campi, int primo, int quanti)
+    {
+        double[] valori = new double[quanti];
+        for (int i = 0; i < quanti; i++)
+            if (!Numero(campi[primo + i], out valori[i]))
+                return null;
+        return valori;
+    }
+
+    #endregion
 }

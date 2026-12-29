@@ -29,7 +29,7 @@ namespace AirCoDe.Componenti;
 /// in trim veri e si aggiunge il diagramma delta_e(V).
 /// Il calcolo sta in 1.Aeronautica (<see cref="PolareParabolica"/>, <see cref="DiagrammiPrestazioni"/>),
 /// il disegno in <see cref="FinestraDiagrammi"/>: qui c'e solo il cablaggio.
-/// I diagrammi si vedono sul canvas, dentro il componente (ingresso On Canvas), e in una finestra con zoom
+/// I diagrammi si vedono sul canvas, dentro il componente (ingresso On Canvas) e in una finestra con zoom
 /// e valori al passaggio del mouse, che si apre con doppio clic sul componente o con l'ingresso Show.
 /// Scelta di Luca (21 dic 2026): un solo componente con un ingresso per diagramma.
 /// </remarks>
@@ -95,7 +95,7 @@ public sealed class Diagrams_Component : ComponenteAirCoDe
         #region Punto di lavoro e limiti
 
         /* 0 */ inputs.AddNumber("CL min", "CLmin",
-            "Negative stall lift coefficient (negative number). Optional: without it, no negative branch.\n(CL di stallo negativo, numero negativo. Facoltativo: senza, niente ramo negativo.)",
+            "It is the lift coefficient at which the wing stalls when it pushes downwards, as in inverted flight: a negative number. In the V-n diagram, which shows the speeds and the loads the aircraft can withstand, it draws the curved edge at the bottom left, where Load Limit - is not reached because the wing stalls first. The polar diagram is then drawn down to this value, and in the output Load Cases it sets VG, the speed at which the wing that pushes downwards reaches Load Limit - just as it stalls. It is optional: if it is empty the curved edge is not drawn, and Load Cases uses -0.8, the value that CS-22, the sailplane rules, accepts without better data. A positive value is ignored, with a warning. The glides and the stall speed do not change.\n(Indica il coefficiente di portanza a cui l'ala stalla quando spinge verso il basso, come in volo rovescio: un numero negativo. Nel diagramma V-n, che mostra le velocita e i carichi che il velivolo puo reggere, disegna il bordo curvo in basso a sinistra, dove a Load Limit - non si arriva perche l'ala stalla prima. Il diagramma della polare si disegna allora fino a questo valore e nell'uscita Load Cases ne viene VG, la velocita a cui l'ala che spinge verso il basso arriva a Load Limit - proprio mentre stalla. Facoltativo: se resta vuoto il bordo curvo non si disegna e Load Cases usa -0.8, il valore che la CS-22, la norma degli alianti, accetta senza dati migliori. Un valore positivo viene ignorato, con un avviso. Le planate e la velocita di stallo non cambiano.)",
             Access.Item, Requirement.MayBeMissing);
         /* 1 */ inputs.AddNumber("Operating CL", "CL",
             "Lift coefficient of the operating point, for the whole aircraft, not of the wing alone: output Aircraft CL of VSPAERO Span Load. It is the red dot in every diagram. Text blinks when it reaches a notable point.\n(CL del punto di lavoro, del velivolo intero e non della sola ala: uscita Aircraft CL di VSPAERO Span Load. E il punto rosso in ogni diagramma. Il testo lampeggia quando arriva su un punto notevole.)").Set(0.6);
@@ -104,7 +104,7 @@ public sealed class Diagrams_Component : ComponenteAirCoDe
         /* 3 */ inputs.AddNumber("Load Limit -", "n-",
             "Negative limit load factor: at least -2.65 for a CS-22 Utility sailplane, -5 for an aerobatic one.\n(Fattore di carico limite negativo: almeno -2.65 per un aliante CS-22 Utility, -5 per uno acrobatico.)").Set(-2.65);
         /* 4 */ inputs.AddNumber("VNE", "VNE",
-            "Never exceed speed in m/s. Optional: without it, it comes from CS-22, the sailplane rules: 0.9 VD, where VD = 3.5 W/S + 200 km/h if Load Limit + is 7 or more (aerobatic), 18 times the cube root of (W/S) / CD min otherwise; W/S in daN/m2. For an existing aircraft enter the value of the flight manual, an indicated speed: at altitude the true speed drawn here is higher.\n(Velocita da non superare in m/s. Facoltativa: senza, viene dalla CS-22, la norma degli alianti: 0.9 VD, con VD = 3.5 W/S + 200 km/h se Load Limit + e 7 o piu, categoria acrobatica, altrimenti 18 per la radice cubica di (W/S) / CD min; W/S in daN/m2. Per un velivolo che esiste si scrive il valore del manuale di volo, che e una velocita indicata: in quota la velocita vera disegnata qui e piu grande.)",
+            "It is the speed that must never be exceeded, in m/s: the value in km/h divided by 3.6. It is the right edge of the V-n diagram, and the highest speed of Load Cases follows from it: VNE divided by 0.9. For an aircraft that already exists, the value of the flight manual is written here; at altitude the diagram shows a higher number, because the manual gives the speed read on the instrument and the diagram gives the true speed. It is optional: if it is empty it is estimated with the formulas of CS-22, the sailplane rules, from the weight per square metre of wing and from the minimum drag, or from the weight per square metre alone if Load Limit + is 7 or more, that is for the aerobatic category. The value used, and where it comes from, are written in Summary.\n(Indica la velocita da non superare mai, in m/s: il valore in km/h diviso 3.6. Segna il bordo destro del diagramma V-n. Da lei viene la velocita piu alta di Load Cases: VNE divisa per 0.9. Per un velivolo che esiste gia si scrive qui il valore del manuale di volo; in quota il diagramma mostra un numero piu grande, perche il manuale riporta la velocita letta sullo strumento e il diagramma quella vera. Facoltativa: se resta vuota si stima con le formule della CS-22, la norma degli alianti, dal peso per metro quadrato di ala e dalla resistenza minima, oppure dal solo peso per metro quadrato se Load Limit + vale 7 o piu, cioe per la categoria acrobatica. Il valore usato e la sua provenienza si leggono in Summary.)",
             Access.Item, Requirement.MayBeMissing);
 
         #endregion
@@ -245,7 +245,7 @@ public sealed class Diagrams_Component : ComponenteAirCoDe
         CasiDiCarico? casi = CasiDiCarico.Da(dati);
         if (casi is not null) accesso.SetItem(7, casi);
         if (casi is { NegativoScarso: true })
-            diagnostica.Avviso("Load Limit -", $"Load Limit + e da categoria acrobatica, Load Limit - no: {dati.FattoreCaricoNegativo.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)}. La CS 22.337 per quella categoria chiede almeno -5, e la struttura in volo rovescio si controlla solo fino a questo valore.");
+            diagnostica.Avviso("Load Limit -", $"Load Limit + e da categoria acrobatica, Load Limit - no: {dati.FattoreCaricoNegativo.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)}. La CS 22.337 per quella categoria chiede almeno -5. La struttura in volo rovescio si controlla solo fino a questo valore.");
 
         _calcolati = diagrammi;
 

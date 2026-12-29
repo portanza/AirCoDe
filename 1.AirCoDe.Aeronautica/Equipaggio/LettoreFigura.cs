@@ -73,7 +73,7 @@ public static class LettoreFigura
         foreach (NodoFbx oggetto in oggetti.Figli)
             if (oggetto.Valori is [long codice, ..]) perCodice[codice] = oggetto;
 
-        /* Collegamenti: da ogni oggetto a quello che lo contiene, e viceversa. */
+        /* Collegamenti: da ogni oggetto a quello che lo contiene e viceversa. */
         ILookup<long, long> sopra = Collegamenti(radice).ToLookup(legame => legame.Figlio, legame => legame.Padre), sotto = Collegamenti(radice).ToLookup(legame => legame.Padre, legame => legame.Figlio);
         IEnumerable<NodoFbx> Contenuti(long codice, string nome) => sotto[codice].Where(perCodice.ContainsKey).Select(figlio => perCodice[figlio]).Where(nodo => nodo.Nome == nome);
 
@@ -173,7 +173,7 @@ public static class LettoreFigura
     private static readonly string[] Maglie = ["pullover", "shirt", "sweater", "top", "torso"], Pantaloni = ["pants", "trouser", "jeans", "bottom"], Scarpe = ["shoe", "boot", "sneaker"];
 
     /// <summary>
-    /// Vero se la parte si disegna: niente zaini e cappucci, e niente pezzi di corpo che i vestiti coprono gia.
+    /// Vero se la parte si disegna: niente zaini e cappucci e niente pezzi di corpo che i vestiti coprono gia.
     /// </summary>
     /// <remarks>Un modello solo, senza vestiti separati, si tiene tutto. Se non resterebbe niente si tiene ogni parte.</remarks>
     private static bool DaTenere(string nome, string[] tutti)

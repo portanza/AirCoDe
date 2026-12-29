@@ -12,7 +12,7 @@ namespace AirCoDe.Aeronautica.Aerodinamica;
 /// Beta restano nella terna vento.
 /// Creata con (Vinf, Rho) soltanto, a e mu sono quelli ISA al livello del mare: con una Rho di
 /// quota e una stima (a e mu dipendono dalla temperatura, non dalla densita). Creata da
-/// <see cref="StatoAtmosfera.Corrente"/> porta a, mu e quota dell'ISA (<see cref="AtmosferaIsa"/>),
+/// <see cref="StatoAtmosfera.Corrente"/> porta a, mu e quota dell'ISA (<see cref="AtmosferaIsa"/>)
 /// e Mach e Reynolds sono quelli della quota.
 /// </remarks>
 public sealed record CorrenteAsintotica(

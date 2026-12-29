@@ -58,8 +58,7 @@ public sealed record CoefficientiVspAero(
 
         double pressionePerSuperficie = pressioneDinamica * superficie;
         Vettore3D momento = TerneVelivolo.DaVspARhino(new Vettore3D(pressionePerSuperficie * apertura * cmX, pressionePerSuperficie * corda * Cm, pressionePerSuperficie * apertura * cmZ));
-        double Lungo(Vettore3D asse) => momento.X * asse.X + momento.Y * asse.Y + momento.Z * asse.Z;
-        return new Vettore3D(Lungo(terna.AsseX), Lungo(terna.AsseY), Lungo(terna.AsseZ));
+        return new Vettore3D(momento.Scalare(terna.AsseX), momento.Scalare(terna.AsseY), momento.Scalare(terna.AsseZ));
     }
 }
 

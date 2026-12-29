@@ -9,7 +9,7 @@ public readonly record struct TrattoCerniera(double InizioApertura, double FineA
 /// Divide una superficie mobile nei pezzi che servono a descrivere la sua cerniera diritta.
 /// </summary>
 /// <remarks>
-/// La cerniera vera, quella disegnata in Rhino, e una retta fra i due capi. Il sub-surface di OpenVSP tiene invece la profondita in
+/// La cerniera vera (quella disegnata in Rhino) e una retta fra i due capi. Il sub-surface di OpenVSP tiene invece la profondita in
 /// frazione di corda: su un'ala a piu tratti, o con la punta raccordata, i due non coincidono. Sull'equilibratore dell'MDM un solo
 /// sub-surface aveva il 13% di area in piu. Con un pezzo per tratto la profondita ai capi di ognuno e quella della retta.
 /// </remarks>
@@ -28,7 +28,7 @@ public static class TrattiCerniera
     /// </summary>
     /// <remarks>
     /// Input: ala valida, una sua superficie mobile. Una punta raccordata, fatta di molti tratti corti, conta due pezzi: basta a seguirne la
-    /// curva, e tanti pezzi piccoli non cadrebbero sui pannelli di VSPAERO.
+    /// curva e tanti pezzi piccoli non cadrebbero sui pannelli di VSPAERO.
     /// Il corno (<see cref="SuperficieMobile.AltezzaCorno"/>) comincia un pezzo suo, profondo quasi tutta la corda. VSPAERO inclina i pannelli
     /// di un sub-surface attorno al suo bordo davanti: per il corno e il bordo d'entrata, non la cerniera vera. Se il bordo d'entrata ha piu
     /// freccia della cerniera l'effetto del corno viene un poco piu piccolo del vero.
@@ -61,7 +61,7 @@ public static class TrattiCerniera
     /// </summary>
     /// <remarks>
     /// Input: ala, superficie mobile che arriva all'estremita. In una punta che va molto indietro il bordo d'entrata raggiunge la cerniera,
-    /// che e dritta, prima della fine: oltre quel punto non resta niente davanti, e la punta si muove tutta con la superficie mobile.
+    /// che e dritta, prima della fine: oltre quel punto non resta niente davanti e la punta si muove tutta con la superficie mobile.
     /// </remarks>
     public static double AltezzaOltreCerniera(DefinizioneAla ala, SuperficieMobile mobile)
     {
@@ -80,7 +80,7 @@ public static class TrattiCerniera
     /// </summary>
     /// <remarks>
     /// Input: ala, superficie mobile con il suo corno gia messo. In una punta la corda si accorcia e va indietro in pochi centimetri: puntare
-    /// alla sua ultima corda inclinerebbe tutta la cerniera. La direzione la danno quindi le due centine dell'elemento principale, e da li in
+    /// alla sua ultima corda inclinerebbe tutta la cerniera. La direzione la danno quindi le due centine dell'elemento principale e da li in
     /// poi la cerniera va dritta. Vale solo per un elemento corto (<see cref="DefinizioneAla.HaElementoDiPunta"/>), non per un pannello esterno.
     /// </remarks>
     public static double? Prolungata(DefinizioneAla ala, SuperficieMobile mobile) => Prolungata(ala, mobile, mobile.FineCerniera);
@@ -96,7 +96,7 @@ public static class TrattiCerniera
         return Frazione(stazione, posto, inizio.Trasla(verso, posto - mobile.InizioApertura));
     }
 
-    /// <summary>Bordo d'entrata e corda a ogni frazione della semiapertura, e le frazioni a cui stanno le sezioni.</summary>
+    /// <summary>Bordo d'entrata e corda a ogni frazione della semiapertura e le frazioni a cui stanno le sezioni.</summary>
     private static (double[] Posti, Func<double, (Punto3D BordoEntrata, Vettore3D Corda)> Stazione) Stazioni(DefinizioneAla ala)
     {
         /* Le sezioni non dipendono dalle superfici mobili, che passano di qui per sapere dove arriva la loro cerniera: senza toglierle si girerebbe in tondo. */
@@ -115,7 +115,7 @@ public static class TrattiCerniera
         });
     }
 
-    /// <summary>La cerniera per due punti, dati in frazione di apertura e di corda: primo punto, e spostamento per tutta la semiapertura.</summary>
+    /// <summary>La cerniera per due punti, dati in frazione di apertura e di corda: primo punto e spostamento per tutta la semiapertura.</summary>
     private static (Punto3D Inizio, Vettore3D Verso) Retta(Func<double, (Punto3D BordoEntrata, Vettore3D Corda)> stazione, double posto1, double corda1, double posto2, double corda2)
     {
         ((Punto3D bordo1, Vettore3D verso1), (Punto3D bordo2, Vettore3D verso2)) = (stazione(posto1), stazione(posto2));

@@ -11,7 +11,7 @@ namespace AirCoDe.Aeronautica.Xfoil;
 /// </summary>
 /// <remarks>
 /// Strisce: tutte; ConPolare: quelle il cui profilo ha una polare; Oltre: quelle oltre lo stallo del profilo. Reynolds minimo e
-/// massimo delle strisce con polare, e delle polari usate. SenzaPolare: nomi dei profili (o delle superfici senza profilo) che non l'hanno.
+/// massimo delle strisce con polare e delle polari usate. SenzaPolare: nomi dei profili (o delle superfici senza profilo) che non l'hanno.
 /// IncidenzaOltre [gradi]: la piu vicina a zero fra quelle con strisce stallate, cioe dove comincia lo stallo; null se nessuna.
 /// FuoriDati: strisce con il cl fuori da una polare che finisce prima dello stallo: non si sa se stallano.
 /// StrisceFuoriReynolds: strisce con un Reynolds fuori dalle polari del loro profilo (un altro profilo puo coprirlo, ma non serve).
@@ -103,7 +103,7 @@ public sealed record CaricoConResistenza(RisultatoCaricoApertura Carico, double 
 /// </summary>
 /// <remarks>
 /// VSPAERO 3.57.1 stima il cdo di ogni striscia con una formula sola per tutti i profili (VSP_Solver.C):
-///   cdo = 1.5 / log10(Re)^2.58 + 0.00625 cl^2, strato limite tutto turbolento,
+///   cdo = 1.5 / log10(Re)^2.58 + 0.00625 cl^2, strato limite tutto turbolento
 /// e non ha un ingresso per dargliene un altro. Il cdo pero entra solo nella somma finale delle forze, dopo che la portanza e
 /// gia calcolata: sostituirlo sulle strisce da lo stesso risultato che si avrebbe se VSPAERO lo leggesse.
 /// Per ogni striscia: corda vera c e profilo dalla posizione in apertura; Re = rho V c / mu; cl della striscia intera
@@ -250,14 +250,7 @@ public static class ResistenzaProfilo
         public (double Corda, string? Interno, string? Esterno, double Frazione, int Tratto) In(StazioneCarico striscia)
         {
             double Lungo(double y, double z) => y * _asse.Y + z * _asse.Z;
-            double posizione = Lungo(YDefinita(striscia.Y), striscia.Z);
-            double Di(int i) => Lungo(_sezioni[i].BordoEntrata.Y, _sezioni[i].BordoEntrata.Z);
-
-            int tratto = 0;
-            while (tratto < _sezioni.Count - 2 && posizione > Di(tratto + 1))
-                tratto++;
-            double larghezza = Di(tratto + 1) - Di(tratto);
-            double frazione = larghezza > CostantiNumeriche.TolleranzaGeometrica ? Math.Clamp((posizione - Di(tratto)) / larghezza, 0.0, 1.0) : 0.0;
+            (int tratto, double frazione) = Interpolazione.Tratto(_sezioni, sezione => Lungo(sezione.BordoEntrata.Y, sezione.BordoEntrata.Z), Lungo(YDefinita(striscia.Y), striscia.Z));
             return (_sezioni[tratto].Corda + frazione * (_sezioni[tratto + 1].Corda - _sezioni[tratto].Corda), _sezioni[tratto].Profilo, _sezioni[tratto + 1].Profilo, frazione, tratto);
         }
 

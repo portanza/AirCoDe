@@ -96,7 +96,7 @@ public sealed class BakeAircraft_Component : ComponenteAirCoDe
         foreach (var parte in Parti)
             inputs.AddGeneric(parte.Nome, parte.Sigla, $"Optional. {parte.Inglese}\n(Facoltativo. {parte.Italiano})", Access.Tree, Requirement.MayBeMissing);
         /* 12 */ inputs.AddText("Root Layer", "Root",
-            "Name of the top layer.\n(Nome del livello principale.)").Set(LivelliVelivolo.RadicePredefinita);
+            "This is the name of the Rhino layer that holds the whole aircraft: under it Bake Aircraft creates the layers of fuselage, wings, tailplane, fin, wheels and crew. The starting name is Velivolo, the Italian word for aircraft. When Bake writes the aircraft into Rhino again, only the one written before under the same name is replaced. With a different name the previous aircraft stays and the new one goes on layers of its own, so two versions can be compared. The name cannot contain a colon.\n(Questo e il nome del livello di Rhino che contiene tutto il velivolo: sotto di lui Bake Aircraft crea i livelli di fusoliera, ali, stabilizzatore, deriva, ruote ed equipaggio. Il nome di partenza e Velivolo. Quando Bake scrive di nuovo il velivolo in Rhino, viene sostituito solo quello scritto prima sotto lo stesso nome. Con un nome diverso il velivolo di prima resta e quello nuovo va su livelli suoi, cosi si possono confrontare due versioni. Il nome non puo contenere i due punti.)").Set(LivelliVelivolo.RadicePredefinita);
         /* 13 */ inputs.AddBoolean("Bake", "Bake",
             "Bakes once, when the button is released: use a button. It replaces what this component baked before under Root Layer; anything you drew yourself, or moved to another layer, stays. One Ctrl+Z in Rhino undoes it. When it has finished, the component shows Baked, with the number of objects and the time.\n(Fa il bake una volta, quando il pulsante si rilascia: serve un pulsante. Sostituisce cio che questo componente ha portato prima sotto Root Layer; quello che e stato disegnato a mano, o spostato su un altro livello, resta. Un Ctrl+Z in Rhino lo annulla. Quando ha finito, sotto il componente compare Baked, con il numero di oggetti e l'ora.)").Set(false);
         /* 14 */ inputs.AddGeneric("Canopy", "Can",
@@ -110,7 +110,7 @@ public sealed class BakeAircraft_Component : ComponenteAirCoDe
     protected override void AddOutputs(OutputAdder outputs)
     {
         /* 0 */ outputs.AddText("Log", "Log",
-            "Objects for each layer, and how many are not closed solids.\n(Oggetti per ogni livello, e quanti non sono solidi chiusi.)", Access.Twig);
+            "Objects for each layer, and how many are not closed solids.\n(Oggetti per ogni livello e quanti non sono solidi chiusi.)", Access.Twig);
     }
 
     #endregion

@@ -10,7 +10,7 @@ using AirCoDe.Aeronautica.Riferimenti;
 namespace AirCoDe.Prove;
 
 /// <summary>
-/// Prove delle formule di meccanica del volo contro conti fatti a mano, e dei risultati di VSPAERO contro le formule dei libri.
+/// Prove delle formule di meccanica del volo contro conti fatti a mano e dei risultati di VSPAERO contro le formule dei libri.
 /// </summary>
 /// <remarks>
 /// I valori attesi non vengono mai dal codice che si prova: sono numeri calcolati a parte, oppure la stessa grandezza ricavata per un'altra
@@ -141,7 +141,7 @@ internal static class ProveMeccanica
         CondizioneVolo virata = new(0, 0, new CorrenteAsintotica(30, 1.225), new Punto3D(3, 0, 0), new VirataStazionaria(0.188729, 30 * RadiantiPerGrado, 0));
         Vettore3D interna = VelocitaLocali.VelocitaPuntoCorpo(virata, new(3, 5, 0)), esterna = VelocitaLocali.VelocitaPuntoCorpo(virata, new(3, -5, 0)), coda = VelocitaLocali.VelocitaPuntoCorpo(virata, new(7, 0, 0));
         esito.Verifica("virata a destra: a 5 m ala destra 29.183 m/s, sinistra 30.817 m/s", Vicino(interna.X, 29.183, 1e-3) && Vicino(esterna.X, 30.817, 1e-3), $"{interna.X:0.000} e {esterna.X:0.000} m/s");
-        esito.Verifica("coda 4 m dietro: scende a 0.377 m/s, incidenza +0.721 gradi, e va verso l'esterno", Vicino(coda.Z, 0.377, 1e-3) && Vicino(VelocitaLocali.IncidenzaCinematica(coda) / RadiantiPerGrado, 0.721, 1e-3) && Vicino(coda.Y, -0.654, 1e-3), $"w {coda.Z:0.000}, v {coda.Y:0.000} m/s");
+        esito.Verifica("coda 4 m dietro: scende a 0.377 m/s, incidenza +0.721 gradi e va verso l'esterno", Vicino(coda.Z, 0.377, 1e-3) && Vicino(VelocitaLocali.IncidenzaCinematica(coda) / RadiantiPerGrado, 0.721, 1e-3) && Vicino(coda.Y, -0.654, 1e-3), $"w {coda.Z:0.000}, v {coda.Y:0.000} m/s");
 
         /* Rollio solo, 0.5 rad/s: con il muso in verticale verso il basso tutta la rotazione e p. A 5 m w = 2.5 m/s, atan(2.5 / 30) = 4.764 gradi. */
         CondizioneVolo rollata = virata with { Virata = new VirataStazionaria(0.5, 0, -90 * RadiantiPerGrado) };

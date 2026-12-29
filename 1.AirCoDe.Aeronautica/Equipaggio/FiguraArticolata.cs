@@ -5,7 +5,7 @@ namespace AirCoDe.Aeronautica.Equipaggio;
 /// <summary>Che cosa copre una parte della figura: serve a darle il colore.</summary>
 public enum TipoParteFigura { Pelle, Maglia, Pantaloni, Scarpe, Occhi, Altro, Capelli }
 
-/// <summary>Una parte della figura: vertici nella posa di partenza, facce, e per ogni vertice le ossa che lo muovono con il loro peso.</summary>
+/// <summary>Una parte della figura: vertici nella posa di partenza, facce e per ogni vertice le ossa che lo muovono con il loro peso.</summary>
 public sealed record ParteFigura(string Nome, TipoParteFigura Tipo, IReadOnlyList<Punto3D> Vertici, IReadOnlyList<int[]> Facce, IReadOnlyList<(int Osso, double Peso)[]> Pesi);
 
 /// <summary>Un osso: nome, osso da cui dipende (-1 = nessuno), articolazione nella posa di partenza.</summary>
@@ -64,7 +64,7 @@ public sealed record FiguraArticolata(IReadOnlyList<ParteFigura> Parti, IReadOnl
     /// <summary>
     /// L'osso da cui dipendono sia le gambe sia la testa: muovendo lui si muove tutto il corpo. -1 se non c'e.
     /// </summary>
-    /// <remarks>Di solito e il bacino; in qualche scheletro bacino e colonna sono fratelli, e l'osso comune sta sopra.</remarks>
+    /// <remarks>Di solito e il bacino; in qualche scheletro bacino e colonna sono fratelli e l'osso comune sta sopra.</remarks>
     public int Radice()
     {
         List<int> Salita(int osso)

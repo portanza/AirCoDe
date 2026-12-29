@@ -73,7 +73,7 @@ public sealed record DatiPrestazioni(
     /// <summary>
     /// Punto di lavoro con la velocita data: resistenza D = q S CD(CL), discesa Vz = D V / W, fattore di carico n = q CL / (W/S).
     /// </summary>
-    /// <remarks>Null senza velocita: allora e volo librato ad ali livellate, e V viene dalla polare.</remarks>
+    /// <remarks>Null senza velocita: allora e volo librato ad ali livellate e V viene dalla polare.</remarks>
     public (double Velocita, double Resistenza, double Discesa, double FattoreCarico)? PuntoConVelocita
     {
         get
@@ -172,7 +172,7 @@ public static class DiagrammiPrestazioni
             [new PuntoDiagramma(0, 0, "Origin"), new PuntoDiagramma(1.4 * efficienzaMassima.CD, 1.4 * efficienzaMassima.CL, "Tangent")]);
 
         PuntoPolare esercizio = polare.Punto(dati.NomePunto, dati.CLEsercizio);
-        /* Nel primo istante di una raffica non e una planata: niente gamma, Vx e Vz, e la velocita e quella di volo. */
+        /* Nel primo istante di una raffica non e una planata: niente gamma, Vx e Vz; la velocita e quella di volo. */
         PuntoDiagramma lavoro = dati.VelocitaPrimaDellaRaffica is double prima
             ? new(esercizio.CD, esercizio.CL, string.Format(Formato, "{0}\nV = {1:0.0} m/s ({2:0} km/h)\nCL = {3:0.000}\nCD = {4:0.0000}", dati.NomePunto, prima, prima * 3.6, esercizio.CL, esercizio.CD))
             : ComePunto(esercizio);
@@ -254,11 +254,11 @@ public static class DiagrammiPrestazioni
     private static readonly (double Rollio, RuoloSerie Ruolo)[] RolliPortanza = [(0.0, RuoloSerie.Principale), (30.0, RuoloSerie.Secondaria), (60.0, RuoloSerie.Terziaria)];
 
     /// <summary>
-    /// CL necessario a ogni velocita, ad ali livellate e in virata, e l'incidenza che lo da.
+    /// CL necessario a ogni velocita (ad ali livellate e in virata) e l'incidenza che lo da.
     /// </summary>
     /// <remarks>
     /// Portanza = n W, con n = 1 / cos(rollio): CL = 2 n (W/S) / (rho V^2). Ogni curva comincia allo stallo, V = VS1 radice(n),
-    /// dove CL = CLmax, e finisce alla VNE. In planata n = cos(gamma), meno dell'1% sotto 1 oltre E = 7.
+    /// dove CL = CLmax e finisce alla VNE. In planata n = cos(gamma), meno dell'1% sotto 1 oltre E = 7.
     /// Asse di destra: alfa, legata a CL dalla retta dei minimi quadrati sulle planate in trim (equilibratore compreso);
     /// senza Glide Trim non c'e, perche la polare parabolica non sa nulla dell'incidenza.
     /// </remarks>
@@ -522,7 +522,7 @@ public static class DiagrammiPrestazioni
     /// convergenti ma non ammissibili tratteggiati in grigio (lenti e veloci separati), punti notevoli
     /// Emax e discesa minima.
     /// Punto di lavoro: alla V data (interpolazione lineare fra i punti ammissibili) o, senza V,
-    /// al CL di esercizio (interpolazione lineare in CL); assente se cade fuori dai punti ammissibili,
+    /// al CL di esercizio (interpolazione lineare in CL); assente se cade fuori dai punti ammissibili
     /// e allora l'avviso lo dice. Segno di delta_e come negli appunti R19 (positivo con il bordo
     /// d'uscita in basso, a picchiare): in un velivolo stabile cresce con V.
     /// </remarks>

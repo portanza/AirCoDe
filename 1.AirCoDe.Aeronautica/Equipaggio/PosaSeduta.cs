@@ -11,7 +11,7 @@ namespace AirCoDe.Aeronautica.Equipaggio;
 public sealed record DatiPosa(Punto3D Anche, double Statura, double Inclinazione, double MezzaDistanzaPiedi, Punto3D Pedali, Punto3D PresaBarra, Punto3D PresaLeva);
 
 /// <summary>
-/// La figura messa seduta: i vertici nuovi di ogni parte, nello stesso ordine, il punto fra gli occhi, le articolazioni, e dove stanno
+/// La figura messa seduta: i vertici nuovi di ogni parte, nello stesso ordine, il punto fra gli occhi, le articolazioni e dove stanno
 /// davvero i centri dei due pugni: se il braccio non arriva alla presa chiesta si fermano prima.
 /// </summary>
 public sealed record FiguraSeduta(IReadOnlyList<IReadOnlyList<Punto3D>> Vertici, Punto3D Occhi, IReadOnlyList<Punto3D> Articolazioni, Punto3D PresaBarra, Punto3D PresaLeva);
@@ -20,7 +20,7 @@ public sealed record FiguraSeduta(IReadOnlyList<IReadOnlyList<Punto3D>> Vertici,
 /// Mette seduta ai comandi una figura con lo scheletro.
 /// </summary>
 /// <remarks>
-/// Ogni osso importante ha una rotazione rispetto alla posa di partenza: si trova portando la sua direzione, e un secondo verso che dice
+/// Ogni osso importante ha una rotazione rispetto alla posa di partenza: si trova portando la sua direzione e un secondo verso, che dice
 /// quanto e girato su se stesso, dove servono. Le ossa piccole seguono quella da cui dipendono; le dita si chiudono sull'impugnatura.
 /// La pelle segue le ossa con i pesi del file: ogni vertice e la media dei posti in cui lo porterebbe ciascun osso.
 /// La figura si scala tutta insieme alla statura chiesta. Gomiti e ginocchia si trovano dalle lunghezze vere delle sue ossa.
@@ -33,7 +33,7 @@ public static class PosaSeduta
     private const double ParteCollo = 0.45, ParteTesta = 0.22;
 
     /// <summary>
-    /// Curva della schiena da seduti [rad]: il bacino gira piu indietro dello schienale, il torace resta piu avanti, e fra i due la colonna
+    /// Curva della schiena da seduti [rad]: il bacino gira piu indietro dello schienale, il torace resta piu avanti e fra i due la colonna
     /// si piega un poco per vertebra. In piedi la zona dei lombi e incavata, da seduti si spiana e la schiena fa una C.
     /// </summary>
     private const double GiroBacino = 0.28, GiroTorace = -0.22;
@@ -259,7 +259,7 @@ public static class PosaSeduta
         /// <summary>Da in piedi a sdraiato sulla schiena: Z va verso Y.</summary>
         internal static Rotazione AttornoX(double angolo) => Attorno(new Vettore3D(1.0, 0.0, 0.0), -angolo);
 
-        /// <summary>Quella che porta una direzione in un'altra, e il verso di fianco nell'altro verso di fianco.</summary>
+        /// <summary>Quella che porta una direzione in un'altra e il verso di fianco nell'altro verso di fianco.</summary>
         internal static Rotazione Fra(Vettore3D direzione, Vettore3D fianco, Vettore3D nuovaDirezione, Vettore3D nuovoFianco)
         {
             (Vettore3D a, Vettore3D b, Vettore3D c) = Terna(direzione, fianco);

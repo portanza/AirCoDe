@@ -30,7 +30,7 @@ public sealed class KarmanFairing_Component : ComponenteAirCoDe
     public KarmanFairing_Component()
         : base(
             "Karman Fairing",
-            "The smooth fairing between a wing (or tail surface) and the body it enters: tangent to both, longer behind the trailing edge. Trims wing and body and joins everything.\n(Il raccordo morbido fra un'ala, o un piano di coda, e il corpo in cui entra: tangente a tutti e due, piu lungo dietro il bordo d'uscita. Taglia ala e corpo e unisce tutto.)",
+            "The smooth fairing between a wing (or tail surface) and the body it enters: tangent to both, longer behind the trailing edge. Trims wing and body and joins everything.\n(Il raccordo morbido fra un'ala (o un piano di coda) e il corpo in cui entra: tangente a tutti e due, piu lungo dietro il bordo d'uscita. Taglia ala e corpo e unisce tutto.)",
             "Draw")
     {
         // Il calcolo lavora su copie e non tocca stato condiviso.

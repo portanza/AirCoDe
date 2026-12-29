@@ -22,7 +22,7 @@ namespace AirCoDe.Componenti;
 /// Input comuni: origine della terna, scala e lunghezza delle punte; dopo questi ogni terna aggiunge
 /// i propri angoli canonici (<see cref="AggiungiAngoli"/>) e li legge in <see cref="CreaTerna"/>.
 /// Dopo gli ingressi comuni ci sono solo quelli propri della terna (<see cref="AggiungiIngressiInCoda"/>). Terra e corpo hanno, dopo gli angoli, Flight Condition (<see cref="IngressoCondizione"/>): il baricentro si
-/// inserisce una volta sola, nel Wind Frame, e le tre terne restano nella stessa origine.
+/// inserisce una volta sola, nel Wind Frame e le tre terne restano nella stessa origine.
 /// Output comuni: il piano della terna, i fusti degli assi (X, Y, Z), le punte delle frecce
 /// (coni) e le etichette, tutti con il colore di anteprima della terna.
 /// Si disegna nella terna di Rhino (X a sinistra del pilota, Y verso coda, Z in alto).

@@ -5,7 +5,7 @@ namespace AirCoDe.Aeronautica.Ali;
 /// </summary>
 /// <remarks>
 /// Stazione: distanza in metri lungo l'apertura, sullo stesso zero dei dati. Minima: la piu interna che il raccordo ammette.
-/// TroppoVicina: la prima centina sta piu dentro di Minima, e il raccordo si allarga del suo raggio come senza centina.
+/// TroppoVicina: la prima centina sta piu dentro di Minima e il raccordo si allarga del suo raggio come senza centina.
 /// </remarks>
 public readonly record struct StazioneRaccordo(double Stazione, double Minima, bool TroppoVicina)
 {

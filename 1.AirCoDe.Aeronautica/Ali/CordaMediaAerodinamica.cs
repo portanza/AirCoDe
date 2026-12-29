@@ -13,7 +13,7 @@ namespace AirCoDe.Aeronautica.Ali;
 ///   c_MAC   = (1/S) integrale di c^2 dy            lunghezza della MAC
 ///   P_LE    = (1/S) integrale di c P_LE(y) dy       bordo d'entrata della MAC
 ///   y_MAC   = (1/S) integrale di c y dy             stazione in apertura della MAC
-/// Per un trapezio queste formule danno la costruzione grafica classica, e la corda dell'ala
+/// Per un trapezio queste formule danno la costruzione grafica classica e la corda dell'ala
 /// alla stazione y_MAC e proprio c_MAC. Per un'ala a piu tratti sono la media pesata
 /// con la superficie, che e la regola del Raymer per le ali composte.
 ///
@@ -59,7 +59,7 @@ public sealed record CordaMediaAerodinamica(
     /// Calcola la MAC integrando tratto per tratto.
     /// </summary>
     /// <remarks>
-    /// Input: sezioni della semiala destra, dalla radice (almeno due), e direzione dell'apertura
+    /// Input: sezioni della semiala destra, dalla radice (almeno due) e direzione dell'apertura
     /// della superficie (<see cref="DefinizioneAla.AsseApertura"/>: Y per un'ala, Z per una deriva).
     /// Output: la MAC collocata. L'apertura "in pianta" di ogni tratto e la sua proiezione
     /// sull'asse dell'apertura: per l'ala e la proiezione su Y, per la deriva l'altezza. Su ogni tratto

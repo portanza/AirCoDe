@@ -135,20 +135,20 @@ internal static class ProveVento
         esito.Verifica("cambia l'assetto: V0 resta, seguono Alpha, Beta e Vinf", segueAssetto == DaSpostare.Corrente && altroAssetto!.Trascinamento == base0.Trascinamento
             && (Riletto(altroAssetto).VelocitaCorpo + MotoAria.Da(dritta, 10, 0, 0, true).VelocitaAssoluta - base0.Trascinamento).Modulo < 1e-7, $"beta {altroAssetto!.Corrente.DerapataGradi:0.0}");
         (LegameVelocita? daCapo, DaSpostare investe) = Passo(base0, new(5, 90, 0), Corrente(2, 0, 30));
-        esito.Verifica("cambia tutto insieme: e un volo nuovo, e la raffica lo investe da capo", investe == DaSpostare.Corrente && (daCapo!.Trascinamento - Corrente(2, 0, 30).VelocitaCorpo).Modulo < 1e-12, "ok");
+        esito.Verifica("cambia tutto insieme: e un volo nuovo: la raffica lo investe da capo", investe == DaSpostare.Corrente && (daCapo!.Trascinamento - Corrente(2, 0, 30).VelocitaCorpo).Modulo < 1e-12, "ok");
         (LegameVelocita? fermo, _) = Passo(null, new(0, 90, 0), Corrente(2, 0, 30));
         esito.Verifica("aria ferma quando si accende Gust: nessun valore cambia", fermo!.Corrente == new CorrentePolare(2, 0, 30), $"{fermo.Corrente}");
         esito.Verifica("vento in coda piu forte del velivolo: non si sposta niente e V0 resta", Passo(fermo, new(60, 180 + imbardata, 0), Corrente(2, 0, 30)) is { Seguono: DaSpostare.Impossibile } fuori && fuori.Stato!.Trascinamento == fermo.Trascinamento && fuori.Stato.Corrente == fermo.Corrente
             && Passo(null, new(60, 180 + imbardata, 0), Corrente(2, 0, 30)) is { Seguono: DaSpostare.Impossibile, Stato: null }, "avviso");
         LegameVelocita troppo = Passo(fermo, new(60, 180 + imbardata, 0), Corrente(2, 0, 30)).Stato!;
         esito.Verifica("e riducendo il vento si riparte, dalla stessa V0", Passo(troppo, new(10, 180 + imbardata, 0), Corrente(2, 0, 30)) is { Seguono: DaSpostare.Corrente } ripreso && ripreso.Stato!.Trascinamento == fermo.Trascinamento, "ok");
-        esito.Verifica("o cambiando Vinf: segue il vento, e V0 resta", Passo(troppo, troppo.Vento, Corrente(2, 0, 45)) is { Seguono: DaSpostare.Vento } seguito && seguito.Stato!.Trascinamento == fermo.Trascinamento, "ok");
+        esito.Verifica("o cambiando Vinf: segue il vento e V0 resta", Passo(troppo, troppo.Vento, Corrente(2, 0, 45)) is { Seguono: DaSpostare.Vento } seguito && seguito.Stato!.Trascinamento == fermo.Trascinamento, "ok");
         esito.Verifica("Vinf portata a zero e poi il vento: il legame non si blocca", Passo(Passo(fermo, fermo.Vento, Corrente(2, 0, 0)).Stato, new(5, 0, 0), Corrente(2, 0, 0)) is { Seguono: DaSpostare.Corrente } mosso && mosso.Stato!.Trascinamento == fermo.Trascinamento, "ok");
         esito.Verifica("aria ferma: la direzione scritta nello slider non salta", Passo(fermo, new(0, 90, 0), Corrente(2, 0, 30)).Stato!.Vento == new VentoPolare(0, 90, 0) && VentoPolare.Da(default, assetto, new(3, 77, 12)) == new VentoPolare(0, 77, 12), "resta");
         esito.Verifica("un valore scelto a mano si riconosce: spegnendo Gust non si riscrive sopra", base0.CambiaCorrente(new(4, 25, 36.3)) && !base0.CambiaCorrente(base0.Corrente), "ok");
         esito.Verifica("360 e 0 gradi sono la stessa direzione", Passo(base0, new(10, 360, 0), inizio).Seguono == DaSpostare.Niente, "fermo");
 
-        /* La virata in aria ferma ha derapata nulla: deve restare virata anche con la raffica, e se il rollio cambia dopo. */
+        /* La virata in aria ferma ha derapata nulla: deve restare virata anche con la raffica e se il rollio cambia dopo. */
         (LegameVelocita? inTermica, _) = Passo(null, new(3, 0, -90), Corrente(4, 0, 30));
         (LegameVelocita? piuRollio, _) = LegameVelocita.Segui(inTermica, new(3, 0, -90), Riletto(inTermica), 35, beccheggio, imbardata, TerneVelivolo.Terra(35 * radianti, beccheggio * radianti, imbardata * radianti));
         CondizioneVolo inTermicaDopo = new MotoAria(piuRollio!.Assoluta, true) { Trascinamento = piuRollio.Trascinamento }.Applica(Riletto(piuRollio))!;
@@ -162,7 +162,7 @@ internal static class ProveVento
                 VentoPolare riletto = VentoPolare.Da(MotoAria.Da(assetto, 7, direzione, elevazione, false).VelocitaAssoluta, assetto, default);
                 contrario2 &= Vicino(riletto.Intensita, 7) && Math.Abs(Math.IEEERemainder(riletto.DirezioneGradi - direzione, 360)) < 1e-6 && Math.Abs(riletto.ElevazioneGradi - elevazione) < 1e-6 && riletto.DirezioneGradi is >= 0 and < 360;
             }
-        esito.Verifica("da vettore a intensita e angoli, e ritorno: 264 direzioni", contrario2, "uguali");
+        esito.Verifica("da vettore a intensita e angoli e ritorno: 264 direzioni", contrario2, "uguali");
         esito.Verifica("lo stato si salva nel file senza perdere cifre", LegameVelocita.DaTesto(piuVento!.Testo()) == piuVento && LegameVelocita.DaTesto("") is null && LegameVelocita.DaTesto("1 2 tre") is null, "uguale");
 
         /* Le analisi vedono lo stesso stato prima e dopo che gli slider hanno seguito: VSPAERO non parte due volte. */

@@ -23,7 +23,7 @@ namespace AirCoDe.Componenti;
 /// nella terna vento; con angoli nulli coincide con la terna corpo. Disegna anche la freccia del
 /// vento relativo (che arriva lungo -X vento) e restituisce il vettore velocita, la pressione
 /// dinamica e il Mach.
-/// Quota: se data, Rho, velocita del suono e viscosita vengono dall'ISA (<see cref="AtmosferaIsa"/>),
+/// Quota: se data, Rho, velocita del suono e viscosita vengono dall'ISA (<see cref="AtmosferaIsa"/>)
 /// e la corrente li porta a VSPAERO (Mach e ReCref della quota). Se e data anche Rho, vince Rho
 /// (con un avviso), mentre velocita del suono e viscosita restano quelle della quota. Senza quota,
 /// Mach e Reynolds usano il livello del mare, come prima.
@@ -35,7 +35,7 @@ public sealed class WindFrame_Component : ComponenteTerna
     #region Identita del componente
 
     public WindFrame_Component()
-        : base("Wind Frame", "Wind frame: X along the airspeed, from angle of attack and sideslip.\n(Terna vento: X lungo la velocita, da incidenza e derapata.)") { }
+        : base("Wind Frame", "This is where the flight is described: angle of attack, sideslip, speed, and altitude or air density. The analyses, such as VSPAERO Span Load, VSPAERO Polar, Glide Trim and Diagrams, read these data from its output Flight Condition without a wire, so they are written only once; with more than one Wind Frame the wire is needed. The speed, in Vinf, is always needed: without it there is no Flight Condition and VSPAERO does not start. The point given in Origin must be the centre of gravity, because moments and stability are computed about it. The component also draws the arrow of the air that comes towards the aircraft: in the drawing the aircraft stays still and it is the air that changes direction.\n(Qui si descrive il volo: incidenza, derapata e velocita, con la quota o la densita dell'aria. Le analisi, come VSPAERO Span Load, VSPAERO Polar, Glide Trim e Diagrams, leggono questi dati senza filo dalla sua uscita Flight Condition, cosi si scrivono una volta sola; con piu di un Wind Frame serve il filo. La velocita, in Vinf, serve sempre: senza, non c'e Flight Condition e VSPAERO non parte. Il punto dato in Origin deve essere il baricentro, perche i momenti e la stabilita si calcolano attorno a quel punto. Il componente disegna anche la freccia dell'aria che arriva sul velivolo: nel disegno il velivolo resta fermo e cambia la direzione dell'aria.)") { }
 
     public WindFrame_Component(IReader lettore) : base(lettore) { }
 
@@ -98,12 +98,12 @@ public sealed class WindFrame_Component : ComponenteTerna
         /* 8 */ outputs.AddNumber("Dynamic Pressure", "q", "Dynamic pressure q = 1/2 Rho Vinf^2 in Pa.\n(Pressione dinamica q = 1/2 Rho Vinf^2 in Pa.)");
         /* 9 */ outputs.AddNumber("Mach", "Mach", "Mach number with the ISA speed of sound at Altitude (sea level if empty), as Mach in VSPAERO.\n(Numero di Mach con la velocita del suono ISA alla quota Altitude, al livello del mare se vuota, come Mach in VSPAERO.)");
         /* 10 */ outputs.AddCurve("Angle Diagram", "Diag",
-            "V and its body components u, w, v, with the arcs of AoA (in the symmetry plane) and Beta.\n(V e le sue componenti negli assi corpo u, w, v, con gli archi di incidenza, nel piano di simmetria, e di derapata.)", Access.Twig);
+            "V and its body components u, w, v, with the arcs of AoA (in the symmetry plane) and Beta.\n(V e le sue componenti negli assi corpo u, w, v, con gli archi di incidenza (nel piano di simmetria) e di derapata.)", Access.Twig);
         /* 11 */ outputs.AddMesh("Angle Planes", "DPln",
-            "Semi-transparent triangles: AoA plane (X Body, projection of V) and Beta plane (projection, V).\n(Triangoli semitrasparenti: piano dell'incidenza, X corpo e proiezione di V, e piano della derapata, proiezione e V.)", Access.Twig);
+            "Semi-transparent triangles: AoA plane (X Body, projection of V) and Beta plane (projection, V).\n(Triangoli semitrasparenti: piano dell'incidenza (X corpo e proiezione di V) e piano della derapata (proiezione e V).)", Access.Twig);
         /* 12 */ outputs.AddDot("Angle Labels", "DLbl", "Labels V, u, v, w, AoA and Beta.\n(Etichette V, u, v, w, incidenza e derapata.)", Access.Twig);
         /* 13 */ outputs.AddGeneric("Flight Condition", "FC",
-            "AoA, Beta, Vinf, Rho, speed of sound and viscosity (Mach, Reynolds) in one item, for the analyses (VSPAERO Span Load, VSPAERO Polar); the frame Origin (CG) is the moment reference. Needs Vinf.\n(Incidenza, derapata, Vinf, Rho, velocita del suono e viscosita, cioe Mach e Reynolds, in un solo dato, per le analisi; l'origine della terna, il baricentro, e il polo dei momenti. Serve Vinf.)");
+            "AoA, Beta, Vinf, Rho, speed of sound and viscosity (Mach, Reynolds) in one item, for the analyses (VSPAERO Span Load, VSPAERO Polar); the frame Origin (CG) is the moment reference. Needs Vinf.\n(Incidenza, derapata, Vinf, Rho, velocita del suono e viscosita, cioe Mach e Reynolds, in un solo dato, per le analisi; l'origine della terna (il baricentro) e il polo dei momenti. Serve Vinf.)");
     }
 
     #endregion

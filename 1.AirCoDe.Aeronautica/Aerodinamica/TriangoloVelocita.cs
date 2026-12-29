@@ -13,7 +13,7 @@ namespace AirCoDe.Aeronautica.Aerodinamica;
 ///     Forze ed equilibrio non cambiano.
 ///   Vero = l'aria arriva di colpo (raffica, ingresso in una termica). Per inerzia nel primo istante restano la velocita rispetto al suolo
 ///     e l'assetto di prima, quando l'aria era ferma: le forze sono quelle del primo istante.
-/// Con la raffica gli slider del vento e della corrente si seguono (<see cref="LegameVelocita"/>), e Wind Frame da la corrente vera, quella
+/// Con la raffica gli slider del vento e della corrente si seguono (<see cref="LegameVelocita"/>) e Wind Frame da la corrente vera, quella
 /// della raffica. Se non si possono seguire, Wind Frame da il volo di prima.
 /// </remarks>
 public sealed record MotoAria(Vettore3D VelocitaAssoluta, bool Raffica)

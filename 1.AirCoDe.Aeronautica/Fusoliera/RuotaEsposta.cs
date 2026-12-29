@@ -3,7 +3,7 @@ using AirCoDe.Aeronautica.Geometria;
 namespace AirCoDe.Aeronautica.Fusoliera;
 
 /// <summary>
-/// La parte di una ruota fissa che sta nell'aria, fuori dalla sua carenatura, e la resistenza che da.
+/// La parte di una ruota fissa che sta nell'aria fuori dalla sua carenatura e la resistenza che da.
 /// </summary>
 /// <remarks>
 /// Input: nome; centro dell'asse in terna OpenVSP [m]; diametro e larghezza della gomma [m]; altezza della parte che resta fuori [m].

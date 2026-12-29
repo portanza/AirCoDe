@@ -23,7 +23,7 @@ public static class Capigliatura
     /// <summary>Spessore ai lati e quanto cresce in cima, in frazione della statura.</summary>
     private const double SpessoreLati = 0.0050, SpessoreCima = 0.0060;
 
-    /// <summary>Gradi in cui lo spessore va da zero al massimo, e quanto i capelli affondano nella pelle all'attaccatura, in frazione della statura.</summary>
+    /// <summary>Gradi in cui lo spessore va da zero al massimo e quanto i capelli affondano nella pelle all'attaccatura, in frazione della statura.</summary>
     private const double Sfumatura = 24.0, Affondo = 0.0016;
 
     /// <summary>Centro del cranio sotto la cima della testa, in frazione della statura: all'altezza degli occhi.</summary>

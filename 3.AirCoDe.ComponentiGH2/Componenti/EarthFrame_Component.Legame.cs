@@ -12,8 +12,8 @@ namespace AirCoDe.Componenti;
 /// Le tre velocita legate: si muove uno slider e gli altri seguono da soli.
 /// </summary>
 /// <remarks>
-/// Quando si accende Gust la raffica investe il volo di quel momento, e la sua V0 resta ferma. Se cambia il vento assoluto si spostano Alpha,
-/// Beta e Vinf; se cambiano quelli si sposta il vento (<see cref="LegameVelocita"/>). Spegnendo Gust tornano Alpha, Beta e Vinf di prima. Cosi ogni grandezza ha uno slider solo, sempre vero, e tutti i componenti leggono quello.
+/// Quando si accende Gust la raffica investe il volo di quel momento e la sua V0 resta ferma. Se cambia il vento assoluto si spostano Alpha,
+/// Beta e Vinf; se cambiano quelli si sposta il vento (<see cref="LegameVelocita"/>). Spegnendo Gust tornano Alpha, Beta e Vinf di prima. Cosi ogni grandezza ha uno slider solo e sempre vero: tutti i componenti leggono quello.
 /// Un filo da qui a Wind Frame chiuderebbe un anello: per questo si scrive negli slider, come fa Flight Attitudes con Apply.
 /// </remarks>
 public sealed partial class EarthFrame_Component
@@ -53,7 +53,7 @@ public sealed partial class EarthFrame_Component
         MotoAria ferma = aria with { Trascinamento = prima?.Trascinamento };
         string slegati = "Gli slider del vento e quelli di Wind Frame non si seguono. " + (prima is null
             ? "Alpha, Beta e Vinf valgono per il volo prima della raffica."
-            : "V0_wind resta quella del volo prima della raffica, e Alpha, Beta e Vinf non contano finche non si seguono di nuovo o Gust non si spegne.");
+            : "V0_wind resta quella del volo prima della raffica; Alpha, Beta e Vinf non contano finche non si seguono di nuovo o Gust non si spegne.");
         if (_iterazioni != 1 || RicercaVoci.Sorgenti(documento, Voci.MotoAria, this).Count > 0)
         {
             diagnostica.Avviso("Gust", $"{slegati} Motivo: ci sono piu assetti insieme.");
@@ -81,7 +81,7 @@ public sealed partial class EarthFrame_Component
         }
 
         (LegameVelocita? stato, DaSpostare seguono) = LegameVelocita.Segui(prima, vento, volo, rollio, beccheggio, imbardata, terna);
-        /* Un volo nuovo che comincerebbe con l'aria da dietro: non si salva, e chi calcola avvisa. */
+        /* Un volo nuovo che comincerebbe con l'aria da dietro: non si salva e chi calcola avvisa. */
         if (stato is not { } nuovo)
             return aria with { Trascinamento = volo.VelocitaCorpo };
 
@@ -102,11 +102,11 @@ public sealed partial class EarthFrame_Component
     }
 
     /// <summary>
-    /// Quando si spegne Gust: Alpha, Beta e Vinf tornano quelli del volo prima della raffica, e il legame si scioglie.
+    /// Quando si spegne Gust: Alpha, Beta e Vinf tornano quelli del volo prima della raffica e il legame si scioglie.
     /// </summary>
     /// <remarks>
     /// Se gli slider non si trovano il volo di prima resta salvato, con un avviso che ne dice i valori: torna alla prima soluzione che li trova.
-    /// Se intanto l'utente ha scelto altri valori valgono i suoi, e non si scrive niente.
+    /// Se intanto l'utente ha scelto altri valori valgono i suoi e non si scrive niente.
     /// </remarks>
     private void Sciogli(IDiagnostica diagnostica, CondizioneVolo volo)
     {
@@ -151,7 +151,7 @@ public sealed partial class EarthFrame_Component
     /// <remarks>
     /// Input: stato salvato da cui e partito il conto, stato nuovo (vuoto = legame sciolto), slider da scrivere, controllo che i valori letti
     /// siano ancora quelli. Se nel frattempo l'utente ha mosso altro non si scrive niente: ci pensa la soluzione dopo, dallo stato di prima.
-    /// Non si guarda se la soluzione e annullata: se i valori letti sono ancora quelli la scrittura e giusta, e forse nessuno la rifarebbe.
+    /// Non si guarda se la soluzione e annullata: se i valori letti sono ancora quelli la scrittura e giusta e forse nessuno la rifarebbe.
     /// </remarks>
     private void Ricorda(Document documento, string salvato, string nuovo, (NumberSliderObject Slider, double Valore)[] daScrivere, Func<bool> aggiornati)
     {

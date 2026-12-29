@@ -14,7 +14,7 @@ namespace AirCoDe.Geometria.Masse;
 /// Output: <see cref="ElementoMassa"/> con il baricentro in terna OpenVSP.
 /// Si lavora in metri perche la densita e in kg/m3: volume in m3 x kg/m3 = kg, senza
 /// fattori di scala. Con la geometria nelle unita del documento (per esempio mm) servirebbe
-/// una densita in kg/mm3, ed e facile sbagliare di un fattore 10^9.
+/// una densita in kg/mm3 ed e facile sbagliare di un fattore 10^9.
 /// Il volume e il baricentro li calcola RhinoCommon (VolumeMassProperties,
 /// AreaMassProperties), integrando sulla geometria vera: nessuna formula approssimata.
 /// </remarks>

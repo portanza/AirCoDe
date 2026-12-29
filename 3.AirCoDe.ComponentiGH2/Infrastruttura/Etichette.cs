@@ -5,7 +5,7 @@ using Rhino.Geometry;
 namespace AirCoDe.Infrastruttura;
 
 /// <summary>
-/// Dimensione delle etichette (TextDot) disegnate dai componenti, e loro scrittura.
+/// Dimensione delle etichette (TextDot) disegnate dai componenti e loro scrittura.
 /// </summary>
 /// <remarks>
 /// Grasshopper 2 ignora l'altezza scritta nel TextDot e disegna tutto a 12, a meno che il dato non
@@ -29,7 +29,7 @@ internal static class Etichette
     /// </summary>
     /// <remarks>
     /// Input: etichette e distanza sotto cui due punti sono lo stesso posto, nelle unita del documento. Output: nello stesso ordine; una riga ripetuta si scrive una volta.
-    /// Colori diversi vogliono dire elementi diversi: restano separate, e nel viewport le allontana <see cref="DisegnoEtichette"/>.
+    /// Colori diversi vogliono dire elementi diversi: restano separate e nel viewport le allontana <see cref="DisegnoEtichette"/>.
     /// </remarks>
     internal static EtichettaColorata[] Riunite(IEnumerable<EtichettaColorata> etichette, double distanza)
     {

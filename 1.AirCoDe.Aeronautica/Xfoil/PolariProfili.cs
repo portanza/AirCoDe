@@ -1,6 +1,6 @@
-using System.Security.Cryptography;
 using System.Text;
 using AirCoDe.Aeronautica.Ali;
+using AirCoDe.Aeronautica.OpenVsp;
 
 namespace AirCoDe.Aeronautica.Xfoil;
 
@@ -66,7 +66,7 @@ public sealed class PolariProfili
             foreach ((string file, PolareProfilo[] polari) in _perFile.OrderBy(voce => voce.Key, StringComparer.OrdinalIgnoreCase))
                 foreach (PolareProfilo polare in polari)
                     testo.Append(FormattableString.Invariant($"{file}|{polare.Reynolds:R}|{string.Join(";", polare.Punti.Select(punto => FormattableString.Invariant($"{punto.Cl:R},{punto.Cd:R}")))}\n"));
-            return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(testo.ToString())));
+            return ArchivioCalcolo.Impronta(testo.ToString());
         }
     }
 
@@ -95,7 +95,7 @@ public sealed class PolariProfili
     /// </summary>
     /// <remarks>
     /// Dopo lo stallo lo stesso cl si ritrova con molta piu resistenza: quel ramo non si usa. I punti che XFOIL non ha
-    /// trovato mancano, e li si attraversa con una retta.
+    /// trovato mancano e li si attraversa con una retta.
     /// </remarks>
     private static double CdDi(PolareProfilo polare, double cl)
     {

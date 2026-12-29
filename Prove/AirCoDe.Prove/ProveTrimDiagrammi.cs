@@ -204,7 +204,7 @@ internal static class ProveDiagrammiEquilibrati
         esito.Verifica("V-n: arriva alla VNE della norma, o a quella data", VneDisegnata(dati) == dati.VelocitaDaNonSuperare && VneDisegnata(dati) < polare.Punto("", 0.0).Velocita && Math.Abs(VneDisegnata(dati with { VNE = 78.3 }) - 78.3) < 1e-4,
             $"data 78.3: disegnata {VneDisegnata(dati with { VNE = 78.3 }):0.000000}, norma {VneDisegnata(dati) * 3.6:0} km/h, picchiata in candela {polare.Punto("", 0.0).Velocita * 3.6:0} km/h");
 
-        /* Fuori dalle planate calcolate la parabola e un'estrapolazione: tratteggiata, e detta al mouse. */
+        /* Fuori dalle planate calcolate la parabola e un'estrapolazione: tratteggiata e detta al mouse. */
         foreach (Diagramma diagramma in new[] { diagrammaPolare, DiagrammiPrestazioni.Odografa(dati) })
         {
             SerieDiagramma piena = diagramma.Serie.First(serie => serie.Ruolo == RuoloSerie.Principale);

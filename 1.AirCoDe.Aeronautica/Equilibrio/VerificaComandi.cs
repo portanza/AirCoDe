@@ -5,7 +5,7 @@ using AirCoDe.Aeronautica.OpenVsp;
 namespace AirCoDe.Aeronautica.Equilibrio;
 
 /// <summary>
-/// Quanto comando serve per annullare il momento residuo, e se la corsa basta.
+/// Quanto comando serve per annullare il momento residuo e se la corsa basta.
 /// </summary>
 /// <remarks>Angoli in gradi, positivi con il bordo d'uscita in basso (alettone: quello destro).</remarks>
 public sealed record ComandoVerificato(string Nome, TipoSuperficieMobile Tipo, double AttualeGradi, double NecessariaGradi, double MassimaGradi)
@@ -66,7 +66,7 @@ public static class VerificaComandi
                     return [];
                 effetti[riga, colonna] = derivata * pressionePerSuperficie * presenti[riga].Asse.Lunghezza;
             }
-        if (SolutoreAssetto.SistemaLineare(effetti, [.. presenti.Select(coppia => -coppia.Asse.Residuo)]) is not { } variazioni)
+        if (SistemaLineare.Risolvi(effetti, [.. presenti.Select(coppia => -coppia.Asse.Residuo)]) is not { } variazioni)
             return [];
 
         return [.. presenti.Select((coppia, i) => new ComandoVerificato(coppia.Comando.Nome, coppia.Comando.Tipo, coppia.Comando.DeflessioneGradi,

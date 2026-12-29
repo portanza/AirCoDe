@@ -81,7 +81,7 @@ public sealed class AirfoilPolar_Component : ComponenteAirCoDe
         /* 0 */ inputs.AddGeneric("Airfoil", "Af",
             "Airfoil from Airfoil From File. The points of its .dat file are used, the same that OpenVSP reads.\n(Profilo da Airfoil From File. Si usano i punti del suo file .dat, gli stessi che legge OpenVSP.)");
         /* 1 */ inputs.AddNumber("Reynolds", "Re",
-            "Reynolds numbers on the chord, V c / nu: one curve each. Empty = 1, 2 and 3 million. At sea level Re = 68 500 V[m/s] c[m].\n(Numeri di Reynolds sulla corda, V c / nu: una curva per ciascuno. Vuoto = 1, 2 e 3 milioni. Al livello del mare Re = 68 500 V[m/s] c[m].)",
+            "The Reynolds number puts together the speed and the size of the airfoil: the drag and the stall of the same airfoil change with it. At sea level it is the speed in m/s times the chord in metres times 68 500: for example 30 m/s and a chord of 0.8 m give about 1.6 million. Several values can be given, and each one draws its own curve. If the input is empty, 1, 2 and 3 million are used, the values of the chords of a sailplane from tip to root. If these polars go to the input Airfoil Polars of the VSPAERO components, the values must go from that of the smallest tip chord to that of the root chord.\n(Il numero di Reynolds mette insieme la velocita e la grandezza del profilo: con lui cambiano la resistenza e lo stallo dello stesso profilo. Al livello del mare si trova moltiplicando la velocita in m/s per la corda in metri e per 68 500: per esempio 30 m/s e una corda di 0.8 m danno circa 1.6 milioni. Si possono dare piu valori: ognuno disegna la sua curva. Se l'ingresso resta vuoto si usano 1, 2 e 3 milioni, i valori delle corde di un aliante dall'estremita alla radice. Se queste polari vanno all'ingresso Airfoil Polars dei componenti VSPAERO, i valori devono andare da quello della corda di estremita piu piccola a quello della corda alla radice.)",
             Access.Twig, Requirement.MayBeMissing);
         /* 2 */ inputs.AddNumber("Ncrit", "Ncr",
             "How calm the air is (e^n transition method): 9 = average wind tunnel, 11 to 13 = sailplane in calm air, 4 to 8 = turbulent air or dirty surface.\n(Quanto e calma l'aria, metodo e^n per la transizione: 9 = galleria del vento media, da 11 a 13 = aliante in aria calma, da 4 a 8 = aria turbolenta o superficie sporca.)").Set(9.0);
@@ -120,7 +120,7 @@ public sealed class AirfoilPolar_Component : ComponenteAirCoDe
     #region Calcoli in secondo piano e polari della soluzione in corso
 
     /// <summary>Calcoli in secondo piano e memoria dei casi gia calcolati.</summary>
-    /// <remarks>Riuscito solo se completo: un risultato a meta si mostra, e al ricalcolo si rifa.</remarks>
+    /// <remarks>Riuscito solo se completo: un risultato a meta si mostra e al ricalcolo si rifa.</remarks>
     private readonly GestoreCalcoli<EsitoPolariProfilo> _calcoli = new(esito => esito.Completo);
 
     /* Polari di tutti i profili della soluzione in corso: finiscono negli stessi diagrammi. */
@@ -129,7 +129,7 @@ public sealed class AirfoilPolar_Component : ComponenteAirCoDe
     /* Profilo da disegnare: 1 = il primo, 0 = il confronto. */
     private int _mostrato = 1;
 
-    /* Ultimi diagrammi, per la finestra che si apre fuori dalla soluzione, e il messaggio che li sostituisce. */
+    /* Ultimi diagrammi (per la finestra che si apre fuori dalla soluzione) e il messaggio che li sostituisce. */
     private volatile IReadOnlyList<Diagramma> _ultimiDiagrammi = [];
     private volatile string? _messaggio;
 
@@ -217,7 +217,7 @@ public sealed class AirfoilPolar_Component : ComponenteAirCoDe
         string cartella = System.IO.Path.Combine(cartellaLavoro, NomeCartella(profilo.Codice, chiave));
         string archivio = System.IO.Path.Combine(cartella, "calcolo.saved.txt");
         if (!_calcoli.Conosce(chiave) && ArchivioCalcolo.Leggi(archivio, chiave) is string salvato
-            && EsecutoreXfoil.Rileggi(salvato.Split('\f'), richiesta) is { } rilette)
+            && EsecutoreXfoil.Rileggi(salvato.Split(ArchivioCalcolo.Separatore), richiesta) is { } rilette)
             _calcoli.Ricorda(chiave, new EsitoPolariProfilo(rilette, [], [$"Folder: {cartella}", "Stored result, XFOIL not run / risultato salvato, XFOIL non eseguito"], null, true));
 
         string? eseguibile = EsecutoreXfoil.Trova(cartellaXfoil);
@@ -233,7 +233,7 @@ public sealed class AirfoilPolar_Component : ComponenteAirCoDe
             EsitoPolariProfilo nuovo = EsecutoreXfoil.Calcola(richiesta, eseguibile!, cartella, arresto);
             /* Si salva solo un calcolo arrivato in fondo: gli altri si possono rifare. */
             if (nuovo.Completo)
-                ArchivioCalcolo.Salva(archivio, chiave, string.Join('\f', nuovo.Testi));
+                ArchivioCalcolo.Salva(archivio, chiave, string.Join(ArchivioCalcolo.Separatore, nuovo.Testi));
             return nuovo;
         }, annullamento).Valore!;
 
@@ -275,12 +275,11 @@ public sealed class AirfoilPolar_Component : ComponenteAirCoDe
         #endregion
     }
 
-    /// <summary>Nome della cartella di un calcolo: il profilo, per riconoscerla, e un'impronta degli ingressi.</summary>
+    /// <summary>Nome della cartella di un calcolo: il profilo (per riconoscerla) e un'impronta degli ingressi.</summary>
     private static string NomeCartella(string profilo, string chiave)
     {
         string leggibile = new([.. profilo.Where(carattere => char.IsAsciiLetterOrDigit(carattere) || carattere is '-' or '_').Take(24)]);
-        byte[] impronta = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(chiave));
-        return $"{leggibile}_{Convert.ToHexString(impronta)[..12]}";
+        return $"{leggibile}_{ArchivioCalcolo.Impronta(chiave)[..12]}";
     }
 
     #endregion

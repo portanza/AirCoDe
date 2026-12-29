@@ -40,7 +40,7 @@ public static class MaterialePlexiglass
         nuovo.SetParameter("clarity-amount", 1.0);
         nuovo.SetParameter("ior", IndiceRifrazione);
         nuovo.EndChange();
-        /* Create puo averlo gia messo nel documento: allora Add risponde di no, e si cerca per nome. */
+        /* Create puo averlo gia messo nel documento: allora Add risponde di no e si cerca per nome. */
         documento.RenderMaterials.Add(nuovo);
         return documento.RenderMaterials.FirstOrDefault(materiale => materiale.Name == Nome);
     }

@@ -54,7 +54,7 @@ public enum DaSpostare
 /// <remarks>
 /// Trascinamento: V0, velocita del baricentro rispetto al suolo; Assoluta: Vwind_ass. Tutte e due in assi corpo [m/s], esatte.
 /// Vento, Corrente e gli angoli di assetto sono i valori letti l'ultima volta: dal confronto si capisce che cosa ha mosso l'utente.
-/// Si muove il vento o l'assetto: segue la corrente. Si muove la corrente: segue il vento. Si muove tutto insieme: e un volo nuovo, e la
+/// Si muove il vento o l'assetto: segue la corrente. Si muove la corrente: segue il vento. Si muove tutto insieme: e un volo nuovo: la
 /// raffica lo investe da capo. Le velocita esatte si tengono a parte perche gli slider arrotondano: ricavandole ogni volta da quelli, V0 scivolerebbe via.
 /// </remarks>
 public sealed record LegameVelocita(Vettore3D Trascinamento, Vettore3D Assoluta, VentoPolare Vento, CorrentePolare Corrente, double RollioGradi, double BeccheggioGradi, double ImbardataGradi)

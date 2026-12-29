@@ -49,7 +49,7 @@ public sealed record StazioneCarico(
 /// Output: CL (CLtot di VSPAERO, riferito alla Sref dell'ala), stazioni ordinate per Y,
 /// corda di riferimento usata da VSPAERO per i momenti (null se non stampata). AirCoDe la impone
 /// (RefFlag = 0): cref = S/b dell'ala, la corda media geometrica, non la MAC
-/// (<see cref="RiferimentiVspAero.Da"/>). Con RefFlag = 1 la sceglieva VSPAERO, e sul modello
+/// (<see cref="RiferimentiVspAero.Da"/>). Con RefFlag = 1 la sceglieva VSPAERO e sul modello
 /// dell'utente non era S/b (0.765 m).
 /// Con piu superfici nello stesso calcolo le stazioni le contengono tutte: <see cref="DelFoglio"/>
 /// separa quelle di una superficie.
@@ -81,7 +81,7 @@ public sealed record RisultatoCaricoApertura(double CL, IReadOnlyList<StazioneCa
     /// </summary>
     /// <remarks>
     /// Visto nei file .lod veri: un'ala che comincia a Y 0.32 (il fianco della fusoliera) ha il foglio 1 per
-    /// la semiala destra e il 2 per la sinistra, e la coda diventa il foglio 3; lo stesso vale per una doppia
+    /// la semiala destra e il 2 per la sinistra e la coda diventa il foglio 3; lo stesso vale per una doppia
     /// deriva. Con la radice sul piano di simmetria le due meta sono un foglio solo.
     /// </remarks>
     public static int FogliDi(DefinizioneAla superficie)
@@ -120,6 +120,9 @@ public sealed record RisultatoCaricoApertura(double CL, IReadOnlyList<StazioneCa
 
     /// <summary>Larghezza [m] sotto cui i centri, stampati con 5 decimali, non bastano a misurare una striscia.</summary>
     private const double LarghezzaMinima = 1e-4;
+
+    /// <summary>Sopra questo rapporto fra larghezza vera e stampata la larghezza stampata e buona.</summary>
+    internal const double LarghezzaBuona = 0.997;
 
     /// <summary>Un pezzo piu stretto di questa frazione della striscia intera e una scheggia: si fonde sempre.</summary>
     private const double FrazioneScheggia = 0.1;
@@ -186,12 +189,12 @@ public sealed record RisultatoCaricoApertura(double CL, IReadOnlyList<StazioneCa
     /// <remarks>
     /// Input: definizione della superficie di cui sono le strisce. Output, per ogni meta (una sola se non e
     /// simmetrica, due per una doppia deriva): la stessa superficie, non simmetrica, senza la rotazione e con la
-    /// radice in Y = 0, e le strisce con Y lungo l'apertura e cl = componente della forza normale alla
+    /// radice in Y = 0 e le strisce con Y lungo l'apertura e cl = componente della forza normale alla
     /// superficie (per la deriva, la forza laterale): correzione e disegno del carico valgono cosi come per
     /// un'ala. Vuoto se VSPAERO non ha stampato le forze.
     /// Rotazione inversa di angolo f attorno a X: y' = y cos f + z sin f, z' = -y sin f + z cos f.
     /// La copia speculare (Specchiata) si calcola come la meta definita, dopo averla specchiata nel piano di simmetria.
-    /// Per tornare indietro si ruota il disegno di f attorno all'asse X per la radice, e si specchia la copia.
+    /// Per tornare indietro si ruota il disegno di f attorno all'asse X per la radice e si specchia la copia.
     /// </remarks>
     public IReadOnlyList<(DefinizioneAla Superficie, RisultatoCaricoApertura Carico, bool Specchiata)> InPiano(DefinizioneAla superficie)
     {
@@ -287,7 +290,7 @@ public sealed record RisultatoCaricoApertura(double CL, IReadOnlyList<StazioneCa
     /// Input: Y [m] della radice; true se ci sono anche le strisce specchiate; coseno del diedro in
     /// funzione di Y (dSpan e misurato lungo l'apertura, Y in pianta). Output: risultato corretto.
     /// Perche: alle estremita di una superficie mobile deflessa il bordo d'uscita della striscia e inclinato, e
-    /// VSPAERO usa la sua lunghezza, circa radice(dy^2 + (cf sin d)^2), come dSpan, e corda per dSpan come
+    /// VSPAERO usa la sua lunghezza, circa radice(dy^2 + (cf sin d)^2), come dSpan. Usa corda per dSpan come
     /// dArea. Il cl stampato e quindi troppo basso, in proporzione. Equilibratore vero a -5 gradi (21 dic 2026):
     /// striscia di radice dSpan 0.0741 invece di 0.0694, cl c -0.250 invece di -0.267 (la vicina -0.273); a
     /// deflessioni maggiori l'errore cresce.
@@ -315,7 +318,7 @@ public sealed record RisultatoCaricoApertura(double CL, IReadOnlyList<StazioneCa
                     rapporto = larghezza / striscia.Larghezza;
                 }
 
-                if (larghezza > 0.0 && rapporto < 0.997)
+                if (larghezza > 0.0 && rapporto < LarghezzaBuona)
                 {
                     corrette.Add(striscia with
                     {
@@ -351,9 +354,9 @@ public sealed record RisultatoCaricoApertura(double CL, IReadOnlyList<StazioneCa
     /// Input: posizioni Y [m] dei bordi delle superfici mobili, su entrambe le semiali; corda vera
     /// dell'ala [m] in funzione di Y; Y [m] dei cambi di tratto, su entrambe le semiali. Output: risultato
     /// con le strisce fuse. A un cambio di tratto OpenVSP comincia sempre una striscia nuova, spesso di
-    /// larghezza diversa: non si fonde mai attraverso, e la striscia intera di confronto e dello stesso tratto.
+    /// larghezza diversa: non si fonde mai attraverso e la striscia intera di confronto e dello stesso tratto.
     /// Perche: se un bordo cade dentro una striscia, OpenVSP la spezza. VSPAERO assegna alla
-    /// parte fuori dalla superficie mobile solo un pezzo della corda, e la portanza che manca li va
+    /// parte fuori dalla superficie mobile solo un pezzo della corda e la portanza che manca li va
     /// alla vicina. Calcolo vero del 22 dic 2026 (bordo a Y 4.218, corda vera 1.02 m):
     ///   Y 4.163: corda 0.211, cl 0.115;  Y 4.310: corda 0.994, cl 0.780;  vicine: cl c 0.523 e 0.475.
     /// La somma delle forze e giusta (somma cl dA / S = CLtot), la ripartizione no. La striscia fusa:
@@ -361,7 +364,7 @@ public sealed record RisultatoCaricoApertura(double CL, IReadOnlyList<StazioneCa
     ///   cl = somma cl_i dA_i / A             (forza conservata), lo stesso per cdi e cd.
     /// Nell'esempio cl c = 0.497, fra le vicine; dividendo per dA1 + dA2 darebbe 0.707, un picco falso.
     /// Si rimettono insieme TUTTI i pezzi della striscia originale: con flap e alettone vicini i pezzi
-    /// sono tre, e fondendone solo due il risultato avrebbe l'area giusta ma il carico sbagliato. Fra i
+    /// sono tre e fondendone solo due il risultato avrebbe l'area giusta ma il carico sbagliato. Fra i
     /// gruppi di pezzi contigui, separati da bordi, si sceglie quello largo come una striscia intera li
     /// vicino. Si fondono anche le schegge larghe pochi millimetri, quando un bordo e quasi allineato: la
     /// loro forza divisa per una larghezza minima darebbe un picco. Se nessun pezzo e troncato non si

@@ -25,7 +25,7 @@ internal static class OrientamentoSolidi
     /// La superficie chiusa in un solido alle sue estremita piane, con le normali verso l'esterno; null se non si chiude.
     /// </summary>
     /// <remarks>
-    /// Input: una superficie aperta, o gia un solido, e la tolleranza nelle sue unita. Si prova prima molto piu fine: un'estremita sottile quanto
+    /// Input: una superficie aperta (o gia un solido) e la tolleranza nelle sue unita. Si prova prima molto piu fine: un'estremita sottile quanto
     /// la tolleranza, come la punta di una coda in un documento in metri con 0.01, altrimenti non si chiude.
     /// </remarks>
     internal static Brep? Chiuso(this Brep forma, double tolleranza)

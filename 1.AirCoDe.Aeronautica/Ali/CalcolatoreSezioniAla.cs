@@ -86,7 +86,7 @@ public static class CalcolatoreSezioniAla
     /// <remarks>
     /// Input: definizione dell'ala. Output: un punto per sezione (regola 1 sopra).
     /// Si passa dal bordo d'entrata al punto della freccia sulla sezione interna, si
-    /// percorre il tratto, e si torna al bordo d'entrata sulla sezione esterna.
+    /// percorre il tratto e si torna al bordo d'entrata sulla sezione esterna.
     /// </remarks>
     private static Punto3D[] BordiEntrataSenzaTwist(DefinizioneAla ala)
     {

@@ -77,7 +77,7 @@ internal static partial class ProveEquipaggio
         esito.Verifica("comandi irraggiungibili: gli arti si tendono, senza numeri rotti", lontana.Vertici[0].All(p => double.IsFinite(p.X + p.Y + p.Z)) && lontana.Articolazioni[figura.Trova(OssoCorpo.Piede, 1)].Y > 0.4 && lontana.PresaBarra.Y > 0.5, $"{lontana.Articolazioni[figura.Trova(OssoCorpo.Piede, 1)]}, pugno {lontana.PresaBarra}");
     }
 
-    /// <summary>Una testa a sfera sopra lo scheletro: i capelli devono coprire la cima e la nuca, non la faccia, e seguire la testa.</summary>
+    /// <summary>Una testa a sfera sopra lo scheletro: i capelli devono coprire la cima e la nuca, non la faccia e seguire la testa.</summary>
     private static void ProvaCapelli(Esito esito)
     {
         Esito.Titolo("Capelli");

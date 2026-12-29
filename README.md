@@ -62,7 +62,7 @@ dentro Rhino 9. `net48` non e supportato, perche il dominio usa API solo .NET Co
 
 ## Sviluppo
 
-Ci sono due modi per provare il plugin, e nessuno dei due passa da Yak.
+Ci sono due modi per provare il plugin: nessuno dei due passa da Yak.
 
 **Avviando Rhino da Visual Studio.** Il profilo `Rhino 9 - netcore` in
 `Properties/launchSettings.json` imposta `RHINO_PACKAGE_DIRS` sulla cartella di build e

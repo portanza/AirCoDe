@@ -25,7 +25,7 @@ public sealed record BraccioSuperficie(
     double BraccioVerticale);
 
 /// <summary>
-/// Bracci di ala e piani di coda rispetto a un punto di riferimento comune, e coefficienti di
+/// Bracci di ala e piani di coda rispetto a un punto di riferimento comune e coefficienti di
 /// volume di coda: i dati geometrici per scrivere l'equilibrio dei momenti.
 /// </summary>
 /// <remarks>

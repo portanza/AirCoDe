@@ -13,7 +13,7 @@ internal static class ProveAssetto
     #region Velivolo di prova con coefficienti noti
 
     /// <summary>
-    /// Coefficienti di un velivolo simmetrico con portanza lineare e resistenza quadratica, e le loro derivate esatte.
+    /// Coefficienti di un velivolo simmetrico con portanza lineare e resistenza quadratica e le loro derivate esatte.
     /// </summary>
     /// <remarks>La resistenza quadratica obbliga il solutore a ricalcolare: con le sole derivate del primo punto sbaglierebbe.</remarks>
     private static DerivateStabilitaVspAero Finto(AssettoVolo a)
@@ -67,7 +67,7 @@ internal static class ProveAssetto
 
         InerziaVelivolo inerzia = InerziaVelivolo.Stima(530, 14.06, 7.0);
         AssettoTrovato conInerzia = SolutoreAssetto.Cerca(new AssettoVolo(36.3, 0, 0, 30), Velivolo with { Inerzia = inerzia }, Finto).Trovato!;
-        esito.Verifica("con i momenti d'inerzia: equilibrio, e comandi appena diversi", conInerzia.Momento.Modulo < 1e-3 && conInerzia.Assetto != destra.Assetto
+        esito.Verifica("con i momenti d'inerzia: equilibrio e comandi appena diversi", conInerzia.Momento.Modulo < 1e-3 && conInerzia.Assetto != destra.Assetto
             && Math.Abs(conInerzia.Assetto.AlettoneGradi - destra.Assetto.AlettoneGradi) + Math.Abs(conInerzia.Assetto.EquilibratoreGradi - destra.Assetto.EquilibratoreGradi) + Math.Abs(conInerzia.Assetto.TimoneGradi - destra.Assetto.TimoneGradi) < 0.5,
             $"momento d'inerzia {inerzia.Momento(conInerzia.Condizione.Virata!.VelocitaAngolareCorpo)} N m; {conInerzia.Assetto}");
 
@@ -95,7 +95,7 @@ internal static class ProveAssetto
 
         AssettoTrovato scivolata = Cerca(0, 5)!;
         esito.Verifica("scivolata: tutte le forze e i momenti nulli, con un rollio trovato", scivolata.Bilancio.Residuo.Modulo + scivolata.Momento.Modulo < 1e-3 && Math.Abs(scivolata.Assetto.RollioGradi) > 0.5 && !scivolata.Condizione.InVirata, $"{scivolata.Assetto}");
-        /* In derapata il volo e rettilineo: le derivate rispetto a p, q, r non servono, e lo script non le calcola piu. */
+        /* In derapata il volo e rettilineo: le derivate rispetto a p, q, r non servono e lo script non le calcola piu. */
         DerivateStabilitaVspAero Rettilineo(AssettoVolo a) => new(Finto(a).Valori.Where(voce => !new[] { "_p", "_q", "_r", "_Beta" }.Any(voce.Key.EndsWith)).ToDictionary());
         esito.Verifica("scivolata senza le derivate delle velocita angolari: lo stesso assetto", SolutoreAssetto.Cerca(new AssettoVolo(36.3, 0, 5), Velivolo, Rettilineo).Trovato?.Assetto == scivolata.Assetto, "uguale");
         esito.Verifica("virata senza quelle derivate: si dice quali mancano", SolutoreAssetto.Cerca(new AssettoVolo(36.3, 0, 0, 30), Velivolo, Rettilineo) is { Trovato: null, Errore: string mancano } && mancano.Contains("p, q, r"), "ok");

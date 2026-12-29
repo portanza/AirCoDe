@@ -9,7 +9,7 @@ namespace AirCoDe.Aeronautica.OpenVsp;
 /// <remarks>
 /// Input: percorso del file, chiave che identifica gli ingressi del calcolo, testo stampato da OpenVSP.
 /// Output: il testo, solo se la chiave e la stessa; altrimenti null. Prima riga = impronta della chiave
-/// (SHA-256), poi il testo, ed eventualmente quello del .polar. Il file contiene un calcolo solo: quello nuovo prende il posto del vecchio.
+/// (SHA-256), poi il testo ed eventualmente quello del .polar. Il file contiene un calcolo solo: quello nuovo prende il posto del vecchio.
 /// Un problema di disco non ferma nulla: il calcolo si puo sempre rifare.
 /// </remarks>
 public static class ArchivioCalcolo
@@ -54,8 +54,8 @@ public static class ArchivioCalcolo
 
     #region Calcolo ripreso dall'archivio, o eseguito e salvato
 
-    /// <summary>Separa il testo stampato da quello del file letto: un carattere che OpenVSP non stampa.</summary>
-    private const char Separatore = '\f';
+    /// <summary>Divide i testi salvati nello stesso archivio: un carattere che OpenVSP e XFOIL non stampano.</summary>
+    public const char Separatore = '\f';
 
     /// <summary>
     /// Il risultato salvato per questi ingressi; se non c'e, esegue il calcolo e lo salva.
@@ -79,6 +79,6 @@ public static class ArchivioCalcolo
 
     #endregion
 
-    /// <summary>Impronta SHA-256 della chiave, in esadecimale: una riga sola, qualunque sia la chiave.</summary>
-    private static string Impronta(string chiave) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(chiave)));
+    /// <summary>Impronta SHA-256 di un testo, in esadecimale: 64 caratteri, qualunque sia il testo.</summary>
+    public static string Impronta(string testo) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(testo)));
 }

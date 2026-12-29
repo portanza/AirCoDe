@@ -20,7 +20,7 @@ public sealed record RaccordiPerOrdinate(IReadOnlyList<RaccordoPerOrdinate> Racc
 /// fino all'ala e torna alla fusoliera lungo il dorso, o il ventre, dell'ala. Tutto nel piano normale a Y.
 /// Metodo, per ogni raccordo:
 /// 1. la sua sezione da uno o piu archi. Un arco che tocca la fusoliera da tutti e due i capi e davanti o dietro all'ala; uno con un
-///    capo solo finisce sull'ala, e fa coppia con quello dall'altra parte dell'ala;
+///    capo solo finisce sull'ala e fa coppia con quello dall'altra parte dell'ala;
 /// 2. arco, o coppia, si chiudono dentro la fusoliera: e la zona da aggiungere, a cui si toglie la sezione dell'ala;
 /// 3. la zona si unisce al contorno.
 /// L'ordinata ha uno spessore e l'ala cambia da una faccia all'altra: si toglie la sezione della faccia che lascia meno legno.

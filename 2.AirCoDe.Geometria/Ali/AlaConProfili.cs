@@ -56,7 +56,7 @@ public sealed record AlaConProfili(DefinizioneAla Definizione, IReadOnlyList<Pro
     /// Wing), canale di diagnostica. Le sezioni sono quelle del progettista: dentro una punta raccordata vale il
     /// profilo da cui parte, come in Wing Definition. Output: un profilo per sezione; false con errore se una
     /// sezione resta senza profilo o i sostitutivi non sono profili.
-    /// Sta qui, e non in un componente, perche serve a tutti i componenti che costruiscono
+    /// Sta qui e non in un componente, perche serve a tutti i componenti che costruiscono
     /// l'ala (Wing, la struttura): una sola regola, scritta una volta.
     /// </remarks>
     public bool ProvaProfiliSezioni(object[] sostituti, IDiagnostica diagnostica, out ProfiloAla[] profili)

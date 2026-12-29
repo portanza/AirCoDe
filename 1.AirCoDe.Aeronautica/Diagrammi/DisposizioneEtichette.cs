@@ -8,7 +8,7 @@ public readonly record struct EtichettaSchermo(double X, double Y, double Larghe
 /// Trova dove scrivere le etichette sullo schermo perche si leggano tutte e lascino vedere il disegno.
 /// </summary>
 /// <remarks>
-/// Input: le etichette con il loro punto e la dimensione del riquadro, e la dimensione dello schermo, in pixel. Output: il centro di ogni riquadro, nello stesso ordine.
+/// Input: le etichette con il loro punto e la dimensione del riquadro e la dimensione dello schermo, in pixel. Output: il centro di ogni riquadro, nello stesso ordine.
 /// Metodo:
 ///   1. affollamento = area di tutti i riquadri divisa per l'area del rettangolo che contiene i punti. Guardando da vicino e piccolo e
 ///      ogni etichetta resta al suo posto; allontanandosi cresce;
@@ -25,7 +25,7 @@ public static class DisposizioneEtichette
 {
     #region Costanti della disposizione
 
-    /// <summary>Affollamento da cui le etichette cominciano a uscire dal disegno, e affollamento a cui sono tutte fuori.</summary>
+    /// <summary>Affollamento da cui le etichette cominciano a uscire dal disegno e affollamento a cui sono tutte fuori.</summary>
     public const double AffollamentoInizio = 0.15, AffollamentoFine = 0.45;
 
     /// <summary>Spazio minimo fra due riquadri [pixel].</summary>
@@ -34,7 +34,7 @@ public static class DisposizioneEtichette
     /// <summary>Quanto sopra il suo punto sta un'etichetta <see cref="EtichettaSchermo.Accanto"/>, in altezze del riquadro: il simbolo resta scoperto.</summary>
     private const double DistanzaAccanto = 1.2;
 
-    /// <summary>Direzioni provate su ogni cerchio, da quella verso l'esterno a quella opposta, e numero massimo di cerchi.</summary>
+    /// <summary>Direzioni provate su ogni cerchio, da quella verso l'esterno a quella opposta e numero massimo di cerchi.</summary>
     private const int NumeroDirezioni = 16, NumeroCerchi = 80;
 
     #endregion

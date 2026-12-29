@@ -249,7 +249,7 @@ public static partial class RicostruttoreProfilo
         if (scelta.BulgeManualeScartato)
         {
             // Si dice quali valori manuali erano attivi: anche LE Points Removed > 0 e una scelta
-            // manuale, e spesso e proprio il taglio (non i bulge) a dare il naso non valido.
+            // manuale e spesso e proprio il taglio (non i bulge) a dare il naso non valido.
             List<string> manuali = [];
             if (valide.PuntiTaglioBordoEntrata > 0)
                 manuali.Add($"LE Points Removed = {valide.PuntiTaglioBordoEntrata}");

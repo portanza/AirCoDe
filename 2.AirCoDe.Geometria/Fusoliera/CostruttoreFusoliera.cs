@@ -35,7 +35,7 @@ public static class CostruttoreFusoliera
     /// <summary>Distanza dal naso e dalla coda del taglio che trova la punta, in frazione della lunghezza.</summary>
     public const double FrazionePunta = 1e-3;
 
-    /// <summary>Stazioni in piu su ogni tratto da infittire, e distanza minima [m] fra due stazioni.</summary>
+    /// <summary>Stazioni in piu su ogni tratto da infittire e distanza minima [m] fra due stazioni.</summary>
     private const int StazioniTratto = 9;
     private const double DistanzaMinima = 0.005;
 

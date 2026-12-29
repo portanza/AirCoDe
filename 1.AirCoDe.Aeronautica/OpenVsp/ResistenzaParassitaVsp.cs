@@ -1,5 +1,3 @@
-using System.Globalization;
-
 namespace AirCoDe.Aeronautica.OpenVsp;
 
 /// <summary>
@@ -156,19 +154,19 @@ public sealed record ResistenzaParassitaVsp(
             string[] campi = riga.Split(';');
             if (campi[1] is "PARASITE" or "PARASITE_ALONE")
             {
-                if (campi.Length >= 13 && Numeri(campi, 3, 9) is double[] numeriVoce)
+                if (campi.Length >= 13 && LettoreUscitaVspAero.Numeri(campi, 3, 9) is double[] numeriVoce)
                     (campi[1] == "PARASITE" ? voci : soleSuperfici).Add(new VoceResistenzaParassita(string.Join(";", campi[12..]), campi[2], numeriVoce[0], numeriVoce[1], numeriVoce[2], numeriVoce[3], numeriVoce[4], numeriVoce[5], numeriVoce[6], numeriVoce[7], numeriVoce[8]));
                 else
                     scartate++;
             }
             else if (campi[1] == "PARASITE_EXTRA")
             {
-                if (campi.Length >= 4 && Numeri(campi, 2, 1) is [double cd])
+                if (campi.Length >= 4 && LettoreUscitaVspAero.Numeri(campi, 2, 1) is [double cd])
                     voci.Add(new VoceResistenzaParassita(string.Join(";", campi[3..]), VoceResistenzaParassita.TipoAggiunta, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, cd));
                 else
                     scartate++;
             }
-            else if (campi[1] == "PARASITE_FC" && campi.Length >= 8 && Numeri(campi, 2, 6) is double[] numeriCondizione)
+            else if (campi[1] == "PARASITE_FC" && campi.Length >= 8 && LettoreUscitaVspAero.Numeri(campi, 2, 6) is double[] numeriCondizione)
                 condizione = numeriCondizione;
         }
 
@@ -176,16 +174,6 @@ public sealed record ResistenzaParassitaVsp(
             ? null
             : new ResistenzaParassitaVsp(voci, condizione[5], condizione[0], condizione[1], condizione[2], condizione[3], condizione[4],
                 soleSuperfici.Count > 0 ? soleSuperfici : null, scartate);
-    }
-
-    /// <summary>Legge <paramref name="quanti"/> numeri dal campo <paramref name="primo"/>; null se uno non e un numero finito.</summary>
-    private static double[]? Numeri(string[] campi, int primo, int quanti)
-    {
-        double[] valori = new double[quanti];
-        for (int i = 0; i < quanti; i++)
-            if (!double.TryParse(campi[primo + i].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out valori[i]) || !double.IsFinite(valori[i]))
-                return null;
-        return valori;
     }
 
     #endregion

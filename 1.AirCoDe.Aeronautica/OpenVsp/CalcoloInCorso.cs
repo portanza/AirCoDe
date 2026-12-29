@@ -12,7 +12,7 @@ namespace AirCoDe.Aeronautica.OpenVsp;
 ///   la soluzione dopo, con la stessa chiave (stesso script), ritrova il calcolo e ne riceve il risultato;
 ///   con una chiave diversa il calcolo vecchio viene fermato e, solo quando e finito, parte il nuovo:
 ///   due calcoli non scrivono mai insieme gli stessi file.
-/// Un risultato consegnato si dimentica: lo conserva il componente, e uno fallito si puo ripetere.
+/// Un risultato consegnato si dimentica: lo conserva il componente e uno fallito si puo ripetere.
 /// </remarks>
 public sealed class CalcoloInCorso<T>
 {

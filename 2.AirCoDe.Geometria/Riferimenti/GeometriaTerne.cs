@@ -172,7 +172,7 @@ public static class GeometriaTerne
     /// <summary>Lunghezza di ognuna delle due punte: frazione della freccia e limite [m].</summary>
     private const double FrazionePuntaMomento = 0.30, PuntaMomentoMassima = 0.15;
 
-    /// <summary>Distanza [m] dell'etichetta sopra la punta di un momento, e passo con cui si alza se il posto e occupato.</summary>
+    /// <summary>Distanza [m] dell'etichetta sopra la punta di un momento e passo con cui si alza se il posto e occupato.</summary>
     private const double AltezzaEtichettaMomento = 0.35;
 
     /// <summary>Distanza orizzontale [m] sotto cui le etichette di due momenti, alla stessa quota, si coprono.</summary>
@@ -196,14 +196,14 @@ public static class GeometriaTerne
     }
 
     /// <summary>
-    /// Posto dell'etichetta di un momento: sopra la punta, e ancora piu su se li c'e gia l'etichetta di un altro momento.
+    /// Posto dell'etichetta di un momento: sopra la punta e ancora piu su se li c'e gia l'etichetta di un altro momento.
     /// </summary>
     /// <remarks>Input: punta della freccia, etichette dei momenti gia messe, quanto vale un metro nelle unita del documento.</remarks>
     public static Point3d PostoEtichettaMomento(Point3d vertice, IReadOnlyCollection<Point3d> occupati, double unMetro)
     {
         Vector3d passo = Vector3d.ZAxis * (AltezzaEtichettaMomento * unMetro);
         Point3d posto = vertice + passo;
-        /* Un po meno di un passo: le frecce non stanno tutte alla stessa quota, e pochi millimetri farebbero saltare un posto. */
+        /* Un po meno di un passo: le frecce non stanno tutte alla stessa quota e pochi millimetri farebbero saltare un posto. */
         while (occupati.Any(altro => Math.Abs(altro.Z - posto.Z) < 0.8 * passo.Length
             && new Vector2d(altro.X - posto.X, altro.Y - posto.Y).Length < LarghezzaEtichettaMomento * unMetro))
             posto += passo;
@@ -256,7 +256,7 @@ public static class GeometriaTerne
     /// <remarks>
     /// Input: terna vento, origine (baricentro), lunghezza dell'asse e della punta, nelle unita
     /// del documento. Il vento relativo e la velocita del velivolo cambiata di segno: viene da
-    /// davanti lungo -X vento. La freccia sta a monte, oltre la punta di X vento, e punta verso
+    /// davanti lungo -X vento. La freccia sta a monte oltre la punta di X vento e punta verso
     /// il velivolo, cosi non si sovrappone all'asse.
     /// </remarks>
     public static (Line Fusto, Mesh Punta, Point3d PuntoEtichetta) FrecciaVentoRelativo(
@@ -397,7 +397,7 @@ public static class GeometriaTerne
     /// theta positivo muso in alto, phi positivo ala destra in basso.
     /// Output: assi intermedi tratteggiati, archi tratteggiati e settori pieni di ogni angolo, etichette degli assi intermedi
     /// e degli angoli. Ogni elemento porta l'indice dell'angolo (0 psi, 1 theta, 2 phi) per il colore.
-    /// Nessun asse si disegna due volte: quelli dopo phi, e x'', sono gli assi corpo, che disegna Body Frame; un asse
+    /// Nessun asse si disegna due volte: quelli dopo phi (compreso x'') sono gli assi corpo, che disegna Body Frame; un asse
     /// intermedio che non si distingue (<see cref="DistanzaMinimaAssi"/>) da uno terra, corpo o gia disegnato si salta. Con
     /// psi = 0, per esempio, x' e y' sono gli assi terra.
     /// Gli assi corpo ricostruiti coincidono con quelli della terna corpo: e la definizione di <c>Terra</c>.
@@ -515,7 +515,23 @@ public static class GeometriaTerne
         return [.. tratti];
     }
 
-    /// <summary>Caselle del terreno lungo ogni lato, e quante al centro sono la pista.</summary>
+    /// <summary>
+    /// Il cerchio osculatore della traiettoria, in scala vera, con il posto della sua etichetta.
+    /// </summary>
+    /// <remarks>
+    /// Input: cerchio in assi corpo e in metri, posizione del baricentro nelle unita del documento, a che distanza lungo il cerchio, davanti al velivolo,
+    /// va l'etichetta. Output: cerchio che passa per il baricentro, tangente alla velocita; poi un suo punto.
+    /// </remarks>
+    public static (Curve Cerchio, Point3d Posto) Osculatore(CerchioOsculatore osculatore, Point3d origine, double distanzaEtichetta)
+    {
+        double unMetro = UnitaDocumento.UnMetro(), raggio = osculatore.Raggio * unMetro;
+        Vector3d versoCentro = TerneVelivolo.DaCorpoARhino(osculatore.Centro).AlVettore3d() * unMetro, tangente = TerneVelivolo.DaCorpoARhino(osculatore.Tangente).AlVettore3d();
+        /* Asse X dal centro al baricentro e asse Y lungo la velocita: l'angolo zero e il velivolo e cresce nel verso del volo. */
+        Circle cerchio = new(new Plane(origine + versoCentro, -versoCentro, tangente), raggio);
+        return (cerchio.ToNurbsCurve(), cerchio.PointAt(Math.Min(distanzaEtichetta / raggio, 0.5 * Math.PI)));
+    }
+
+    /// <summary>Caselle del terreno lungo ogni lato e quante al centro sono la pista.</summary>
     private const int CaselleTerreno = 10, CasellePista = 4;
 
     /// <summary>

@@ -9,7 +9,7 @@ namespace AirCoDe.Geometria.Equipaggio;
 /// <summary>Una parte del disegno di una persona: pelle, maglia, pantaloni, scarpe, occhi, o tutta intera.</summary>
 public sealed record ParteDisegnata(TipoParteFigura Tipo, Mesh Forma);
 
-/// <summary>Una persona seduta ai comandi: figura, punto dell'occhio, baricentro e massa, e il suo posto. Metri, terna Rhino.</summary>
+/// <summary>Una persona seduta ai comandi: figura, punto dell'occhio, baricentro e massa e il suo posto. Metri, terna Rhino.</summary>
 public sealed record PilotaSeduto(IReadOnlyList<ParteDisegnata> Figura, Point3d Occhio, Point3d Baricentro, ElementoMassa Dati, PostoPilota Posto);
 
 /// <summary>
@@ -17,7 +17,7 @@ public sealed record PilotaSeduto(IReadOnlyList<ParteDisegnata> Figura, Point3d 
 /// </summary>
 /// <remarks>
 /// Input: punto fra le anche [m, terna Rhino], statura [m], inclinazione dello schienale [rad], distanza fra i piedi [m], 0 = quella
-/// normale, distanza in avanti dalle anche alle caviglie [m], 0 = gambe quasi distese, e altezza delle caviglie sopra le anche [m].
+/// normale, distanza in avanti dalle anche alle caviglie [m], 0 = gambe quasi distese e altezza delle caviglie sopra le anche [m].
 /// I punti si ricavano dalle stesse proporzioni della figura.
 /// </remarks>
 public sealed record PostoPilota(Point3d Anche, double Statura, double Inclinazione, double DistanzaPiedi = 0.0, double DistanzaPedali = 0.0, double AltezzaPedali = PostoPilota.AltezzaPedaliNormale)
@@ -214,7 +214,7 @@ public static class CostruttorePilota
 
     #region Figura disegnata
 
-    /// <summary>La figura data, seduta al suo posto: una mesh per parte, e le sporgenze del suo corpo verso il sedile.</summary>
+    /// <summary>La figura data, seduta al suo posto: una mesh per parte e le sporgenze del suo corpo verso il sedile.</summary>
     private static PilotaSeduto Disegnata(FiguraArticolata figura, PostoPilota posto, Point3d baricentro, ElementoMassa dati)
     {
         FiguraSeduta seduta = PosaSeduta.Applica(figura, new DatiPosa(posto.Anche.AlDominio(), posto.Statura, posto.Inclinazione, posto.MezzaDistanzaPiedi,
@@ -245,7 +245,7 @@ public static class CostruttorePilota
     }
 
     /// <summary>
-    /// Punti del sedile visto di lato, dalle cosce alle spalle: da dove partono, sulle ossa, e verso dove sporge il corpo.
+    /// Punti del sedile visto di lato, dalle cosce alle spalle: da dove partono (sulle ossa) e verso dove sporge il corpo.
     /// </summary>
     internal static (Point3d Da, Vector3d Verso)[] LineaSedile(PostoPilota posto)
     {

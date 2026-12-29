@@ -339,7 +339,7 @@ public static partial class RicostruttoreProfilo
     /// Input: punti ordinati del ramo, tolleranza in unita modello, nome del ramo per il diario.
     /// Output: NURBS cubica con gli estremi esatti.
     /// Perche: l'interpolazione passa per ogni punto del file e ne copia il rumore (le
-    /// coordinate hanno 5 decimali), e il grafico di curvatura ondeggia. Prima si faceva
+    /// coordinate hanno 5 decimali) e il grafico di curvatura ondeggia. Prima si faceva
     /// CreateNurbsCurveFit sull'interpolata: restituiva di nuovo l'interpolata (scarto 0),
     /// quindi il ramo non veniva davvero ricostruito.
     /// Passi: per n = 5..30 punti di controllo si calcola la cubica ai minimi quadrati
@@ -436,7 +436,7 @@ public static partial class RicostruttoreProfilo
     /// <summary>Campioni lungo il raccordo per le misure e per proiettare i punti tolti.</summary>
     private const int CampioniRaccordo = 300;
 
-    /// <summary>Polinomi di Bernstein nei campioni del raccordo: sempre gli stessi, e la ricerca del punto piu vicino li chiede milioni di volte.</summary>
+    /// <summary>Polinomi di Bernstein nei campioni del raccordo: sempre gli stessi e la ricerca del punto piu vicino li chiede milioni di volte.</summary>
     private static readonly double[][] BernsteinCampioni = [.. Enumerable.Range(0, CampioniRaccordo + 1).Select(i => Bernstein(GradoRaccordo, (double)i / CampioniRaccordo))];
 
     /// <summary>Volte in cui si ricalcolano i parametri dei punti tolti sul raccordo.</summary>
@@ -503,7 +503,7 @@ public static partial class RicostruttoreProfilo
             rami, taglioRichiesto > 0 ? [taglioRichiesto] : tuttiTagli, bulgeEstradossoRichiesto, bulgeIntradossoRichiesto,
             taglioUscita, tolleranzaAssoluta, puntiMisura, corda, annullamento, soloLivelliSevere: manuale);
 
-        // Altrimenti tutto automatico (taglio e bulge), e lo si segnala.
+        // Altrimenti tutto automatico (taglio e bulge) e lo si segnala.
         if (scelta is null && manuale)
         {
             scelta = ScegliRaccordoConBulge(
@@ -595,7 +595,7 @@ public static partial class RicostruttoreProfilo
     /// <remarks>
     /// Input: rami, taglio al bordo d'entrata e al bordo d'uscita, tolleranza, bulge da provare sui due lati, bordo d'entrata, direzione della
     /// corda e corda. Output: il taglio pronto, null se i rami non si approssimano. I raccordi restano nell'ordine bulge estradosso, bulge
-    /// intradosso, peso. Ognuno e una curva sua e non dipende dagli altri: si calcolano insieme, e i numeri sono gli stessi.
+    /// intradosso, peso. Ognuno e una curva sua e non dipende dagli altri: si calcolano insieme e i numeri sono gli stessi.
     /// </remarks>
     private static TaglioPreparato? PreparaTaglio(
         RamiProfilo rami, int taglio, int taglioUscita, double tolleranzaAssoluta, double[] candidatiEstradosso, double[] candidatiIntradosso,
@@ -780,7 +780,7 @@ public static partial class RicostruttoreProfilo
             }
         }
 
-        return RisolviSistemaLineare(normale, noto);
+        return SistemaLineare.Risolvi(normale, noto);
     }
 
     #endregion
@@ -918,57 +918,6 @@ public static partial class RicostruttoreProfilo
         return migliore;
     }
 
-    /// <summary>Sistema lineare quadrato con l'eliminazione di Gauss e pivot parziale; null se singolare.</summary>
-    private static double[]? RisolviSistemaLineare(double[,] matrice, double[] noto)
-    {
-        int dimensione = noto.Length;
-        double[,] coefficienti = (double[,])matrice.Clone();
-        double[] termini = (double[])noto.Clone();
-
-        double scala = 0.0;
-        for (int i = 0; i < dimensione; i++)
-            scala = Math.Max(scala, Math.Abs(coefficienti[i, i]));
-        if (scala <= 0.0)
-            return null;
-
-        // Eliminazione: su ogni colonna si porta il pivot piu grande e si azzerano le righe sotto.
-        for (int colonna = 0; colonna < dimensione; colonna++)
-        {
-            int pivot = colonna;
-            for (int riga = colonna + 1; riga < dimensione; riga++)
-                if (Math.Abs(coefficienti[riga, colonna]) > Math.Abs(coefficienti[pivot, colonna]))
-                    pivot = riga;
-            if (Math.Abs(coefficienti[pivot, colonna]) <= 1e-14 * scala)
-                return null;
-
-            if (pivot != colonna)
-            {
-                for (int k = 0; k < dimensione; k++)
-                    (coefficienti[colonna, k], coefficienti[pivot, k]) = (coefficienti[pivot, k], coefficienti[colonna, k]);
-                (termini[colonna], termini[pivot]) = (termini[pivot], termini[colonna]);
-            }
-
-            for (int riga = colonna + 1; riga < dimensione; riga++)
-            {
-                double fattore = coefficienti[riga, colonna] / coefficienti[colonna, colonna];
-                for (int k = colonna; k < dimensione; k++)
-                    coefficienti[riga, k] -= fattore * coefficienti[colonna, k];
-                termini[riga] -= fattore * termini[colonna];
-            }
-        }
-
-        // Sostituzione all'indietro, dall'ultima incognita alla prima.
-        double[] soluzione = new double[dimensione];
-        for (int riga = dimensione - 1; riga >= 0; riga--)
-        {
-            double somma = termini[riga];
-            for (int k = riga + 1; k < dimensione; k++)
-                somma -= coefficienti[riga, k] * soluzione[k];
-            soluzione[riga] = somma / coefficienti[riga, riga];
-        }
-        return soluzione;
-    }
-
     #endregion
 
     #region Parametri e tipi del naso tondo al bordo d'entrata
@@ -978,7 +927,7 @@ public static partial class RicostruttoreProfilo
 
     /// <summary>
     /// Taglio minimo provato in automatico. Con k = 1 non si toglie nessun punto oltre al
-    /// LE: non resta nulla che dica dove passa il naso, e la ricerca premierebbe nasi a punta.
+    /// LE: non resta nulla che dica dove passa il naso e la ricerca premierebbe nasi a punta.
     /// </summary>
     private const int TaglioBordoEntrataMinimoAutomatico = 2;
 
@@ -1313,7 +1262,7 @@ public static partial class RicostruttoreProfilo
         }
 
         /* I due tratti si uniscono in ordine fisso, profilo e poi chiusura, con dominio della chiusura lungo 1:
-           Curve.JoinCurves poteva partire dalla chiusura e darle un dominio dipendente dallo spessore, e due
+           Curve.JoinCurves poteva partire dalla chiusura e darle un dominio dipendente dallo spessore: due
            profili diversi non avrebbero avuto gli stessi parametri (servono uguali alla superficie dell'ala). */
         chiusura.Domain = new Interval(profiloAperto.Domain.T1, profiloAperto.Domain.T1 + 1.0);
         PolyCurve unita = new();

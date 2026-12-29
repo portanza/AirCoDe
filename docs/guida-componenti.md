@@ -33,7 +33,7 @@ Si può cominciare dalla sola ala: tutto il resto è facoltativo e si aggiunge d
 
 AirCoDe Pro contiene tutto AirCoDe: si installa **al posto** di AirCoDe, non insieme. Questa guida descrive i componenti che stanno in tutte e due; quelli che sono solo della Pro hanno una guida a parte, consegnata con lei. Dove qui se ne trova il nome, è per dire a cosa si collegano: `Spar`, `Skin`, `Wood Rib`, `Wood Wing Structure`, `Wood Fuselage Structure`, `Wing Joint`, `Hinges`, `Control Linkage`, `Wing Loads`, `Shear Flow`, `Aircraft Solids`, `Nesting`.
 
-I file `.ghz` sono gli stessi. Un file fatto con la Pro si apre anche con AirCoDe: i componenti che mancano restano come segnaposto, con i loro fili, e si conservano salvando, ma non calcolano. `Centre of Gravity` avvisa, perché senza le masse della struttura il baricentro sarebbe sbagliato.
+I file `.ghz` sono gli stessi. Un file fatto con la Pro si apre anche con AirCoDe: i componenti che mancano restano come segnaposto con i loro fili e si conservano salvando, ma non calcolano. `Centre of Gravity` avvisa, perché senza le masse della struttura il baricentro sarebbe sbagliato.
 
 ## Dati senza fili
 
@@ -65,7 +65,7 @@ Alcuni componenti si trovano da soli, senza filo: uno pubblica un dato, gli altr
 
 | Cosa | Regola |
 |---|---|
-| Numeri | Gli ingressi numerici di lunghezza sono in **metri**, qualunque sia l'unità del documento Rhino. Fanno eccezione `Centre Slot Width` e `Gap` di `Control Surface`, in mm, e `Value` di `Scrivi Parametro`, nell'unità scritta in `Model Unit` |
+| Numeri | Gli ingressi numerici di lunghezza sono in **metri**, qualunque sia l'unità del documento Rhino. Fanno eccezione `Centre Slot Width` e `Gap` di `Control Surface` (in mm) e `Value` di `Scrivi Parametro`, nell'unità scritta in `Model Unit` |
 | Punti, curve, superfici | Sono nelle unità del documento, baricentro compreso. Fa eccezione `Root LE Position`, sempre in metri |
 | Assi di Rhino | Lunghezza del velivolo lungo **Y**, con il naso a Y minima; Z in alto; semiala destra verso X negativa |
 | Assi di OpenVSP | X verso coda, Y verso l'ala destra, Z in alto. I punti disegnati sono negli assi di Rhino; le coordinate date come **numeri**, compreso il baricentro dei pezzi della struttura, sono in metri negli assi OpenVSP |
@@ -73,7 +73,8 @@ Alcuni componenti si trovano da soli, senza filo: uno pubblica un dato, gli altr
 | Momenti | Rollio positivo con l'ala destra in basso, beccheggio positivo cabrante, imbardata positiva con il muso a destra |
 | Angolo di discesa γ | Positivo in **discesa** in `Glide Trim` e `Diagrams`, come negli appunti. Nei `Summary` di `VSPAERO Span Load` e `Flight Attitudes` la rampa è invece positiva in salita |
 | Analisi | Le analisi di meccanica del volo e di struttura all'inizio sono **spente**, così disegnare resta veloce. Le accende e le spegne tutte insieme un solo interruttore: un Boolean Toggle di nome `Run Analyses`, in qualunque punto del canvas e senza fili. Comanda `VSPAERO Span Load`, `VSPAERO Polar`, `Flight Attitudes`, `Airfoil Polar`, `Glide Trim`, `Diagrams`, `Wing Loads` e `Shear Flow`. Spegnerlo ferma anche un calcolo in corso. Se nulla è cambiato si riusa il risultato già calcolato. `OpenVSP Export` ha invece il suo pulsante `Run` |
-| Etichette | In inglese, con il punto decimale. Il fondo ha il colore dell'elemento a cui l'etichetta si riferisce: quella della portanza è blu come la sua freccia. Il significato dei colori è [qui sotto](#i-colori). Il testo è bianco o nero, quello che si legge meglio. Uno slider di nome `Label Size`, in qualunque punto del canvas e senza fili, decide l'altezza di tutte le etichette; senza, 12. Un interruttore di nome `Show Labels`, anche lui senza fili, le mostra o le nasconde tutte. Altri sette, con lo stesso meccanismo, ne spengono un tipo alla volta: `Show Force Labels` (forze, momenti, coefficienti), `Show Velocity Labels` (velocità e vento), `Show Acceleration Labels` (accelerazioni e velocità angolare), `Show Flow Labels` (flussi di taglio e sollecitazioni; spegne anche tutto il disegno di `Shear Flow`: nastri, frecce e asse elastico), `Show Axis Labels` (assi e angoli), `Show Mass Labels` (masse e baricentri), `Show Dimension Labels` (quote). Un interruttore che manca vale come acceso. Allontanando la vista le etichette si distanziano: una linea dello stesso colore porta al loro punto, segnato da un quadratino. Quelle di `Centre of Gravity` restano accanto al loro simbolo |
+| Etichette | In inglese, con il punto decimale. Il fondo ha il colore dell'elemento a cui l'etichetta si riferisce: quella della portanza è blu come la sua freccia. Il significato dei colori è [qui sotto](#i-colori). Il testo è bianco o nero, quello che si legge meglio. Uno slider di nome `Label Size`, in qualunque punto del canvas e senza fili, decide l'altezza di tutte le etichette; senza, 12. Un interruttore di nome `Show Labels`, anche lui senza fili, le mostra o le nasconde tutte. Altri otto, con lo stesso meccanismo, ne spengono un tipo alla volta: `Show Force Labels` (forze, momenti, coefficienti), `Show Velocity Labels` (velocità e vento), `Show Acceleration Labels` (accelerazioni e velocità angolare), `Show Flow Labels` (flussi di taglio e sollecitazioni; spegne anche tutto il disegno di `Shear Flow`: nastri, frecce e asse elastico), `Show Axis Labels` (assi e angoli), `Show Mass Labels` (masse e baricentri), `Show Dimension Labels` (quote), `Show Lift Distribution` (distribuzione di portanza: spegne il nastro, le curve e i loro nomi, mentre le frecce delle forze restano). Un interruttore che manca vale come acceso. Allontanando la vista le etichette si distanziano: una linea dello stesso colore porta al loro punto, segnato da un quadratino. Quelle di `Centre of Gravity` restano accanto al loro simbolo |
+| Vista dal velivolo o da terra | Un Boolean Toggle di nome `Earth View`, in qualunque punto del canvas e senza fili, sceglie il riferimento. **Spento**, o senza l'interruttore, il riferimento è il velivolo: resta dritto, la terra gli si inclina attorno e fra le forze c'è quella d'inerzia (in virata la centrifuga), con cui la somma in equilibrio è zero. **Acceso**, il riferimento è la terra: il terreno resta orizzontale, il velivolo si vede inclinato e la forza d'inerzia non c'è. Al suo posto compare R + W, la somma delle forze vere: l'etichetta la confronta con la forza m a che serve per quella strada. In equilibrio le due sono uguali. Cambia solo il punto di vista: geometria, calcoli e bake restano gli stessi. `Earth Frame` gira la vista prospettica di Rhino attorno al baricentro e ne porta il piano di costruzione, con la griglia, sul piano X Y della terra; il mouse ruota la vista attorno alla verticale della terra. Le viste parallele e quelle bloccate non si toccano. Spegnendo l'interruttore tornano il piano di costruzione e l'impostazione di prima. Con la vista da terra il piano di costruzione non si cambia a mano: da lì AirCoDe capisce quanto la vista è girata |
 
 ### OpenVSP e XFOIL
 
@@ -89,7 +90,7 @@ Va bene anche la cartella appena fuori, come quella che si crea estraendo lo zip
 | Senza OpenVSP | Componenti |
 |---|---|
 | Funziona | La geometria di ali, code, fusoliera, capottina, raccordi e ruote; pesi e baricentro; `Moment Arms`; piloti e comandi; la struttura con le sue masse; il `Bake`; i pezzi per la produzione; `Airfoil Polar`, che usa XFOIL. `OpenVSP Export` scrive lo script ma non salva il modello; `OpenVSP Wing Import` legge un `.vsp3` già pronto |
-| Non funziona | `VSPAERO Span Load`, `VSPAERO Polar` e `Flight Attitudes`, e ciò che parte dai loro risultati: `Glide Trim`, `Diagrams`, `Wing Loads`, che controlla anche la resistenza di `Wing Joint`, e `Shear Flow` |
+| Non funziona | `VSPAERO Span Load`, `VSPAERO Polar` e `Flight Attitudes` e ciò che parte dai loro risultati: `Glide Trim`, `Diagrams`, `Wing Loads` (controlla anche la resistenza di `Wing Joint`) e `Shear Flow` |
 
 ### I colori
 
@@ -103,8 +104,8 @@ Nel viewport ogni colore indica un tipo di grandezza, lo stesso in tutti i compo
 | Ocra | Inerzia, con la velocità V0_wind; angolo psi |
 | Verde | Moto: accelerazioni, velocità angolari, aria rispetto al suolo, angolo phi |
 | Viola | Ciò che sente la struttura: flussi di taglio e sollecitazioni |
-| Rosso | Il velivolo non è in equilibrio: forza o momento residuo oltre la soglia |
-| Grigio chiaro | Confronti, e residui trascurabili |
+| Rosso | Il velivolo non è in equilibrio: forza o momento residuo oltre la soglia. Rosso è anche il pallino del punto neutro, il fuoco del velivolo intero |
+| Grigio chiaro | Confronti e residui trascurabili |
 | Grigio | Terna corpo con la traiettoria |
 | Marrone | Terna terra |
 
@@ -163,8 +164,8 @@ Le tre terne di riferimento della meccanica del volo. Hanno tutte l'origine nel 
 | `Velocity` | Vettore velocità del velivolo in m/s lungo X vento, negli assi di Rhino. |
 | `Dynamic Pressure` | Pressione dinamica q = 1/2 Rho Vinf^2 in Pa. |
 | `Mach` | Numero di Mach con la velocità del suono ISA alla quota Altitude, al livello del mare se vuota, come Mach in VSPAERO. |
-| `Angle Diagram` | V e le sue componenti negli assi corpo u, w, v, con gli archi di incidenza, nel piano di simmetria, e di derapata. |
-| `Angle Planes` | Triangoli semitrasparenti: piano dell'incidenza, X corpo e proiezione di V, e piano della derapata, proiezione e V. |
+| `Angle Diagram` | V e le sue componenti negli assi corpo u, w, v, con gli archi di incidenza (nel piano di simmetria) e di derapata. |
+| `Angle Planes` | Triangoli semitrasparenti: piano dell'incidenza (X corpo e proiezione di V) e piano della derapata (proiezione e V). |
 | `Angle Labels` | Etichette V, u, v, w, incidenza e derapata. |
 | `Flight Condition` | Incidenza, derapata, Vinf, Rho, velocità del suono e viscosità, cioè Mach e Reynolds, in un solo dato, per le analisi; l'origine della terna, il baricentro, è il polo dei momenti. Serve Vinf. |
 
@@ -195,9 +196,9 @@ Le tre terne di riferimento della meccanica del volo. Hanno tutte l'origine nel 
 
 ### Earth Frame
 
-**A cosa serve.** Dà l'assetto rispetto al suolo: rollio φ, beccheggio θ, prua ψ. La sua verticale è la direzione del peso, e con il rollio decide se il volo è una virata. Disegna anche la traiettoria.
+**A cosa serve.** Dà l'assetto rispetto al suolo: rollio φ, beccheggio θ, prua ψ. La sua verticale è la direzione del peso: con il rollio decide se il volo è una virata. Disegna anche la traiettoria.
 
-**Come calcola.** Usa gli angoli di Eulero nell'ordine 3-2-1. Con derapata nulla, con una raffica quella di prima, e rollio diverso da zero la virata è coordinata: da r u − p w = g sin φ cos θ si ricava la velocità angolare ω, e da questa p, q, r e il raggio. La traiettoria è una retta in volo rettilineo e un'elica ad asse verticale in virata.
+**Come calcola.** Usa gli angoli di Eulero nell'ordine 3-2-1. Con derapata nulla (con una raffica quella di prima) e rollio diverso da zero la virata è coordinata: da r u − p w = g sin φ cos θ si ricava la velocità angolare ω; da questa p, q, r e il raggio. La traiettoria è una retta in volo rettilineo e un'elica ad asse verticale in virata.
 
 **Che cosa sono p, q, r.** Sono le tre componenti di ω, la velocità angolare del velivolo, lungo gli assi corpo:
 
@@ -217,14 +218,14 @@ Disegna anche un quadrato di terreno, 10 × 10 m, dieci metri sotto il baricentr
 - **V0_wind**, di trascinamento: il baricentro visto dal suolo;
 - **Vwind_rel**, relativa: l'aria vista dal velivolo, Vwind_rel = Vwind_ass − V0_wind. Con il segno cambiato è la V di `Wind Frame`.
 
-Si inserisce solo Vwind_ass, in coordinate polari: quanto è forte, con `Wind Speed`, e da dove arriva, con i due angoli `Wind Direction` e `Wind Elevation`. Può arrivare da qualsiasi parte. Per esempio `Wind Direction` 0° ed `Wind Elevation` 0° è un vento orizzontale da X Earth; `Wind Elevation` −90° è una termica. Gli altri due lati si ricavano dal volo in quell'istante: velocità, incidenza e derapata di `Wind Frame` e gli angoli di questa terna. Non serve che il velivolo sia in equilibrio. In aria ferma Vwind_ass è zero e Vwind_rel = −V0_wind.
+Si inserisce solo Vwind_ass, in coordinate polari: quanto è forte, con `Wind Speed`; da dove arriva, con i due angoli `Wind Direction` e `Wind Elevation`. Può arrivare da qualsiasi parte. Per esempio `Wind Direction` 0° ed `Wind Elevation` 0° è un vento orizzontale da X Earth; `Wind Elevation` −90° è una termica. Gli altri due lati si ricavano dal volo in quell'istante: velocità, incidenza e derapata di `Wind Frame` e gli angoli di questa terna. Non serve che il velivolo sia in equilibrio. In aria ferma Vwind_ass è zero e Vwind_rel = −V0_wind.
 
 `Gust` dice quale velocità resta fissa quando l'aria si muove:
 
 - **Spento, vento costante** o volo già dentro la termica. Il velivolo si è adattato: Vwind_rel è quella di `Wind Frame` e V0_wind si ricava dalle altre due. Forze ed equilibrio sono gli stessi dell'aria ferma. Cambiano velocità al suolo, rotta, salita e traiettoria. In virata il cerchio viene trascinato dal vento.
 - **Acceso, raffica** o ingresso in una termica. L'aria arriva di colpo sul volo di quel momento e per inerzia, nel primo istante, la sua V0_wind e l'assetto restano quelli. Cambia Vwind_rel, cioè velocità, incidenza e derapata. A 36,3 m/s una raffica verticale di 3 m/s aggiunge 4,7° di incidenza. `VSPAERO Span Load` e `Diagrams` usano la nuova corrente. In `Wing Loads` e `Shear Flow` questa raffica è il caso 1, l'assetto calcolato: per vederla da sola serve `Load Case` = 1, con 0 conta solo se è la condizione più gravosa.
 
-**Gli slider si seguono.** Con `Gust` acceso le tre velocità sono legate da Vwind_rel = Vwind_ass − V0_wind, con V0_wind ferma. Ogni grandezza ha uno slider solo, e lo slider dice sempre il valore di adesso:
+**Gli slider si seguono.** Con `Gust` acceso le tre velocità sono legate da Vwind_rel = Vwind_ass − V0_wind, con V0_wind ferma. Ogni grandezza ha uno slider solo: lo slider dice sempre il valore di adesso:
 
 | Si muove | Seguono da soli |
 |---|---|
@@ -250,7 +251,7 @@ L'angolo fra la direzione di V nell'aria e la rotta non è la derapata: il vento
 | `Pitch` | Beccheggio, positivo muso in alto. | 0° |
 | `Yaw` | Imbardata, positiva muso a destra. | 0° |
 | `Flight Condition` | Facoltativa: Flight Condition del Wind Frame. La terna ne prende l'origine, il baricentro, che così si inserisce una volta sola; Origin allora non si usa. | *facoltativo* |
-| `Trajectory Time` | Secondi di volo disegnati davanti e dietro al velivolo, in scala vera; serve Flight Condition. 0 = nessuna traiettoria. | 2 |
+| `Trajectory Time` | Secondi di volo disegnati davanti e dietro al velivolo, in scala vera; serve Flight Condition. 0 = nessuna traiettoria e nessun cerchio osculatore. | 2 |
 | `Ground Distance` | Distanza del terreno disegnato sotto il baricentro, in metri. Il terreno sta sul piano X Y della terra: fa vedere quanto il velivolo è inclinato. 0 = niente terreno. | 10 |
 | `Ground Size` | Lato del quadrato di terreno, in metri. | 10 |
 | `Wind Speed` | Modulo di Vwind_ass, in m/s: vento, termica o raffica. Da dove arriva lo dicono `Wind Direction` e `Wind Elevation`. Mai negativo. 0 = aria ferma. | 0 |
@@ -278,6 +279,8 @@ L'angolo fra la direzione di V nell'aria e la rotta non è la derapata: il vento
 | `Velocity Triangle Labels` | Nomi e valori delle tre velocità. |
 | `Air Motion` | Velocità dell'aria rispetto al suolo e se è una raffica: la prendono da soli `VSPAERO Span Load` e `Diagrams`. |
 | `Wind Summary` | Le tre velocità, velocità al suolo, rotta, salita vera, strada per quota persa; con una raffica, incidenza, derapata e velocità prima e dopo. |
+| `Osculating Circle` | Il cerchio che segue meglio la strada nel baricentro, in scala vera: lì tocca la traiettoria e curva quanto lei. Raggio R = V² / a, con V la velocità rispetto al suolo e a la parte dell'accelerazione perpendicolare a V. In aria ferma, a 50 m/s con 30° di rollio, è circa 440 m. Vuoto in volo rettilineo, perché il raggio è infinito. È il cerchio della virata stazionaria data dal rollio: quello vero quando il velivolo è in equilibrio. |
+| `Osculating Circle Label` | Il raggio del cerchio, in metri. |
 
 ---
 
@@ -285,7 +288,7 @@ L'angolo fra la direzione di V nell'aria e la rotta non è la derapata: il vento
 
 ### Airfoil From File
 
-**A cosa serve.** Trasforma i punti di un file `.dat` in una curva liscia, adatta a costruire superfici, e dice quanto si scosta dall'originale.
+**A cosa serve.** Trasforma i punti di un file `.dat` in una curva liscia adatta a costruire superfici e dice quanto si scosta dall'originale.
 
 **Come calcola.** Divide il profilo in dorso e ventre, toglie i punti vicini al bordo d'entrata (al bordo d'uscita solo con `TE Points Removed`), approssima ogni ramo con una cubica ai minimi quadrati e ricostruisce il naso con una sola curva di Bézier, a curvatura continua con i due rami. Misura poi lo scostamento in percento di corda.
 
@@ -343,7 +346,7 @@ La **punta morbida** (`Tip Blend`) curva l'ultimo tratto. Ogni bordo segue la pa
 
 `Root Station` dice dove comincia davvero la semiala: al raccordo o al fianco della fusoliera. Il tratto più interno serve al calcolo aerodinamico e al raccordo, ma nel velivolo non c'è: dentro la fusoliera passa solo l'attacco. La prima centina, con il rivestimento e il bordo del raccordo, sta su un piano perpendicolare alla linea dei fuochi: `Root Station` si misura su quella linea, al 25% della corda. Nella deriva la prima centina è parallela alla corrente, come le altre.
 
-`Skin Thickness` è lo spessore della resina, un millimetro se non si cambia. Struttura, attacco dell'ala e flussi di taglio leggono da qui lo stesso valore: centine, longheroni e D-box stanno sotto la pelle, e nel disegno finito il legno non affiora. La forma aerodinamica non cambia. Con più tratti uniti vale il valore del tratto più interno.
+`Skin Thickness` è lo spessore della resina, un millimetro se non si cambia. Struttura, attacco dell'ala e flussi di taglio leggono da qui lo stesso valore: centine, longheroni e D-box stanno sotto la pelle: nel disegno finito il legno non affiora. La forma aerodinamica non cambia. Con più tratti uniti vale il valore del tratto più interno.
 
 **Ingressi**
 
@@ -366,7 +369,7 @@ La **punta morbida** (`Tip Blend`) curva l'ultimo tratto. Ogni bordo segue la pa
 | `Symmetric` | Specchia la superficie rispetto al piano di simmetria del velivolo; spento per una deriva singola sul piano di simmetria. | acceso |
 | `Inboard Segment` | Facoltativo: la Wing Definition del tratto accanto, verso la radice. Questo tratto parte dalla sua sezione d'estremità (stessa corda, twist e profilo) e aggiunge la propria sezione d'estremità, libera; anche posizione, calettamento, simmetria e Twist Location vengono da lei. Vuoto per il tratto di radice. Per Wing e OpenVSP Export serve l'uscita del tratto più esterno. | *facoltativo* |
 | `Control Surfaces` | Facoltativo: superfici mobili (uscita di Control Surface) su quest'ala. Le posizioni sono frazioni dell'intera semiapertura: collegale al tratto più esterno; quelle dell'Inboard Segment restano. | *facoltativo* |
-| `Tip Blend` | Raccorda in modo morbido l'ultimo tratto, la punta, con quello prima: la superficie parte tangente a quel tratto, senza spigolo, e curva fino alla sezione d'estremità data. Il numero dice in quanti pezzi corti la vedono VSPAERO e la struttura: 0 = punta dritta con lo spigolo, 6 di solito basta. Servono almeno due tratti; con una Tip Chord piccola la punta è più tonda. | 0 |
+| `Tip Blend` | Raccorda in modo morbido l'ultimo tratto, la punta, con quello prima: la superficie parte tangente a quel tratto senza spigolo e curva fino alla sezione d'estremità data. Il numero dice in quanti pezzi corti la vedono VSPAERO e la struttura: 0 = punta dritta con lo spigolo, 6 di solito basta. Servono almeno due tratti; con una Tip Chord piccola la punta è più tonda. | 0 |
 | `LE Softness` | Con Tip Blend: quanto è morbida la curva del bordo d'entrata in punta. 0 = retta fino alla sezione d'estremità, con lo spigolo dove comincia la punta; 1 = parte tangente al tratto prima, senza spigolo; valori intermedi per una piega più decisa. In pianta: un cambio di diedro piega comunque tutti e due i bordi. | 1 |
 | `TE Softness` | Lo stesso per il bordo d'uscita, da solo: 0 = retta fino alla sezione d'estremità, 1 = parte tangente al tratto prima. | 1 |
 | `Root Station` | Dove comincia davvero la semiala, in metri dalla sezione di radice: al raccordo o al fianco della fusoliera. Più all'interno l'ala non c'è, passa solo l'attacco di Wing Joint. Karman Fairing finisce qui, sulla prima centina. Si misura sulla linea al 25% della corda: la centina è perpendicolare a quella linea, quindi inclinata con il diedro e la freccia. Il calcolo aerodinamico usa sempre la superficie intera. 0 = dalla sezione di radice. | 0 |
@@ -409,7 +412,7 @@ La **punta morbida** (`Tip Blend`) curva l'ultimo tratto. Ogni bordo segue la pa
 | `Symmetric` | Specchia la superficie rispetto al piano di simmetria del velivolo; spento per una deriva singola sul piano di simmetria. | acceso |
 | `Inboard Segment` | Facoltativo: la Wing Definition del tratto accanto, verso la radice. Questo tratto parte dalla sua sezione d'estremità (stessa corda, twist e profilo) e aggiunge la propria sezione d'estremità, libera; anche posizione, calettamento, simmetria e Twist Location vengono da lei. Vuoto per il tratto di radice. Per Wing e OpenVSP Export serve l'uscita del tratto più esterno. | *facoltativo* |
 | `Control Surfaces` | Facoltativo: superfici mobili (uscita di Control Surface) su quest'ala. Le posizioni sono frazioni dell'intera semiapertura: collegale al tratto più esterno; quelle dell'Inboard Segment restano. | *facoltativo* |
-| `Tip Blend` | Raccorda in modo morbido l'ultimo tratto, la punta, con quello prima: la superficie parte tangente a quel tratto, senza spigolo, e curva fino alla sezione d'estremità data. Il numero dice in quanti pezzi corti la vedono VSPAERO e la struttura: 0 = punta dritta con lo spigolo, 6 di solito basta. Servono almeno due tratti; con una Tip Chord piccola la punta è più tonda. | 0 |
+| `Tip Blend` | Raccorda in modo morbido l'ultimo tratto, la punta, con quello prima: la superficie parte tangente a quel tratto senza spigolo e curva fino alla sezione d'estremità data. Il numero dice in quanti pezzi corti la vedono VSPAERO e la struttura: 0 = punta dritta con lo spigolo, 6 di solito basta. Servono almeno due tratti; con una Tip Chord piccola la punta è più tonda. | 0 |
 | `LE Softness` | Con Tip Blend: quanto è morbida la curva del bordo d'entrata in punta. 0 = retta fino alla sezione d'estremità, con lo spigolo dove comincia la punta; 1 = parte tangente al tratto prima, senza spigolo; valori intermedi per una piega più decisa. In pianta: un cambio di diedro piega comunque tutti e due i bordi. | 1 |
 | `TE Softness` | Lo stesso per il bordo d'uscita, da solo: 0 = retta fino alla sezione d'estremità, 1 = parte tangente al tratto prima. | 1 |
 | `Root Station` | Dove comincia davvero la semiala, in metri dalla sezione di radice: al raccordo o al fianco della fusoliera. Più all'interno l'ala non c'è, passa solo l'attacco di Wing Joint. Karman Fairing finisce qui, sulla prima centina. Si misura sulla linea al 25% della corda: la centina è perpendicolare a quella linea, quindi inclinata con il diedro e la freccia. Il calcolo aerodinamico usa sempre la superficie intera. 0 = dalla sezione di radice. | 0 |
@@ -431,7 +434,7 @@ La **punta morbida** (`Tip Blend`) curva l'ultimo tratto. Ogni bordo segue la pa
 
 **Come calcola.** È una superficie come l'ala, ruotata di 90° attorno all'asse longitudinale e non specchiata, come in OpenVSP. `Segment Span` è quindi l'altezza. `Dihedral` la inclina di lato, positivo a sinistra; `Incidence` e gli svergolamenti la girano attorno alla verticale, positivi con il bordo d'entrata a sinistra.
 
-**Doppia deriva.** Con `Symmetric` acceso e `Root LE Position` spostato di lato le derive sono due, una lo specchio dell'altra: per esempio una a ogni estremità dello stabilizzatore. Si descrive la destra; un `Dihedral` negativo le apre a V verso l'alto. Superficie e volume di coda contano tutte e due. I due timoni sono un comando solo e girano dallo stesso lato. Se le due derive dritte restano sul piano di simmetria coincidono, e un errore lo dice.
+**Doppia deriva.** Con `Symmetric` acceso e `Root LE Position` spostato di lato le derive sono due, una lo specchio dell'altra: per esempio una a ogni estremità dello stabilizzatore. Si descrive la destra; un `Dihedral` negativo le apre a V verso l'alto. Superficie e volume di coda contano tutte e due. I due timoni sono un comando solo e girano dallo stesso lato. Se le due derive dritte restano sul piano di simmetria coincidono: un errore lo dice.
 
 **Ingressi**
 
@@ -454,7 +457,7 @@ La **punta morbida** (`Tip Blend`) curva l'ultimo tratto. Ogni bordo segue la pa
 | `Symmetric` | Specchia la superficie rispetto al piano di simmetria del velivolo; spento per una deriva singola sul piano di simmetria. | spento |
 | `Inboard Segment` | Facoltativo: la Wing Definition del tratto accanto, verso la radice. Questo tratto parte dalla sua sezione d'estremità (stessa corda, twist e profilo) e aggiunge la propria sezione d'estremità, libera; anche posizione, calettamento, simmetria e Twist Location vengono da lei. Vuoto per il tratto di radice. Per Wing e OpenVSP Export serve l'uscita del tratto più esterno. | *facoltativo* |
 | `Control Surfaces` | Facoltativo: superfici mobili (uscita di Control Surface) su quest'ala. Le posizioni sono frazioni dell'intera semiapertura: collegale al tratto più esterno; quelle dell'Inboard Segment restano. | *facoltativo* |
-| `Tip Blend` | Raccorda in modo morbido l'ultimo tratto, la punta, con quello prima: la superficie parte tangente a quel tratto, senza spigolo, e curva fino alla sezione d'estremità data. Il numero dice in quanti pezzi corti la vedono VSPAERO e la struttura: 0 = punta dritta con lo spigolo, 6 di solito basta. Servono almeno due tratti; con una Tip Chord piccola la punta è più tonda. | 0 |
+| `Tip Blend` | Raccorda in modo morbido l'ultimo tratto, la punta, con quello prima: la superficie parte tangente a quel tratto senza spigolo e curva fino alla sezione d'estremità data. Il numero dice in quanti pezzi corti la vedono VSPAERO e la struttura: 0 = punta dritta con lo spigolo, 6 di solito basta. Servono almeno due tratti; con una Tip Chord piccola la punta è più tonda. | 0 |
 | `LE Softness` | Con Tip Blend: quanto è morbida la curva del bordo d'entrata in punta. 0 = retta fino alla sezione d'estremità, con lo spigolo dove comincia la punta; 1 = parte tangente al tratto prima, senza spigolo; valori intermedi per una piega più decisa. In pianta: un cambio di diedro piega comunque tutti e due i bordi. | 1 |
 | `TE Softness` | Lo stesso per il bordo d'uscita, da solo: 0 = retta fino alla sezione d'estremità, 1 = parte tangente al tratto prima. | 1 |
 | `Root Station` | Dove comincia davvero la semiala, in metri dalla sezione di radice: al raccordo o al fianco della fusoliera. Più all'interno l'ala non c'è, passa solo l'attacco di Wing Joint. Karman Fairing finisce qui, sulla prima centina. Si misura sulla linea al 25% della corda: la centina è perpendicolare a quella linea, quindi inclinata con il diedro e la freccia. Il calcolo aerodinamico usa sempre la superficie intera. 0 = dalla sezione di radice. | 0 |
@@ -476,9 +479,9 @@ La **punta morbida** (`Tip Blend`) curva l'ultimo tratto. Ogni bordo segue la pa
 
 **Come calcola.** Posizione e larghezza sono in percento della semiapertura, la cerniera in percento della corda. `Wing` taglia il solido dell'ala lungo la cerniera, dà alla parte mobile un naso a tronco di cono e la ruota. Attorno al naso e ai fianchi resta la luce scritta in `Gap`, di norma 2 mm. `Max Deflection` è la corsa del comando: `VSPAERO Span Load` la usa per dire se il comando basta. VSPAERO invece non cambia forma: ruota la zona dietro la linea di cerniera.
 
-**Cerniera e punta.** La punta di una deriva o di uno stabilizzatore ha corde corte e molto indietro: puntare alla sua ultima corda inclinerebbe tutta la cerniera. La direzione la danno quindi le centine dell'elemento principale, a `Hinge Start` e a `Hinge End`, e nella punta la cerniera prosegue dritta. Vale per un ultimo elemento più corto della corda da cui parte; un pannello esterno vero conta come il resto dell'ala. Se la punta ha tanta freccia che il suo bordo d'entrata raggiunge la cerniera prima della fine, oltre quel punto non resta niente davanti: lì la punta si muove tutta con la superficie mobile, come sull'equilibratore di molti alianti. Se invece la superficie si ferma prima dell'estremità e la cerniera cade troppo vicino al bordo, un errore dice cosa cambiare.
+**Cerniera e punta.** La punta di una deriva o di uno stabilizzatore ha corde corte e molto indietro: puntare alla sua ultima corda inclinerebbe tutta la cerniera. La direzione la danno quindi le centine dell'elemento principale, a `Hinge Start` e a `Hinge End`; nella punta la cerniera prosegue dritta. Vale per un ultimo elemento più corto della corda da cui parte; un pannello esterno vero conta come il resto dell'ala. Se la punta ha tanta freccia che il suo bordo d'entrata raggiunge la cerniera prima della fine, oltre quel punto non resta niente davanti: lì la punta si muove tutta con la superficie mobile, come sull'equilibratore di molti alianti. Se invece la superficie si ferma prima dell'estremità e la cerniera cade troppo vicino al bordo, un errore dice cosa cambiare.
 
-**Timone con la punta che gira.** Con `Moving Tip` il timone prende la forma di una L rovesciata: sopra la centina di punta ruota tutta la corda. L'aria che colpisce la punta davanti alla cerniera aiuta il pilota (compensazione a corno), e la parte fissa si chiude con una centina sua. In VSPAERO la punta ruota attorno al proprio bordo d'entrata, perché un comando non può avere lì la cerniera vera: l'effetto calcolato è un po' più piccolo di quello reale, e lo sforzo sul comando non si calcola.
+**Timone con la punta che gira.** Con `Moving Tip` il timone prende la forma di una L rovesciata: sopra la centina di punta ruota tutta la corda. L'aria che colpisce la punta davanti alla cerniera aiuta il pilota (compensazione a corno); la parte fissa si chiude con una centina sua. In VSPAERO la punta ruota attorno al proprio bordo d'entrata, perché un comando non può avere lì la cerniera vera: l'effetto calcolato è un po' più piccolo di quello reale; lo sforzo sul comando non si calcola.
 
 **Ingressi**
 
@@ -496,7 +499,7 @@ La **punta morbida** (`Tip Blend`) curva l'ultimo tratto. Ogni bordo segue la pa
 | `Centre Slot Width` | Larghezza totale della fessura al centro, in mm. 0 = nessuna fessura. | 5 |
 | `Gap` | Luce fra parte mobile e parte fissa, attorno al naso e ai due fianchi, in mm. I fianchi sono superfici di rotazione attorno alla cerniera: la luce resta uguale a ogni deflessione. Solo geometria: VSPAERO non la vede. | 2 |
 | `Max Deflection` | Corsa del comando, uguale nei due versi, in gradi. VSPAERO Span Load la confronta con la deflessione che serve per l'equilibrio e dice se la superficie basta. | 25 |
-| `Moving Tip` | Spento: la cerniera arriva fino in fondo e si muove solo la parte dietro. Acceso: la cerniera si ferma alla centina dove comincia l'elemento di punta, e tutta la punta ruota con il comando come un pezzo solo. La superficie deve arrivare in fondo (Start + Width = 100) e l'ala deve avere almeno due elementi. | spento |
+| `Moving Tip` | Spento: la cerniera arriva fino in fondo e si muove solo la parte dietro. Acceso: la cerniera si ferma alla centina dove comincia l'elemento di punta: tutta la punta ruota con il comando come un pezzo solo. La superficie deve arrivare in fondo (Start + Width = 100) e l'ala deve avere almeno due elementi. | spento |
 
 **Uscite**
 
@@ -506,7 +509,7 @@ La **punta morbida** (`Tip Blend`) curva l'ultimo tratto. Ogni bordo segue la pa
 
 ### Wing
 
-**A cosa serve.** Disegna la superficie: profili al loro posto, superfici fisse e mobili, bordi, corda media, e dà le grandezze di pianta.
+**A cosa serve.** Disegna la superficie: profili al loro posto, superfici fisse e mobili, bordi, corda media. Dà le grandezze di pianta.
 
 **Come calcola.** Colloca e scala ogni profilo sulla sua sezione, poi unisce le sezioni con superfici rigate, curve solo sulla punta raccordata. Corda e incidenza date in `Airfoil From File` qui non contano: valgono quelle di `Wing Definition`. La corda media aerodinamica è MAC = (1/S) ∫ c² dy e il fuoco è stimato al 25% della MAC (Raymer 4.3).
 
@@ -554,7 +557,7 @@ La **punta morbida** (`Tip Blend`) curva l'ultimo tratto. Ogni bordo segue la pa
 
 **A cosa serve.** Permette di modificare a mano in Rhino curve nate in Grasshopper, per esempio le sezioni della fusoliera. Se nel livello indicato da `Layer` ci sono curve usa quelle, altrimenti passa quelle che arrivano a `Curves`.
 
-**Come calcola.** Legge tutte le curve del livello, non quelle dei sottolivelli, e conta anche quelle nascoste. Le mette in ordine lungo la direzione in cui sono distanziate, le gira tutte nello stesso verso e le fa cominciare dalla stessa parte, così il loft non si attorciglia. Se ne possono aggiungere e togliere quante servono. Quando una curva del livello cambia, si ricalcola da solo.
+**Come calcola.** Legge tutte le curve del livello (non quelle dei sottolivelli) e conta anche quelle nascoste. Le mette in ordine lungo la direzione in cui sono distanziate, le gira tutte nello stesso verso e le fa cominciare dalla stessa parte, così il loft non si attorciglia. Se ne possono aggiungere e togliere quante servono. Quando una curva del livello cambia, si ricalcola da solo.
 
 **Attenzione.** Con anche una sola curva nel livello, quelle di `Curves` non si usano più: il livello deve contenere tutte le sezioni. Per una fusoliera ogni sezione deve restare su un piano verticale; se una curva non è piana compare un avviso.
 
@@ -570,7 +573,7 @@ La **punta morbida** (`Tip Blend`) curva l'ultimo tratto. Ogni bordo segue la pa
 | Uscita | Cosa dà |
 |---|---|
 | `Curves` | Curve da usare. Quelle del livello sono in ordine di posizione e girate nello stesso verso, pronte per un loft. |
-| `Log` | Da dove vengono le curve, e quante sono. |
+| `Log` | Da dove vengono le curve e quante sono. |
 
 ### Fuselage Shape
 
@@ -584,7 +587,7 @@ La **punta morbida** (`Tip Blend`) curva l'ultimo tratto. Ogni bordo segue la pa
 |---|---|---|
 | `Top` | Linea superiore della fusoliera in vista laterale, capottina compresa, dal naso alla coda; la lunghezza va lungo l'asse Y di Rhino, naso a Y minima. | **da collegare** |
 | `Bottom` | Linea inferiore in vista laterale. Dove incontra Top la fusoliera finisce a punta, altrimenti con una faccia piana. | **da collegare** |
-| `Side` | Un fianco in pianta: la sua distanza dal piano di simmetria, X = 0, e la metà larghezza. | **da collegare** |
+| `Side` | Un fianco in pianta: la sua distanza dal piano di simmetria (X = 0) e la metà larghezza. | **da collegare** |
 | `Widest Line` | Facoltativa, in vista laterale: altezza del punto più largo di ogni sezione. Vuota = a metà fra Top e Bottom. | *facoltativo* |
 | `Section Count` | Numero di sezioni per cui passa la superficie, più fitte a naso e coda. Poche = più liscia, tante = più aderente alle curve. Almeno 5. | 15 |
 | `Fullness` | Forma delle sezioni: 2 = ellisse, di più = più squadrata, fino a 5. | 2 |
@@ -599,7 +602,7 @@ La **punta morbida** (`Tip Blend`) curva l'ultimo tratto. Ogni bordo segue la pa
 
 **A cosa serve.** Disegna la fusoliera direttamente sul canvas, con le sezioni su piani verticali. Un componente nuovo nasce con dieci sezioni già disposte, quelle di un aliante biposto: per un altro velivolo si modificano.
 
-**Come si usa.** Il componente mostra tre viste con la griglia in metri: laterale, pianta e sezione scelta. Un clic sulla linea di una sezione la sceglie. Nella vista laterale e in pianta si trascina la linea per spostare la sezione lungo la fusoliera; nella vista della sezione si trascinano i suoi punti per alzarla, allargarla o renderla più squadrata. La forma è sempre simmetrica. I due pulsanti sopra la sezione ne aggiungono una dopo quella scelta, o la tolgono. Un doppio clic apre la tabella con le misure da scrivere a mano. La superficie si ricalcola al rilascio del mouse, e Ctrl+Z torna al disegno di prima.
+**Come si usa.** Il componente mostra tre viste con la griglia in metri: laterale, pianta e sezione scelta. Un clic sulla linea di una sezione la sceglie. Nella vista laterale e in pianta si trascina la linea per spostare la sezione lungo la fusoliera; nella vista della sezione si trascinano i suoi punti per alzarla, allargarla o renderla più squadrata. La forma è sempre simmetrica. I due pulsanti sopra la sezione ne aggiungono una dopo quella scelta, o la tolgono. Un doppio clic apre la tabella con le misure da scrivere a mano. La superficie si ricalcola al rilascio del mouse; Ctrl+Z torna al disegno di prima.
 
 **Come calcola.** Ogni sezione è una curva chiusa liscia per i suoi punti; la superficie passa per tutte le sezioni e si chiude con due facce piane a naso e coda. Il disegno si salva nel file di Grasshopper.
 
@@ -621,9 +624,9 @@ La **punta morbida** (`Tip Blend`) curva l'ultimo tratto. Ogni bordo segue la pa
 
 **A cosa serve.** Trasforma una superficie, o delle curve di sezione, nella fusoliera che OpenVSP può leggere.
 
-**Come calcola.** Taglia la superficie con piani normali alla lunghezza, più fitti a naso e coda, e campiona ogni sezione. Dà anche lunghezza, larghezza, altezza e snellezza.
+**Come calcola.** Taglia la superficie con piani normali alla lunghezza (più fitti a naso e coda) e campiona ogni sezione. Dà anche lunghezza, larghezza, altezza e snellezza.
 
-Con un componente `Wheels` sulla stessa fusoliera, trovato senza filo, le sezioni comprendono i bozzi delle ruote e la definizione porta con sé le ruote esposte: OpenVSP ne conta la resistenza. Attorno a ogni bozzo le stazioni si infittiscono da sole. Se `Wheels` lavora su un'altra fusoliera un avviso lo dice, e non si contano né i bozzi né la resistenza delle ruote.
+Con un componente `Wheels` sulla stessa fusoliera, trovato senza filo, le sezioni comprendono i bozzi delle ruote e la definizione porta con sé le ruote esposte: OpenVSP ne conta la resistenza. Attorno a ogni bozzo le stazioni si infittiscono da sole. Se `Wheels` lavora su un'altra fusoliera un avviso lo dice: non si contano né i bozzi né la resistenza delle ruote.
 
 **Ingressi**
 
@@ -654,7 +657,7 @@ Con un componente `Wheels` sulla stessa fusoliera, trovato senza filo, le sezion
 
 **Come calcola.** Proietta la curva sul piano di simmetria e taglia la fusoliera da parte a parte. Se la curva è aperta è vetro ciò che sta sopra, se è chiusa ciò che sta dentro. Al vetro dà lo spessore `Glass Thickness`, verso l'interno, così è un solido chiuso. La stessa curva, collegata a `Canopy Cut` di `Wood Fuselage Structure`, apre le ordinate.
 
-Con i raccordi di Karman collegati a `Fairings`, quelli dell'ala e quello della deriva, l'uscita `Fuselage` è una superficie sola: il corpo senza la parte coperta dai raccordi, i raccordi uniti a lui e l'apertura della capottina. Se l'unione non riesce un avviso lo dice, e i raccordi restano separati nell'uscita `Fairings`. `Element` dà massa e baricentro del vetro.
+Con i raccordi di Karman collegati a `Fairings`, quelli dell'ala e quello della deriva, l'uscita `Fuselage` è una superficie sola: il corpo senza la parte coperta dai raccordi, i raccordi uniti a lui e l'apertura della capottina. Se l'unione non riesce un avviso lo dice; i raccordi restano separati nell'uscita `Fairings`. `Element` dà massa e baricentro del vetro.
 
 **Ingressi**
 
@@ -720,7 +723,7 @@ Con `On Board` spento la persona scende: spariscono figura e massa, quindi cambi
 
 **Come calcola.** Attorno a ogni ruota disegna sul ventre una goccia, più lunga verso coda. Dalla goccia al foro la superficie parte tangente alla fusoliera e finisce in piano, all'altezza decisa da `Exposed`: con 0,5 finisce all'altezza dell'asse e resta fuori mezza ruota, come nel vero MDM-1 Fox. Poi scava il vano della ruota. Il foro è un'ellisse grande quanto basta per contenere tutta la gomma, con almeno 6 mm d'aria; dove la fusoliera è stretta si allunga. Fusoliera, bozzi e vani escono in un solido chiuso.
 
-**A cosa si appoggia l'asse.** L'asse passa da parte a parte e poggia su due fiancate d'acciaio, una per lato, dentro il vano, accanto al mozzo. Ogni fiancata è una V: esce dal foro della carenatura quanto basta a circondare l'asse, e da lì sale fino a due ordinate rinforzate della fusoliera, una davanti e una dietro al vano, a cui si fissa con due squadrette. È un appoggio rigido, senza ammortizzatore, come nel vero MDM-1 Fox (manuale di volo); come siano fatti dentro i suoi attacchi il manuale non lo mostra, quindi questa è una soluzione di progetto e non una copia. Le due ordinate le mette `Wood Fuselage Structure`, che trova i dati da solo; toglie anche le ordinate normali che cadrebbero nel vano. Se `Exposed` è così grande che il foro si stringe e le fiancate non ci passano, l'appoggio non si costruisce e compare un avviso. Le pareti del vano non hanno ancora la fessura per le fiancate. Le misure crescono con il diametro della ruota (asse 1/15, fiancate 1/100) e sono di primo tentativo: manca la verifica con i carichi di atterraggio.
+**A cosa si appoggia l'asse.** L'asse passa da parte a parte e poggia su due fiancate d'acciaio, una per lato, dentro il vano, accanto al mozzo. Ogni fiancata è una V: esce dal foro della carenatura quanto basta a circondare l'asse; da lì sale fino a due ordinate rinforzate della fusoliera, una davanti e una dietro al vano, a cui si fissa con due squadrette. È un appoggio rigido, senza ammortizzatore, come nel vero MDM-1 Fox (manuale di volo); come siano fatti dentro i suoi attacchi il manuale non lo mostra, quindi questa è una soluzione di progetto e non una copia. Le due ordinate le mette `Wood Fuselage Structure`, che trova i dati da solo; toglie anche le ordinate normali che cadrebbero nel vano. Se `Exposed` è così grande che il foro si stringe e le fiancate non ci passano, l'appoggio non si costruisce e compare un avviso. Le pareti del vano non hanno ancora la fessura per le fiancate. Le misure crescono con il diametro della ruota (asse 1/15, fiancate 1/100) e sono di primo tentativo: manca la verifica con i carichi di atterraggio.
 
 **Quanta resistenza danno.** `Exposed Wheels` porta a `Fuselage`, senza filo, i bozzi e la parte di ruota che resta fuori. I bozzi entrano nelle sezioni della fusoliera, quindi nella sua superficie bagnata. Ogni ruota diventa un'area di resistenza D/q = 0,25 · larghezza · altezza esposta: 0,25 è il valore di Raymer per ruota e gomma normali. Non esiste, fra le fonti trovate, una misura su una ruota mezza fuori dalla carenatura: un intervallo ragionevole va da 0,15 a 0,35. L'aria che entra ed esce dal vano non è compresa.
 
@@ -751,18 +754,18 @@ Con `On Board` spento la persona scende: spariscono figura e massa, quindi cambi
 | `Fairings` | I soli bozzi. |
 | `Wheels` | Gomme, cerchi, assi e fiancate d'acciaio che reggono gli assi, solidi chiusi, per Wheels di Bake Aircraft. |
 | `Elements` | Masse delle ruote, dei loro assi e fiancate. |
-| `Summary` | Dove sta ogni ruota, il suo foro, e l'assetto a terra. |
+| `Summary` | Dove sta ogni ruota, il suo foro e l'assetto a terra. |
 | `Supports` | Dove le fiancate di ogni ruota incontrano la fusoliera. Wood Fuselage Structure e Cockpit lo trovano senza filo: la prima vi mette le ordinate rinforzate, il secondo apre il fondo della vasca. |
-| `Exposed Wheels` | La fusoliera con i bozzi e senza vani, e la parte di ogni ruota che sta nell'aria. Fuselage la trova senza filo e la passa a OpenVSP. |
+| `Exposed Wheels` | La fusoliera con i bozzi e senza vani e la parte di ogni ruota che sta nell'aria. Fuselage la trova senza filo e la passa a OpenVSP. |
 
 ### Karman Fairing
 
-**A cosa serve.** Costruisce il raccordo morbido fra un'ala, o un piano di coda, e la fusoliera.
+**A cosa serve.** Costruisce il raccordo morbido fra un'ala (o un piano di coda) e la fusoliera.
 
 **Come calcola.**
 1. Trova la linea in cui l'ala entra nel corpo.
 2. Sull'ala prende il profilo della prima centina, a `Root Station` di `Wing Definition`: sullo stesso piano, perpendicolare alla linea dei fuochi, cominciano anche il rivestimento e la semiala vera, quindi fra raccordo e ala non resta luce, qualunque sia il diedro. Con `Root Station` a 0 si sposta in fuori di `Radius`.
-3. Sul corpo cammina di `Radius` tutto attorno, e di `Tail Length` dietro il bordo d'uscita.
+3. Sul corpo cammina di `Radius` tutto attorno e di `Tail Length` dietro il bordo d'uscita.
 4. Unisce i due contorni con curve di Bézier cubiche, tangenti all'ala e al corpo.
 5. Taglia le parti coperte e unisce i pezzi.
 
@@ -822,7 +825,7 @@ Se la prima centina sta troppo vicina al corpo, o dentro, un avviso dice di quan
 | `Fin Parts` | I Fin Parts con la sella. |
 | `Seat` | Lo spazio tolto, un solido chiuso. |
 | `Seat Data` | Per Seat Data delle strutture (in AirCoDe Pro). Wood Fuselage Structure lo trova da solo, senza filo. |
-| `Summary` | Misure della sella, e quanta fusoliera resta sotto. |
+| `Summary` | Misure della sella e quanta fusoliera resta sotto. |
 
 ## Disposizione e consegna
 
@@ -840,7 +843,7 @@ Se la prima centina sta troppo vicina al corpo, o dentro, un avviso dice di quan
 | `Horizontal Tail` | Facoltativo: uscita di Horizontal Tail. | *facoltativo* |
 | `Vertical Tail` | Facoltativo: uscita di Vertical Tail. | *facoltativo* |
 | `Centre of Gravity` | Facoltativo: baricentro, punto del documento Rhino, lo stesso dell'Origin del Wind Frame. Se vuoto, il riferimento è il centro aerodinamico dell'ala, quarto della MAC. | *facoltativo* |
-| `Dimension Offset [m]` | Distanza in metri fra la sagoma del velivolo, sotto, sopra e dietro la coda, e le linee di quota, e fra una linea e la successiva. | 0.5 |
+| `Dimension Offset [m]` | Distanza in metri fra la sagoma del velivolo (sotto, sopra e dietro la coda) e le linee di quota, come pure fra una linea e la successiva. | 0.5 |
 | `Arrow Size` | Facoltativo: lunghezza delle punte delle frecce, i coni, in metri, come Arrow Size delle terne; il raggio è un terzo. Se vuoto, un decimo della corda di radice dell'ala. Su una quota corta le frecce stanno fuori e puntano verso l'interno. | *facoltativo* |
 | `Fuselage` | Facoltativo: uscita Fuselage, così le quote restano fuori anche dalla fusoliera. I bracci non cambiano. | *facoltativo* |
 
@@ -891,7 +894,7 @@ Se la prima centina sta troppo vicina al corpo, o dentro, un avviso dice di quan
 
 **A cosa serve.** Porta tutto il velivolo in Rhino, ogni parte sul suo livello: fusoliera, ali, stabilizzatore, deriva, ruote, abitacolo ed equipaggio, con superfici e struttura fisse e mobili separate.
 
-**Come calcola.** Non calcola niente: crea i livelli e vi mette i pezzi. I pezzi della struttura che ruotano con una superficie mobile vanno da soli sul livello delle mobili. `Log` dice quanti oggetti ci sono per livello e quanti non sono solidi chiusi. La fusoliera che si vede è quella tagliata e unita ai raccordi; il corpo intero, collegato a `Whole Fuselage`, e le strutture intere, cioè le uscite `Whole Structure` collegate insieme alle altre agli ingressi delle strutture, vanno su livelli che nascono spenti. Se poi si accende o si spegne a mano, il bake non lo cambia. I pezzi portati in Rhino non si aggiornano da soli: dopo una modifica si preme di nuovo `Bake`, una volta sola.
+**Come calcola.** Non calcola niente: crea i livelli e vi mette i pezzi. I pezzi della struttura che ruotano con una superficie mobile vanno da soli sul livello delle mobili. `Log` dice quanti oggetti ci sono per livello e quanti non sono solidi chiusi. La fusoliera che si vede è quella tagliata e unita ai raccordi; il corpo intero (collegato a `Whole Fuselage`) e le strutture intere, cioè le uscite `Whole Structure` collegate insieme alle altre agli ingressi delle strutture, vanno su livelli che nascono spenti. Se poi si accende o si spegne a mano, il bake non lo cambia. I pezzi portati in Rhino non si aggiornano da soli: dopo una modifica si preme di nuovo `Bake`, una volta sola.
 
 **Quando ha finito.** Durante il bake avanza la barra in basso nella finestra di Rhino. Alla fine, sotto il componente compare `Baked`, con il numero di oggetti e l'ora. La scritta resta finché le parti non cambiano: se è tornata al solo numero di oggetti, il velivolo in Rhino può essere vecchio.
 
@@ -903,7 +906,7 @@ Il vetro di `Canopy` prende il materiale del plexiglass, con indice di rifrazion
 
 | Ingresso | Cosa vuole | Predefinito |
 |---|---|---|
-| `Fuselage` | Facoltativo. Uscita Fuselage di Canopy: aperta all'abitacolo e unita ai raccordi, e alla deriva se è collegata. | *facoltativo* |
+| `Fuselage` | Facoltativo. Uscita Fuselage di Canopy: aperta all'abitacolo e unita ai raccordi e alla deriva se è collegata. | *facoltativo* |
 | `Fuselage Structure` | Facoltativo. Frames, Stringers e Whole Structure di Wood Fuselage Structure, tutti insieme: quella intera va da sola su Fusoliera > Struttura intera. | *facoltativo* |
 | `Wing Surfaces` | Facoltativo. Superfici fisse, ala: uscita Trimmed Wing di Karman Fairing, oppure Surfaces di Wing se non ci sono raccordi. I raccordi sono già uniti alla fusoliera. | *facoltativo* |
 | `Wing Control Surfaces` | Facoltativo. Superfici mobili, ala: uscita Control Surfaces di Wing. | *facoltativo* |
@@ -927,7 +930,7 @@ Il vetro di `Canopy` prende il materiale del plexiglass, con indice di rifrazion
 
 | Uscita | Cosa dà |
 |---|---|
-| `Log` | Oggetti per ogni livello, e quanti non sono solidi chiusi. |
+| `Log` | Oggetti per ogni livello e quanti non sono solidi chiusi. |
 
 ### Title
 
@@ -950,7 +953,7 @@ VSPAERO è un solutore potenziale (reticolo di vortici): calcola bene portanza e
 
 **Il CD0 dentro OpenVSP.** Il modello salvato ha già pronte le impostazioni di *Analysis > Parasite Drag*: unità SI, velocità, aria, superficie di riferimento, le ruote come aree di resistenza. Aperto il file, basta *Calculate* per leggere il CD0 di ogni componente e del velivolo. Senza `Flight Condition` mancano velocità e aria, da scrivere a mano; il resto c'è. Le ruote disegnate stanno fuori dall'insieme `Parasite Drag`, così non si contano due volte.
 
-Il totale è lo stesso che `VSPAERO Polar` scrive nel `Summary` alla voce *all OpenVSP*, a pari velocità: con `Gust` acceso il modello porta la velocità della raffica, la polare quella di prima. Lo strato limite è tutto turbolento: rispetto ai profili calcolati con XFOIL è un valore alto. Restano fuori i raccordi di Karman, l'aria che passa nel vano delle ruote e nelle fessure, e l'interferenza fra i componenti, che OpenVSP mette a 1.
+Il totale è lo stesso che `VSPAERO Polar` scrive nel `Summary` alla voce *all OpenVSP*, a pari velocità: con `Gust` acceso il modello porta la velocità della raffica, la polare quella di prima. Lo strato limite è tutto turbolento: rispetto ai profili calcolati con XFOIL è un valore alto. Restano fuori i raccordi di Karman, l'aria che passa nel vano delle ruote e nelle fessure e l'interferenza fra i componenti, che OpenVSP mette a 1.
 
 **Ingressi**
 
@@ -1003,7 +1006,7 @@ Il totale è lo stesso che `VSPAERO Polar` scrive nel `Summary` alla voce *all O
 - Con `Airfoil Polars` collegato, la resistenza di profilo di ogni striscia diventa quella di XFOIL, al suo Reynolds e al suo cl. La portanza non cambia.
 - In virata aggiunge l'effetto di p, q, r ai momenti e al bilancio con il peso, con le derivate di stabilità di VSPAERO. Il carico disegnato e le forze di ogni superficie restano senza rotazione.
 - Le derivate di VSPAERO vengono da passi piccolissimi e portano con sé un rumore grande quanto l'effetto misurato. Quelle rispetto all'incidenza si ricavano da due calcoli distanti un grado; per le altre si usa la simmetria del velivolo, che dice quali devono essere nulle. Margine statico e punto neutro valgono così anche in virata.
-- Con massa ed `Earth Frame` controlla l'equilibrio nel riferimento del pilota. Alle forze aerodinamiche R e al peso W aggiunge la forza d'inerzia, opposta all'accelerazione. L'accelerazione è la somma vettoriale di due parti: quella radiale, ω × V, curva la traiettoria ed è perpendicolare alla velocità; quella tangenziale, dV/dt, è lungo la velocità e la cambia. In equilibrio la tangenziale è nulla, perché la velocità è costante, e nulla è anche la forza residua, somma di tutte.
+- Con massa ed `Earth Frame` controlla l'equilibrio nel riferimento del pilota. Alle forze aerodinamiche R e al peso W aggiunge la forza d'inerzia, opposta all'accelerazione. L'accelerazione è la somma vettoriale di due parti: quella radiale, ω × V, curva la traiettoria ed è perpendicolare alla velocità; quella tangenziale, dV/dt, è lungo la velocità e la cambia. In equilibrio la tangenziale è nulla, perché la velocità è costante; nulla è anche la forza residua, somma di tutte.
 - `Show Acceleration` disegna ω, con la doppia punta, ω × V e dV/dt. Le due accelerazioni sono nella scala delle forze, moltiplicate per la massa, così si confrontano con la forza d'inerzia.
 - Fa lo stesso con i momenti: ai momenti aerodinamici aggiunge quello d'inerzia −ω × (I ω). La somma è il momento residuo, disegnato sopra il velivolo. I momenti d'inerzia si danno in `Moments of Inertia`, altrimenti sono stimati con i raggi d'inerzia di Raymer.
 
@@ -1015,11 +1018,11 @@ Il totale è lo stesso che `VSPAERO Polar` scrive nel `Summary` alla voce *all O
   | Momento d'inerzia −ω × (I ω), in ocra | N m | Viene dalla massa che sta già ruotando. C'è anche in una virata stazionaria perfetta, dove i comandi lo bilanciano. | In volo rettilineo |
   | Momento residuo, rosso se conta, grigio se è trascurabile | N m | Momento aerodinamico più momento d'inerzia: ciò che avanza. Diviso per Ixx, Iyy, Izz dà le accelerazioni angolari, cioè quanto in fretta cambiano p, q, r. | In equilibrio |
 - Quando un assetto chiede più calcoli (derivate, virata, derapata) girano insieme, in processi e cartelle separati. Il risultato resta salvato: riaprendo il file non si ricalcola se nulla è cambiato.
-- Con `Fuselage` collegata aggiunge il momento della fusoliera, che VSPAERO non calcola: M = q k V sin 2α in beccheggio, e l'analogo in imbardata con la derapata (Munk). V è un volume ricavato dalle larghezze delle sezioni (dalle altezze per l'imbardata) e k dipende dalla snellezza. È un momento che toglie stabilità, e sposta in avanti il punto neutro.
-- La deriva deve **attraversare** il piano di coda, non appoggiarsi: conviene la radice circa 10 cm sotto. OpenVSP unisce le superfici che si attraversano; se si toccano appena, VSPAERO dà un picco locale su poche strisce e, con un piano di coda calettato, tutto il risultato può essere disturbato. AirCoDe riconosce il contatto, dà a quelle strisce il carico delle vicine e aggiorna forze e momenti totali: `Summary` dice quante sono e di quanto cambia la forza. Oltre il 2% della forza totale compare l'avviso `Surfaces in contact`. Vale anche per una doppia deriva in punta al piano di coda, e in `VSPAERO Polar` e `Flight Attitudes`. Le derivate di stabilità restano quelle di VSPAERO. Se le superfici si attraversano o sono staccate, i risultati non cambiano.
+- Con `Fuselage` collegata aggiunge il momento della fusoliera, che VSPAERO non calcola: M = q k V sin 2α in beccheggio e l'analogo in imbardata con la derapata (Munk). V è un volume ricavato dalle larghezze delle sezioni (dalle altezze per l'imbardata) e k dipende dalla snellezza. È un momento che toglie stabilità e sposta in avanti il punto neutro.
+- La deriva deve **attraversare** il piano di coda, non appoggiarsi: conviene la radice circa 10 cm sotto. OpenVSP unisce le superfici che si attraversano; se si toccano appena, VSPAERO dà un picco locale su poche strisce e, con un piano di coda calettato, tutto il risultato può essere disturbato. AirCoDe riconosce il contatto, dà a quelle strisce il carico delle vicine e aggiorna forze e momenti totali: `Summary` dice quante sono e di quanto cambia la forza. Oltre il 2% della forza totale compare l'avviso `Surfaces in contact`. Vale anche per una doppia deriva in punta al piano di coda e in `VSPAERO Polar` e `Flight Attitudes`. Le derivate di stabilità restano quelle di VSPAERO. Se le superfici si attraversano o sono staccate, i risultati non cambiano.
 - Con `Gust` acceso in `Earth Frame` carichi, forze e momenti sono quelli del primo istante della raffica. L'accelerazione centripeta e la rotazione della virata restano quelle di prima, per inerzia. La forza residua è quella che comincia a spostare il velivolo, il momento residuo quello che comincia a ruotarlo. Con `Stability` acceso `Equilibrium` dice se il momento aggiunto dalla raffica si oppone al cambio di incidenza o lo aumenta.
 - `Equilibrium` riassume tutto in parole. Dice di quanti gradi vanno mossi alettone, equilibratore e timone per annullare il momento residuo e se la corsa basta. Se non basta, dice di quante volte ingrandire la superficie mobile o il suo braccio. Dice anche se il baricentro è davanti al punto neutro. Serve `Stability` acceso, tranne in virata.
-- Di norma si vedono solo la risultante dell'ala, quella di tutto il velivolo con peso e inerzia, e il momento residuo. `Force Detail` mostra tutto il resto.
+- Di norma si vedono solo la risultante dell'ala, quella di tutto il velivolo con peso e inerzia e il momento residuo. `Force Detail` mostra tutto il resto.
 
 **Ingressi**
 
@@ -1032,9 +1035,9 @@ Il totale è lo stesso che `VSPAERO Polar` scrive nel `Summary` alla voce *all O
 | `Scale` | Lunghezza disegnata, in metri, di un carico cl*c/cref = 1 sull'ala; su Other Surfaces si moltiplica per il fattore scritto nelle etichette, al massimo Tail Scale. | 1 |
 | `Span Strips` | Numero di strisce VSPAERO lungo ogni semiala, ripartite fra i tratti secondo l'apertura. Più strisce: carico più liscio, calcolo più lungo. | 24 |
 | `Stability` | Calcola anche le derivate di stabilità di VSPAERO, -stab: derivate in alfa, beta, p, q, r, punto neutro, margine statico, mostrate in Summary. Sempre attivo in virata, cioè con Earth Frame inclinato in rollio e Beta 0. Più lento: VSPAERO risolve un caso in più per derivata, alfa, beta, p, q, r, Mach, U. | spento |
-| `Other Surfaces` | Facoltativo: le altre superfici portanti, calcolate nello stesso VSPAERO dell'ala, così la coda sente la scia dell'ala. Ognuna ha il suo carico in apertura, la deriva di lato, e la sua risultante. | *facoltativo* |
+| `Other Surfaces` | Facoltativo: le altre superfici portanti, calcolate nello stesso VSPAERO dell'ala, così la coda sente la scia dell'ala. Ognuna ha il suo carico in apertura (la deriva di lato) e la sua risultante. | *facoltativo* |
 | `Body Frame` | Facoltativo: l'uscita Frame del Body Frame. I momenti attorno al baricentro sono dati lungo i suoi assi; vuoto = assi corpo con il datum orizzontale. | *facoltativo* |
-| `Earth Frame` | Facoltativo: l'uscita Frame di Earth Frame. Il suo asse Z, verso il basso, e la direzione del peso; con Mass si confronta la risultante aerodinamica con il peso. Con un angolo di rollio e Beta 0 il volo è una virata coordinata: le velocità angolari p, q, r, componenti di ω lungo gli assi corpo, vengono dal rollio, e momenti e bilancio ne tengono conto; il calcolo è più lungo, servono le derivate di stabilità. Con Beta diverso da zero e una scivolata rettilinea. | *facoltativo* |
+| `Earth Frame` | Facoltativo: l'uscita Frame di Earth Frame. Il suo asse Z, verso il basso, è la direzione del peso; con Mass si confronta la risultante aerodinamica con il peso. Con un angolo di rollio e Beta 0 il volo è una virata coordinata: le velocità angolari p, q, r, componenti di ω lungo gli assi corpo, vengono dal rollio; momenti e bilancio ne tengono conto; il calcolo è più lungo, servono le derivate di stabilità. Con Beta diverso da zero e una scivolata rettilinea. | *facoltativo* |
 | `Mass` | Facoltativa: massa del velivolo in kg, per il confronto con il peso. Serve Earth Frame. | *facoltativo* |
 | `Tail Scale` | Quante volte più grandi di quelli dell'ala si disegnano il carico in apertura e le frecce delle forze di Other Surfaces: in crociera coda e deriva portano molto meno dell'ala. Per il carico in apertura è un massimo: quando il disegno supererebbe mezza apertura della superficie, per esempio con molta derapata, si riduce fino alla scala dell'ala, uguale per tutte. Cambia solo il disegno; il fattore usato è scritto nelle etichette. | 10 |
 | `Velocity Difference Scale` | In virata, come si disegnano le frecce di Local Velocity. 0 = scala fatta apposta per la virata: la freccia più lenta è un quarto della più veloce. 1 = lunghezze vere, quasi uguali: le due estremità differiscono di pochi centesimi. Altri valori = differenze ingrandite tante volte, fino a mezza freccia. Cambia solo il disegno; le etichette danno la velocità vera. | 0 |
@@ -1042,8 +1045,8 @@ Il totale è lo stesso che `VSPAERO Polar` scrive nel `Summary` alla voce *all O
 | `Airfoil Polars` | Facoltativo: l'uscita Polars di Airfoil Polar, per tutti i profili del velivolo. La resistenza di profilo di ogni striscia di VSPAERO diventa quella di XFOIL, alla portanza e al Reynolds della striscia; la portanza non cambia. VSPAERO da solo usa una formula turbolenta uguale per tutti i profili. I Reynolds in Airfoil Polar devono andare da quello della corda di estremità più piccola a quello della corda alla radice. | *facoltativo* |
 | `Half Wings` | Disegna anche il centro di pressione di ogni semiala. Spento = solo quello di tutte le superfici insieme; Summary li dà sempre tutti. | spento |
 | `Moments of Inertia` | Facoltativi: Ixx, Iyy, Izz del velivolo attorno al baricentro, in kg m2, assi corpo, rollio, beccheggio, imbardata, come le tre componenti di un vettore. Danno il momento d'inerzia in virata, di solito piccolo. Se vuoti si stimano da Mass, apertura e lunghezza, Raymer 16.4. | *facoltativo* |
-| `Force Detail` | Disegna anche portanza e resistenza di ogni superficie, la risultante di stabilizzatore e deriva e il momento di ogni superficie. Spento = solo la risultante dell'ala, quella di tutto il velivolo con peso e inerzia, e il momento residuo. I testi danno sempre tutti i valori. | spento |
-| `Fuselage` | Facoltativa: uscita Fuselage di Fuselage. VSPAERO non la calcola: il suo momento, che toglie un po' di stabilità in beccheggio e in imbardata, si ricava dalla sua forma, con la teoria di Munk, e si aggiunge a momenti, punto neutro, margine statico ed Equilibrium. La sua resistenza e in VSPAERO Polar. | *facoltativo* |
+| `Force Detail` | Disegna anche portanza e resistenza di ogni superficie, la risultante di stabilizzatore e deriva e il momento di ogni superficie. Spento = solo la risultante dell'ala, quella di tutto il velivolo con peso e inerzia e il momento residuo. I testi danno sempre tutti i valori. | spento |
+| `Fuselage` | Facoltativa: uscita Fuselage di Fuselage. VSPAERO non la calcola: il suo momento, che toglie un po' di stabilità in beccheggio e in imbardata, si ricava dalla sua forma (con la teoria di Munk) e si aggiunge a momenti, punto neutro, margine statico ed Equilibrium. La sua resistenza e in VSPAERO Polar. | *facoltativo* |
 | `Show Acceleration` | Disegna l'accelerazione del baricentro: velocità angolare ω, parte radiale ω × V, parte tangenziale dV/dt. Spento, i valori restano in Equilibrium. Servono Earth Frame e Mass. | acceso |
 | `Air Motion` | Vento o raffica di Earth Frame, trovati senza filo. Il vento costante qui non cambia niente; la raffica cambia incidenza, derapata e velocità. | *facoltativo* |
 
@@ -1072,18 +1075,18 @@ Il totale è lo stesso che `VSPAERO Polar` scrive nel `Summary` alla voce *all O
 | `Local AoA` | Incidenza cinematica di ogni striscia in gradi, atan(w/u) della velocità locale: senza svergolamento e senza incidenza indotta. |
 | `Other Distributions` | Curve del carico in apertura delle altre superfici, ingrandite del fattore scritto nelle etichette; il carico della deriva e la sua forza laterale, disegnata di lato. Non si disegna. |
 | `Force Vectors` | Solo con Force Detail. Risultanti L e D di ogni superficie, dal suo fuoco lungo gli assi vento: lunghe Scale * 4 * F / (q Sref) metri; la D dell'ala è disegnata 10 volte più lunga, L e D delle altre superfici Tail Scale volte. La portanza della deriva e la sua forza laterale, positiva a destra. |
-| `Surface Forces` | Portanza, resistenza indotta e resistenza di ogni superficie in N, e i totali, dalle strisce. |
-| `Body Moments` | Momenti aerodinamici di tutte le superfici calcolate, e della fusoliera se collegata, attorno al baricentro, origine del Wind Frame, lungo gli assi del Body Frame, in N m: rollio positivo con l'ala destra in basso, beccheggio positivo a cabrare, imbardata positiva con il muso a destra. In virata comprendono l'effetto della rotazione: p, q, r sono le componenti di ω lungo gli assi corpo. |
+| `Surface Forces` | Portanza, resistenza indotta e resistenza di ogni superficie in N e i totali, dalle strisce. |
+| `Body Moments` | Momenti aerodinamici di tutte le superfici calcolate (e della fusoliera se collegata) attorno al baricentro, origine del Wind Frame, lungo gli assi del Body Frame, in N m: rollio positivo con l'ala destra in basso, beccheggio positivo a cabrare, imbardata positiva con il muso a destra. In virata comprendono l'effetto della rotazione: p, q, r sono le componenti di ω lungo gli assi corpo. |
 | `Resultant Forces` | Risultante aerodinamica dell'ala e, con Force Detail, di ognuna delle Other Surfaces, forza laterale compresa, come la dà VSPAERO, somma di cx, cy, cz sulle strisce, disegnata dal fuoco della superficie. Stessa scala di Force Vectors: le altre superfici Tail Scale volte più lunghe. |
 | `Resultant Tips` | Punte delle frecce di Resultant Forces e di Force Vectors. |
-| `Weight Balance` | Risultante aerodinamica totale R e peso W, disegnati dal baricentro alla scala di Force Vectors: in equilibrio senza motore sono uguali e opposti. In virata anche la forza d'inerzia, centrifuga, che sente il pilota. La forza residua è la somma di tutte: rossa oltre il 2% del peso, grigia sotto, dove il velivolo è in pratica in equilibrio. Servono Earth Frame e Mass. |
+| `Weight Balance` | Risultante aerodinamica totale R e peso W, disegnati dal baricentro alla scala di Force Vectors: in equilibrio senza motore sono uguali e opposti. In virata anche la forza d'inerzia, centrifuga, che sente il pilota; con `Earth View` acceso, al suo posto R + W, la forza vera che curva la strada. L'etichetta di R dà anche il fattore di carico n = R/W. La forza residua è la somma di tutte: rossa oltre il 2% del peso, grigia sotto, dove il velivolo è in pratica in equilibrio. Servono Earth Frame e Mass. |
 | `Weight Balance Tips` | Punte delle frecce di Weight Balance. |
 | `Residual Force` | R + W lungo gli assi vento, in N: X lungo la velocità, Y a destra, Z in basso; in virata meno la forza centripeta. Zero = volo uniforme, rettilineo o in virata. |
 | `Local Velocity Tips` | Punte delle frecce di Local Velocity. Solo in virata. |
-| `Moment Vectors` | Momenti attorno al baricentro, disegnati sopra il velivolo con la doppia freccia: il momento gira attorno alla freccia con la regola della mano destra. In ocra il momento d'inerzia −ω × (I ω): viene dalla massa che già ruota e c'è anche in virata stazionaria. Il momento residuo è aerodinamico più inerzia, rosso se il suo coefficiente supera 0.01 e grigio sotto: zero = equilibrio, altrimenti è ciò che comincia a ruotare il velivolo. Con Force Detail anche il momento di ogni superficie e quello di p, q, r. Il più grande di tutti e lungo Moment Scale. Con la fusoliera, se collegata. |
+| `Moment Vectors` | Momenti attorno al baricentro, disegnati sopra il velivolo con la doppia freccia: il momento gira attorno alla freccia con la regola della mano destra. In ocra il momento d'inerzia −ω × (I ω): viene dalla massa che già ruota e c'è anche in virata stazionaria. Con `Earth View` acceso, al suo posto la somma dei momenti dell'aria. Il momento residuo è aerodinamico più inerzia, rosso se il suo coefficiente supera 0.01 e grigio sotto: zero = equilibrio, altrimenti è ciò che comincia a ruotare il velivolo. Con Force Detail anche il momento di ogni superficie e quello di p, q, r. Il più grande di tutti e lungo Moment Scale. Con la fusoliera, se collegata. |
 | `Moment Tips` | Doppie punte delle frecce di Moment Vectors. |
 | `Strip Loads` | Forza e momento di ogni striscia di VSPAERO, di tutte le superfici, per Wing Loads. |
-| `Equilibrium` | Il velivolo è in equilibrio, e che cosa cambiare se non lo è: forze che sente il pilota con la forza d'inerzia, momenti con quello d'inerzia, quanto alettone, equilibratore e timone servono rispetto alla corsa, stabilità in beccheggio. Per comandi e stabilità serve Stability acceso, o una virata. |
+| `Equilibrium` | Il velivolo è in equilibrio e che cosa cambiare se non lo è: forze che sente il pilota con la forza d'inerzia, momenti con quello d'inerzia, quanto alettone, equilibratore e timone servono rispetto alla corsa, stabilità in beccheggio. Per comandi e stabilità serve Stability acceso, o una virata. |
 | `Residual Moment` | Body Moments più il momento d'inerzia, in N m: rollio, beccheggio, imbardata. Zero = equilibrio dei momenti. Diviso per Ixx, Iyy, Izz dà le accelerazioni angolari. |
 | `Aircraft CL` | Coefficiente di portanza del velivolo intero, coda compresa, sulla superficie dell'ala; in virata con l'effetto della rotazione. Per Operating CL di Diagrams. |
 | `Acceleration Vectors` | Velocità angolare ω, di componenti p, q, r lungo gli assi corpo, accelerazione radiale ω × V e tangenziale dV/dt del baricentro. |
@@ -1093,7 +1096,7 @@ Il totale è lo stesso che `VSPAERO Polar` scrive nel `Summary` alla voce *all O
 
 **A cosa serve.** È la carta d'identità aerodinamica del velivolo: CL, CD e Cm per tante incidenze e tante deflessioni dell'equilibratore. Serve a `Glide Trim`.
 
-**Come calcola.** Per ogni deflessione fa uno sweep di incidenze con VSPAERO; gli sweep girano insieme, in processi e cartelle separati. Uno sweep che non parte, o che finisce senza risultati, viene ripetuto una volta. Con `Fuselage` collegata aggiunge al CD della `Aero Table`, ma non all'uscita `CD`, la resistenza parassita di fusoliera e ruote stimata da OpenVSP, tolto l'attrito delle superfici che stanno dentro la fusoliera. In fondo al `Summary` c'è il CD0 del velivolo intero, in due modi: quello usato nella `Aero Table`, e quello di OpenVSP con lo strato limite tutto turbolento. Con `Airfoil Polars` collegata il secondo è di solito il più alto; senza, anche VSPAERO considera tutto turbolento, e il primo può superarlo. Aggiunge anche il suo momento di beccheggio, con la stessa formula di `VSPAERO Span Load`: `Cm`, punto neutro e margine statico lo comprendono, e quindi anche `Glide Trim` e `Diagrams`. Il risultato resta salvato: riaprendo il file non si ricalcola se nulla è cambiato.
+**Come calcola.** Per ogni deflessione fa uno sweep di incidenze con VSPAERO; gli sweep girano insieme, in processi e cartelle separati. Uno sweep che non parte, o che finisce senza risultati, viene ripetuto una volta. Con `Fuselage` collegata aggiunge al CD della `Aero Table`, ma non all'uscita `CD`, la resistenza parassita di fusoliera e ruote stimata da OpenVSP, tolto l'attrito delle superfici che stanno dentro la fusoliera. In fondo al `Summary` c'è il CD0 del velivolo intero, in due modi: quello usato nella `Aero Table` e quello di OpenVSP con lo strato limite tutto turbolento. Con `Airfoil Polars` collegata il secondo è di solito il più alto; senza, anche VSPAERO considera tutto turbolento: il primo può superarlo. Aggiunge anche il suo momento di beccheggio, con la stessa formula di `VSPAERO Span Load`: `Cm`, punto neutro e margine statico lo comprendono e quindi anche `Glide Trim` e `Diagrams`. Il risultato resta salvato: riaprendo il file non si ricalcola se nulla è cambiato.
 
 **Ingressi**
 
@@ -1109,9 +1112,9 @@ Il totale è lo stesso che `VSPAERO Polar` scrive nel `Summary` alla voce *all O
 | `Stability` | Calcola anche le derivate di stabilità, -stab, in ogni punto, per l'uscita Polar. Non serve per punto neutro e margine statico, che vengono dalla pendenza della polare. Molto più lento: in ogni punto un caso in più per derivata. | spento |
 | `OpenVSP Folder` | Cartella di OpenVSP, con vspscript.exe e vspaero.exe ([come installarlo](#openvsp-e-xfoil)). | **da collegare** |
 | `Work Folder` | Cartella per lo script, il .vsp3 e i file di VSPAERO; vuoto = %TEMP%\\AirCoDe\\VSPAERO. | *facoltativo* |
-| `Fuselage` | Fusoliera facoltativa dal componente Fuselage. Entra nel modello OpenVSP solo per l'analisi della resistenza parassita, ParasiteDrag in unità SI: il suo CD0, che a VSPAERO manca, si aggiunge alla Aero Table. Il suo momento di beccheggio, che toglie un po' di stabilità, si calcola dalla sua forma, con la teoria di Munk, e si aggiunge a Cm, punto neutro, margine statico e Aero Table. La portanza resta quella delle superfici portanti. | *facoltativo* |
+| `Fuselage` | Fusoliera facoltativa dal componente Fuselage. Entra nel modello OpenVSP solo per l'analisi della resistenza parassita, ParasiteDrag in unità SI: il suo CD0, che a VSPAERO manca, si aggiunge alla Aero Table. Il suo momento di beccheggio, che toglie un po' di stabilità, si calcola dalla sua forma (con la teoria di Munk) e si aggiunge a Cm, punto neutro, margine statico e Aero Table. La portanza resta quella delle superfici portanti. | *facoltativo* |
 | `Airfoil Polars` | Facoltativo: l'uscita Polars di Airfoil Polar, per tutti i profili del velivolo. La resistenza di profilo di ogni striscia di VSPAERO diventa quella di XFOIL, alla portanza e al Reynolds della striscia; la portanza non cambia. VSPAERO da solo usa una formula turbolenta uguale per tutti i profili. I Reynolds in Airfoil Polar devono andare da quello della corda di estremità più piccola a quello della corda alla radice. | *facoltativo* |
-| `Air Motion` | Moto dell'aria di Earth Frame, trovato senza filo. Con `Gust` acceso la polare tiene la velocità del volo prima della raffica, e non si ricalcola. | *facoltativo* |
+| `Air Motion` | Moto dell'aria di Earth Frame, trovato senza filo. Con `Gust` acceso la polare tiene la velocità del volo prima della raffica e non si ricalcola. | *facoltativo* |
 
 **Uscite**
 
@@ -1129,9 +1132,11 @@ Il totale è lo stesso che `VSPAERO Polar` scrive nel `Summary` alla voce *all O
 | `Neutral Point X` | Punto neutro X_np in metri, terna OpenVSP, X verso coda dall'origine del modello, dalla pendenza della polare, con la fusoliera se è collegata; un ramo per deflessione, un valore per alfa. Servono almeno due incidenze. |
 | `Static Margin` | Margine statico SM = (X_np - X_cg) / cref, in frazione di cref, dalla pendenza della polare: −dCm/dCL; stesso albero di Neutral Point X. |
 | `Log` | File scritti e cosa hanno stampato OpenVSP e VSPAERO. |
-| `Summary` | Sintesi: riferimenti, condizione di volo, per deflessione CL_alfa, efficienza massima, di VSPAERO e con il CD0 di fusoliera e ruote, il CD0 del velivolo intero, e -dCm/dCL, margine statico dalla polare, e quale resistenza e compresa. |
+| `Summary` | Sintesi: riferimenti, condizione di volo, per deflessione CL_alfa, efficienza massima, di VSPAERO e con il CD0 di fusoliera e ruote, il CD0 del velivolo intero e -dCm/dCL (margine statico dalla polare). Dice anche quale resistenza è compresa. |
 | `Parasite CD0` | Coefficiente di resistenza su Sref aggiunto alla Aero Table: resistenza parassita di fusoliera e ruote dall'analisi ParasiteDrag di OpenVSP, meno l'attrito che VSPAERO conta sulla parte delle superfici dentro la fusoliera; vedi Summary. 0 senza fusoliera. |
 | `Parasite Components` | ParasiteDrag di ogni componente: CD0 su Sref, Swet, lunghezza di riferimento, snellezza, fattore di forma, Reynolds, Cf; e se si aggiunge, fusoliera e ruote, o se è già nel CDo di VSPAERO, le superfici portanti. |
+| `Neutral Point Symbol` | Una piccola sfera rossa nel punto neutro, che è il fuoco del velivolo intero: ala, coda e, se è collegata, fusoliera. Il velivolo è stabile in beccheggio quando la sfera sta dietro il baricentro; la distanza fra i due è il margine statico. Sta all'incidenza di Flight Condition e all'altezza del baricentro, perché si calcola solo la sua posizione lungo il velivolo. |
+| `Labels` | Il nome del punto neutro, NP, nel viewport. |
 
 ---
 
@@ -1228,16 +1233,16 @@ Il margine statico è SM = −(dCm/dα) / (dCL/dα) e il punto neutro è x_PN = 
 
 **A cosa serve.** Disegna i diagrammi delle prestazioni: polare, odografa, CL in funzione di velocità e incidenza, resistenze, inviluppo V-n e deflessione dell'equilibratore. Ogni diagramma si accende con il suo ingresso; tutti partono dalle planate di `Glide Trim`.
 
-**Come calcola.** Usa la polare parabolica CD = CD_min + k (CL − CL_md)², con k = 1 / (π AR e). La polare è la parabola che passa meglio per le planate in trim di `Glide Trim`, e ne servono almeno 3 ammissibili. Massa, superficie, densità e CL max sono quelli di `Glide Trim`, la velocità è quella di `Wind Frame` (in una raffica quella di volo, prima della raffica): qui non si riscrivono. Doppio clic per la finestra con zoom e valori.
+**Come calcola.** Usa la polare parabolica CD = CD_min + k (CL − CL_md)², con k = 1 / (π AR e). La polare è la parabola che passa meglio per le planate in trim di `Glide Trim`; ne servono almeno 3 ammissibili. Massa, superficie, densità e CL max sono quelli di `Glide Trim`, la velocità è quella di `Wind Frame` (in una raffica quella di volo, prima della raffica): qui non si riscrivono. Doppio clic per la finestra con zoom e valori.
 
 **La VNE.** Se l'ingresso è vuoto viene dalla CS-22, la norma degli alianti: VNE = 0,9 VD. La velocità massima di progetto VD, in km/h, dipende dalla categoria, con W/S in daN/m²:
 
 - acrobatica, se `Load Limit +` è 7 o più: VD = 3,5 (W/S) + 200;
 - Utility, negli altri casi: VD = 18 ∛((W/S) / CD_min).
 
-È il minimo che la norma chiede a un progetto nuovo. Per un velivolo che esiste vale il manuale di volo, e il suo valore si scrive nell'ingresso. È una velocità indicata: in quota la velocità vera, quella dei diagrammi, è più grande a pari pressione dinamica, e la conversione è automatica. La picchiata verticale segnata nell'odografa è un'altra velocità: quella a cui la resistenza equilibra il peso, senza riguardo per la struttura.
+È il minimo che la norma chiede a un progetto nuovo. Per un velivolo che esiste vale il manuale di volo: il suo valore si scrive nell'ingresso. È una velocità indicata: in quota la velocità vera, quella dei diagrammi, è più grande a pari pressione dinamica; la conversione è automatica. La picchiata verticale segnata nell'odografa è un'altra velocità: quella a cui la resistenza equilibra il peso, senza riguardo per la struttura.
 
-**Le raffiche nel V-n.** La linea che si aggiunge all'inviluppo di manovra è quella delle raffiche di progetto della CS-22, Amendment 3: 15 m/s verso l'alto e verso il basso alla velocità VB, 7,5 m/s alla VD. VB è presa uguale alla velocità di manovra, il minimo ammesso, e VD a VNE / 0,9.
+**Le raffiche nel V-n.** La linea che si aggiunge all'inviluppo di manovra è quella delle raffiche di progetto della CS-22, Amendment 3: 15 m/s verso l'alto e verso il basso alla velocità VB, 7,5 m/s alla VD. VB è presa uguale alla velocità di manovra (il minimo ammesso) e VD a VNE / 0,9.
 
 n = 1 ± k ρ0 U V a / (2 W/S)
 
@@ -1245,7 +1250,7 @@ U è la raffica, V la velocità equivalente, a la pendenza della portanza per ra
 
 Queste sono le raffiche della norma, sempre uguali. La raffica scelta in `Earth Frame` cambia invece il punto di lavoro, senza il fattore k: per questo a parità di velocità dà un carico più grande. Il punto si disegna alla velocità di volo, come le raffiche della norma; CL, resistenza e n sono quelli del primo istante, calcolati con la velocità dell'aria, che si legge passando il mouse sul punto. Quell'istante non è una planata stabile: odografa ed equilibratore mostrano la planata ad ali livellate alla velocità di volo, se esiste. Se prima della raffica si virava, la discesa vera era più grande.
 
-**I casi di carico.** I vertici degli inviluppi di progetto sono le condizioni che la struttura deve reggere. Quelli di manovra arrivano a VD = VNE / 0,9, oltre il lato VNE disegnato nel diagramma. `Load Cases` li dà a `Wing Loads`, senza filo: quattro manovre (richiamata a VA e a VD, affondata a VG e a VD) e quattro raffiche (in su e in giù, a VB e a VD). VG è la velocità a cui il volo rovescio arriva a `Load Limit -` senza stallare; se `CL min` è vuoto si usa −0,8, come ammette la CS 22.331. `Load Limit +` e `Load Limit -` si scrivono solo qui, e valgono per tutta la definizione. Per la categoria acrobatica la norma chiede almeno +7 e −5: se il primo c'è e il secondo no, compare un avviso.
+**I casi di carico.** I vertici degli inviluppi di progetto sono le condizioni che la struttura deve reggere. Quelli di manovra arrivano a VD = VNE / 0,9, oltre il lato VNE disegnato nel diagramma. `Load Cases` li dà a `Wing Loads`, senza filo: quattro manovre (richiamata a VA e a VD, affondata a VG e a VD) e quattro raffiche (in su e in giù, a VB e a VD). VG è la velocità a cui il volo rovescio arriva a `Load Limit -` senza stallare; se `CL min` è vuoto si usa −0,8, come ammette la CS 22.331. `Load Limit +` e `Load Limit -` si scrivono solo qui e valgono per tutta la definizione. Per la categoria acrobatica la norma chiede almeno +7 e −5: se il primo c'è e il secondo no, compare un avviso.
 
 **Ingressi**
 
@@ -1282,7 +1287,7 @@ Queste sono le raffiche della norma, sempre uguali. La raffica scelta in `Earth 
 
 ### Flight Attitudes
 
-**A cosa serve.** Trova assetto e comandi per volare in equilibrio in planata diritta, virata o scivolata, e li scrive negli slider alla pressione di `Apply`.
+**A cosa serve.** Trova assetto e comandi per volare in equilibrio in planata diritta, virata o scivolata e li scrive negli slider alla pressione di `Apply`.
 
 **Quale assetto.** Lo dicono i comandi delle terne, gli stessi che orientano il velivolo: `Beta` di `Wind Frame` e `Roll` di `Earth Frame`.
 
@@ -1292,9 +1297,9 @@ Queste sono le raffiche della norma, sempre uguali. La raffica scelta in `Earth 
 | 0 | diverso da 0 | virata coordinata con quel rollio |
 | diversa da 0 | qualunque | scivolata rettilinea con quella derapata; il rollio lo trova l'equilibrio |
 
-La ricerca non muove niente: l'assetto trovato si legge nelle uscite, e il velivolo cambia solo quando `Apply` scrive i valori negli slider.
+La ricerca non muove niente: l'assetto trovato si legge nelle uscite; il velivolo cambia solo quando `Apply` scrive i valori negli slider.
 
-**Come calcola.** Cerca incidenza, beccheggio, alettone, equilibratore e timone che annullano i momenti, compreso quello d'inerzia in virata, e il residuo R + W − m ω × V. In planata e virata resta una piccola forza laterale; in scivolata la annulla il rollio, che diventa un'incognita. Risolve con le derivate di VSPAERO, ricalcola nel punto trovato e ripete finché non si sposta più: di solito bastano da due a quattro calcoli. Le parti di ogni calcolo girano insieme e i risultati restano salvati: riaprendo il file la ricerca li rilegge, se nulla è cambiato. In scivolata le pendenze con l'incidenza e con i comandi si misurano con passi veri, 1 grado di incidenza e 2 di ogni comando: quelle di VSPAERO, fatte con un decimo di grado, con derapata possono avere perfino il segno sbagliato. Se l'equilibrio non c'è, il messaggio dice quale angolo o comando servirebbe. I risultati di VSPAERO oscillano di qualche decimo di grado: se dopo cinque calcoli le stime restano entro 0,3° dalla loro media, vale la media, e `Summary` lo dice. La resistenza è quella delle strisce, la stessa di `VSPAERO Span Load` e `VSPAERO Polar`; quella della fusoliera non c'è. `Apply` cerca gli slider **per nome**, senza fili. La fusoliera deve essere la stessa di `VSPAERO Span Load`: altrimenti i due equilibri non coincidono.
+**Come calcola.** Cerca incidenza, beccheggio, alettone, equilibratore e timone che annullano i momenti, compreso quello d'inerzia in virata e il residuo R + W − m ω × V. In planata e virata resta una piccola forza laterale; in scivolata la annulla il rollio, che diventa un'incognita. Risolve con le derivate di VSPAERO, ricalcola nel punto trovato e ripete finché non si sposta più: di solito bastano da due a quattro calcoli. Le parti di ogni calcolo girano insieme e i risultati restano salvati: riaprendo il file la ricerca li rilegge, se nulla è cambiato. In scivolata le pendenze con l'incidenza e con i comandi si misurano con passi veri, 1 grado di incidenza e 2 di ogni comando: quelle di VSPAERO, fatte con un decimo di grado, con derapata possono avere perfino il segno sbagliato. Se l'equilibrio non c'è, il messaggio dice quale angolo o comando servirebbe. I risultati di VSPAERO oscillano di qualche decimo di grado: se dopo cinque calcoli le stime restano entro 0,3° dalla loro media, vale la media: `Summary` lo dice. La resistenza è quella delle strisce, la stessa di `VSPAERO Span Load` e `VSPAERO Polar`; quella della fusoliera non c'è. `Apply` cerca gli slider **per nome**, senza fili. La fusoliera deve essere la stessa di `VSPAERO Span Load`: altrimenti i due equilibri non coincidono.
 
 **Ingressi**
 
@@ -1311,7 +1316,7 @@ La ricerca non muove niente: l'assetto trovato si legge nelle uscite, e il veliv
 | `Airfoil Polars` | Facoltativo: l'uscita Polars di Airfoil Polar, per tutti i profili del velivolo. La resistenza di profilo di ogni striscia di VSPAERO diventa quella di XFOIL, alla portanza e al Reynolds della striscia; la portanza non cambia. VSPAERO da solo usa una formula turbolenta uguale per tutti i profili. I Reynolds in Airfoil Polar devono andare da quello della corda di estremità più piccola a quello della corda alla radice. | *facoltativo* |
 | `Fuselage` | Facoltativa: uscita Fuselage di Fuselage, la stessa data a VSPAERO Span Load. Il suo momento cambia l'equilibratore e il timone che tengono il velivolo in equilibrio. | *facoltativo* |
 | `Earth Frame` | Uscita Frame di Earth Frame: il suo Roll è il rollio della virata da trovare. Senza filo si trova da sola. | **serve** |
-| `Air Motion` | Moto dell'aria di Earth Frame, trovato senza filo. Con `Gust` acceso l'assetto è quello del volo prima della raffica, e `Apply` aspetta che `Gust` sia spento. | *facoltativo* |
+| `Air Motion` | Moto dell'aria di Earth Frame, trovato senza filo. Con `Gust` acceso l'assetto è quello del volo prima della raffica: `Apply` aspetta che `Gust` sia spento. | *facoltativo* |
 
 **Uscite**
 
@@ -1363,13 +1368,13 @@ I legni massicci della libreria non hanno `Shear Modulus`: in quei casi va scrit
 | `Density` | Densità in kg/m3. |
 | `Young Modulus` | Modulo di Young in GPa; vuoto se non si conosce. |
 | `Shear Modulus` | Modulo di taglio in GPa; vuoto se non si conosce. |
-| `Properties` | Tutti i valori con le unità, e la fonte. Valori medi per il progetto preliminare, non ammissibili di calcolo. |
+| `Properties` | Tutti i valori con le unità e la fonte. Valori medi per il progetto preliminare, non ammissibili di calcolo. |
 
 ### Cockpit
 
 **A cosa serve.** Costruisce il guscio interno dell'abitacolo: la vasca che accoglie i piloti, con sedili, barra, leva dei diruttori e cruscotti. Nel velivolo si incolla alle ordinate e, lungo il bordo della capottina, al guscio esterno.
 
-**Come calcola.** La vasca va dai pedali del primo pilota allo schienale dell'ultimo. In ogni sezione segue la fusoliera, più in dentro di `Clearance`, lo spazio delle ordinate; negli ultimi dieci centimetri in alto si avvicina al guscio esterno. Ogni sedile segue la schiena e le cosce del suo pilota. Se sta più di 4 cm sopra il fondo della vasca, sotto c'è un gradino che lo regge e da cui esce la barra: fa parte di `Seats`, con la sua massa. Se l'attacco dell'ala sta dietro la schiena dell'ultimo pilota, vasca e sedile si fermano davanti alla sua ordinata e continuano solo sopra i longheroni. `Fittings` disegna ciò che il pilota ha intorno: la barra nella mano destra, la leva dei diruttori nella sinistra, il cruscotto del primo pilota su una colonna fra le gambe, quello di chi sta dietro sopra il poggiatesta davanti. Sono solo forme, senza massa: gli strumenti si pesano con `Part Mass`. `Summary` dà lo spazio attorno a testa, spalle e piedi, e la distanza dall'attacco dell'ala; un avviso dice chi non ci sta e come spostarlo.
+**Come calcola.** La vasca va dai pedali del primo pilota allo schienale dell'ultimo. In ogni sezione segue la fusoliera, più in dentro di `Clearance`, lo spazio delle ordinate; negli ultimi dieci centimetri in alto si avvicina al guscio esterno. Ogni sedile segue la schiena e le cosce del suo pilota. Se sta più di 4 cm sopra il fondo della vasca, sotto c'è un gradino che lo regge e da cui esce la barra: fa parte di `Seats`, con la sua massa. Se l'attacco dell'ala sta dietro la schiena dell'ultimo pilota, vasca e sedile si fermano davanti alla sua ordinata e continuano solo sopra i longheroni. `Fittings` disegna ciò che il pilota ha intorno: la barra nella mano destra, la leva dei diruttori nella sinistra, il cruscotto del primo pilota su una colonna fra le gambe, quello di chi sta dietro sopra il poggiatesta davanti. Sono solo forme, senza massa: gli strumenti si pesano con `Part Mass`. `Summary` dà lo spazio attorno a testa, spalle e piedi e la distanza dall'attacco dell'ala; un avviso dice chi non ci sta e come spostarlo.
 
 **Ingressi**
 
@@ -1391,7 +1396,7 @@ I legni massicci della libreria non hanno `Shear Modulus`: in quei casi va scrit
 | `Shell` | La vasca, un solido chiuso. |
 | `Seats` | Un sedile per ogni pilota, con il gradino che lo regge quando sta alto sul fondo; solidi chiusi. |
 | `Elements` | Massa e baricentro di vasca e sedili. |
-| `Summary` | Masse, e spazio attorno alla testa e alle spalle di ogni pilota. |
+| `Summary` | Masse e spazio attorno alla testa e alle spalle di ogni pilota. |
 | `Fittings` | Barra e leva dei diruttori nelle mani di ogni pilota, cruscotti, poggiatesta con il tubo di traverso. Seguono i sedili. Solo forme: la loro massa non e contata, si aggiunge con Part Mass. |
 
 ### Part Mass
@@ -1422,9 +1427,9 @@ I legni massicci della libreria non hanno `Shear Modulus`: in quei casi va scrit
 
 **A cosa serve.** Dà massa e baricentro del velivolo intero. Basta metterlo sul canvas: raccoglie senza fili ogni parte che ha una massa.
 
-**Come calcola.** È la media dei baricentri pesata con le masse, r = Σ m r / Σ m. Prima dà il baricentro di ogni parte (ala, struttura della fusoliera, capottina, ogni pilota, ogni `Part Mass`), poi quello complessivo. Una parte che per calcolarsi usa questo stesso baricentro resta fuori, e un avviso lo dice.
+**Come calcola.** È la media dei baricentri pesata con le masse, r = Σ m r / Σ m. Prima dà il baricentro di ogni parte (ala, struttura della fusoliera, capottina, ogni pilota, ogni `Part Mass`), poi quello complessivo. Una parte che per calcolarsi usa questo stesso baricentro resta fuori: un avviso lo dice.
 
-Se la massa e il baricentro del velivolo vuoto si conoscono, da una pesata o dal manuale, si scrivono in `Empty Mass` ed `Empty CG`: prendono il posto di tutte le parti disegnate, e i piloti si sommano a parte.
+Se la massa e il baricentro del velivolo vuoto si conoscono, da una pesata o dal manuale, si scrivono in `Empty Mass` ed `Empty CG`: prendono il posto di tutte le parti disegnate; i piloti si sommano a parte.
 
 `Weights` disegna i pesi come frecce, tutte alla stessa scala: quello totale dal baricentro complessivo, quello del velivolo vuoto e quello di ogni pilota. Con gli stessi angoli `Roll` e `Pitch` di `Earth Frame` puntano verso terra anche in virata.
 
@@ -1436,7 +1441,7 @@ Per vedere come cambia il volo con un pilota solo, `CG` e `Mass` vanno collegati
 
 | Ingresso | Cosa vuole | Predefinito |
 |---|---|---|
-| `Elements` | Non serve: le parti si trovano senza fili. Ciò che si collega qui si aggiunge, e non si conta mai due volte. | *facoltativo* |
+| `Elements` | Non serve: le parti si trovano senza fili. Ciò che si collega qui si aggiunge e non si conta mai due volte. | *facoltativo* |
 | `Symbol Size` | Diametro della sfera del velivolo intero, in metri. Il volume di ogni sfera è proporzionale alla sua massa: le parti che incidono di più si vedono subito. | 0.12 |
 | `Empty Mass` | Facoltativa: massa del velivolo vuoto, pesata o dal manuale, in kg. Con Empty CG prende il posto di tutte le parti disegnate tranne i piloti. Vuoto = somma delle parti. | *facoltativo* |
 | `Empty CG` | Facoltativo: baricentro del velivolo vuoto, in metri, assi Rhino: (0, distanza verso coda, altezza). | *facoltativo* |

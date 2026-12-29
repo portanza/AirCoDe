@@ -36,7 +36,7 @@ internal sealed record Sentito(IReadOnlyList<object> Valori, IReadOnlyList<strin
 /// Trova nel documento chi pubblica una voce e ne prende i valori, nell'ordine di calcolo giusto.
 /// </summary>
 /// <remarks>
-/// E lo stesso modo in cui Grasshopper 2 fa funzionare Shout e Listen: chi ascolta chiede il risultato alla sorgente, e se non e ancora
+/// E lo stesso modo in cui Grasshopper 2 fa funzionare Shout e Listen: chi ascolta chiede il risultato alla sorgente e se non e ancora
 /// pronto la sorgente si calcola in quel momento. Prima si controlla che la sorgente non dipenda da chi ascolta, altrimenti i due
 /// aspetterebbero per sempre.
 /// </remarks>
@@ -60,7 +60,7 @@ internal static class RicercaVoci
     /// </summary>
     /// <remarks>
     /// Grasshopper li conserva con i loro fili, ma non calcolano: le voci che pubblicherebbero, come le masse, mancano senza che nessuno lo dica.
-    /// Il suo tipo IPlaceholder non e pubblico: la proprieta si legge per nome, e AirCoDe.ProveComponenti controlla che ci sia ancora.
+    /// Il suo tipo IPlaceholder non e pubblico: la proprieta si legge per nome e AirCoDe.ProveComponenti controlla che ci sia ancora.
     /// </remarks>
     internal static List<string> NonLetti(Document documento)
         => [.. documento.Objects.ObjectsByDrawOrder(false, false)

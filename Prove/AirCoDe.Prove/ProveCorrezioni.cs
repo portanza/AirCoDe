@@ -29,7 +29,7 @@ internal static class ProveCorrezioni
     #region Derivate senza rumore
 
     /// <summary>
-    /// Si inventano derivate esatte, si sposta il caso base come fa VSPAERO, e si controlla che la pulizia ridia quelle esatte.
+    /// Si inventano derivate esatte, si sposta il caso base come fa VSPAERO e si controlla che la pulizia ridia quelle esatte.
     /// </summary>
     private static void Rumore(Esito esito)
     {
@@ -68,7 +68,7 @@ internal static class ProveCorrezioni
         DerivateStabilitaVspAero quasiNulla = DerivateStabilitaVspAero.Leggi(due)!.SenzaRumore(riferimenti, velocita, incidenza, 0.02, ["Aileron", "Rudder"]);
         esito.Verifica("derapata di 0.02 gradi: ripulite come a derapata nulla", Letta(quasiNulla, "CMm_q") == Letta(conIncidenze, "CMm_q") && Letta(quasiNulla, "CD_q") == Letta(conIncidenze, "CD_q"), "uguali");
 
-        /* Raffica in virata: la derapata prima era nulla, dopo no, e i comandi sono misurati con passi veri. Quelli non hanno rumore da togliere. */
+        /* Raffica in virata: la derapata prima era nulla, dopo no; i comandi sono misurati con passi veri. Quelli non hanno rumore da togliere. */
         double[] caso = [0.03, 0, 0.5, 0, 0.001, 0];
         string Passo(string colonna, double gradi, params double[] pendenze) => " AIRCODE;PASSO;" + colonna + ";" + string.Join(";", new[] { gradi }.Concat(caso.Zip(pendenze, (valore, pendenza) => valore + pendenza * gradi * RadiantiPerGrado)).Select(valore => FormattableString.Invariant($"{valore:R}")));
         DerivateStabilitaVspAero raffica = DerivateStabilitaVspAero.Leggi(string.Join("\n", [.. righe.Select(riga => riga.Replace("CMm_", "CMy_")),
@@ -77,11 +77,11 @@ internal static class ProveCorrezioni
             $"{Letta(raffica, "CMy_Elevator"):0.0000}, {Letta(raffica, "CMx_Elevator"):0.0000}, {Letta(raffica, "CMy_Aileron"):0.0000}");
         esito.Verifica("e Cm_q torna esatta come senza raffica", Math.Abs(Letta(raffica, "CMy_q") + 9) < 1e-6, $"{Letta(raffica, "CMy_q"):0.0000}");
 
-        /* Una semiala sola: il beccheggio dipende davvero dal rollio, e non si tocca. */
+        /* Una semiala sola: il beccheggio dipende davvero dal rollio e non si tocca. */
         DefinizioneAla ala = new("Ala", 1, 0, "p.dat", 0.25, [new TrattoAla(1, 0.9, 0, 0, 0, 0, null)], new Punto3D(0, 0, 0), 0, true, 0, []);
         DefinizioneAla deriva = ala with { Nome = "Deriva", Simmetrica = false, RotazioneXGradi = 90 }, semiala = ala with { Simmetrica = false };
         DerivateStabilitaVspAero mezza = DerivateStabilitaVspAero.Leggi(due)!.SenzaRumore(riferimenti, velocita, incidenza, 0, ["Aileron", "Rudder"], DerivateStabilitaVspAero.VelivoloSimmetrico([semiala]));
-        esito.Verifica("ala e deriva in mezzo: simmetrico; semiala sola: no, e le derivate restano", DerivateStabilitaVspAero.VelivoloSimmetrico([ala, deriva]) && !DerivateStabilitaVspAero.VelivoloSimmetrico([ala, semiala])
+        esito.Verifica("ala e deriva in mezzo: simmetrico; semiala sola: no e le derivate restano", DerivateStabilitaVspAero.VelivoloSimmetrico([ala, deriva]) && !DerivateStabilitaVspAero.VelivoloSimmetrico([ala, semiala])
             && Letta(mezza, "CMl_Alpha") == 0.02 && Letta(mezza, "CMm_p") != 0, "ok");
     }
 
@@ -103,6 +103,10 @@ internal static class ProveCorrezioni
         esito.Verifica("nei punti interni la pendenza e quella della parabola", neutri.Count == 5 && Esatto(1) && Esatto(2) && Esatto(3), $"SM a 1 grado {neutri[2].Margine:P2}");
         PolareVspAero sola = polare with { Righe = [polare.Righe[0]] };
         esito.Verifica("un punto solo: not-a-number, non zero", double.IsNaN(sola.PuntiNeutri(0)[0].Margine) && polare.PuntiNeutri(7).Count == 0, "ok");
+        /* Il pallino rosso nel disegno: fra due incidenze sta fra i loro punti neutri, oltre la polare si ferma all'estremo. */
+        double fra = polare.PuntoNeutro(2.5)!.Value.X, atteso = 0.5 * (neutri[2].X + neutri[3].X);
+        esito.Verifica("fuoco del velivolo a una incidenza qualunque: interpolato, fermo agli estremi, assente con un punto solo",
+            Math.Abs(fra - atteso) < 1e-12 && polare.PuntoNeutro(30)!.Value.X == neutri[4].X && polare.PuntoNeutro(-30)!.Value.X == neutri[0].X && sola.PuntoNeutro(0) is null, $"X_np a 2.5 gradi {fra:F3} m");
     }
 
     #endregion
@@ -230,7 +234,7 @@ internal static class ProveCorrezioni
         /* La cerniera si calcola sulla forma: con una forma sbagliata il controllo si fermava con un'eccezione invece di dire che cosa non va. */
         esito.Verifica("forma non valida con una superficie mobile in punta: si legge l'errore della forma", (spenta with { PosizioneTwist = 1.5 }).Valida() is [var errore] && errore.Contains("twist"), "1.5");
 
-        /* La regola sta nella definizione comune: vale per ogni superficie portante, simmetrica o no, e per ogni superficie mobile che entra nella punta. */
+        /* La regola sta nella definizione comune: vale per ogni superficie portante, simmetrica o no e per ogni superficie mobile che entra nella punta. */
         TrattoAla interna = new(6.75, 0.58, -2, 0.25, 0, 0, null), estremita = new(0.28, 0.18, 37.33, 0.25, 5, 0, null);
         SuperficieMobile fino = timone with { Nome = "Aileron", Tipo = TipoSuperficieMobile.Aileron, PuntaMobile = false, InizioApertura = 0.6, LarghezzaApertura = 0.4, CernieraInizio = 0.75, CernieraFine = 0.75 };
         DefinizioneAla conAlettone = new("Ala", 1.72, 1, "p.dat", 0.25, [interna, estremita], new Punto3D(2.62, 0, 0), 0, true, 0, [fino, fino with { Nome = "Flap", Tipo = TipoSuperficieMobile.Flap, InizioApertura = 0.1, LarghezzaApertura = 0.4 }]);

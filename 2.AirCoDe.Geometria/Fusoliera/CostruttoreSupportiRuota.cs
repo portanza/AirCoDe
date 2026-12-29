@@ -17,7 +17,7 @@ public sealed record AppoggiRuote(IReadOnlyList<AppoggioAttacco> Appoggi, IReadO
 public sealed record SupportoRuota(Brep Asse, IReadOnlyList<Brep> Distanziali, IReadOnlyList<Brep> Fiancate, IReadOnlyList<AppoggioAttacco> Appoggi, BoundingBox Passaggio);
 
 /// <summary>
-/// Costruisce l'appoggio di una ruota fissa: l'asse poggia su due fiancate, e le fiancate su due ordinate della fusoliera.
+/// Costruisce l'appoggio di una ruota fissa: l'asse poggia su due fiancate e le fiancate su due ordinate della fusoliera.
 /// </summary>
 /// <remarks>
 /// Input: fusoliera liscia e fusoliera con bozzo e vano (<see cref="CostruttoreRuote"/>), chiuse, in metri, terna Rhino; ruota; semiassi del
@@ -25,7 +25,7 @@ public sealed record SupportoRuota(Brep Asse, IReadOnlyList<Brep> Distanziali, I
 ///
 /// Metodo: una fiancata per lato, piana e verticale, dentro il vano, accanto al mozzo. Il suo contorno e l'inviluppo convesso del bordo attorno
 /// all'asse e dei due tratti che toccano le ordinate, una davanti e una dietro al vano, appena sopra la pancia; poi si tiene solo la parte sotto
-/// la pelle, e sotto il foro quella che ci passa. Ne viene una V: la spinta della ruota va dall'asse alle due ordinate.
+/// la pelle e sotto il foro quella che ci passa. Ne viene una V: la spinta della ruota va dall'asse alle due ordinate.
 /// L'asse puo quindi stare al bordo della carenatura, o poco sotto, come sul vero MDM-1 Fox: la fiancata esce dal foro e lo regge li.
 /// Le misure crescono con il diametro della ruota e sono di primo tentativo: non c'e ancora una verifica con i carichi di atterraggio.
 /// </remarks>
@@ -36,16 +36,16 @@ public static class CostruttoreSupportiRuota
     /// <summary>Spessore della fiancata, altezza del suo contatto con le ordinate e larghezza delle squadrette, in diametri della ruota.</summary>
     private const double Spessore = 0.010, Contatto = 0.10, Squadretta = 0.06;
 
-    /// <summary>Materiale attorno al foro dell'asse, e raggio e spessore delle sue teste, in raggi dell'asse.</summary>
+    /// <summary>Materiale attorno al foro dell'asse e raggio e spessore delle sue teste, in raggi dell'asse.</summary>
     private const double Bordo = 2.0, RaggioTesta = 1.6, SpessoreTesta = 0.4;
 
     /// <summary>Raggio esterno dei distanziali, in raggi dell'asse.</summary>
     private const double Distanziale = 1.5;
 
-    /// <summary>Distanza fra mozzo e fiancata: parte della larghezza della gomma, e minimo [m].</summary>
+    /// <summary>Distanza fra mozzo e fiancata: parte della larghezza della gomma e minimo [m].</summary>
     private const double AriaMozzo = 0.05, AriaMozzoMinima = 0.003;
 
-    /// <summary>Aria attorno al passaggio, fra vano e ordinate, e fra la fiancata e la superficie esterna o il bordo del foro [m].</summary>
+    /// <summary>Aria attorno al passaggio, fra vano e ordinate e fra la fiancata e la superficie esterna o il bordo del foro [m].</summary>
     private const double Luce = 0.001, LuceOrdinate = 0.005, SottoLaPelle = 0.002;
 
     private const double Tolleranza = 1e-5;
@@ -85,7 +85,7 @@ public static class CostruttoreSupportiRuota
         double mezzoForo = MezzoPassaggio(ruota, foro);
         if (!PassaDalForo(ruota, foro))
         {
-            diagnostica.Avviso(ruota.Nome, "Il foro della carenatura e troppo stretto per le fiancate che reggono l'asse, e la ruota resta senza appoggio. Diminuisci Exposed.");
+            diagnostica.Avviso(ruota.Nome, "Il foro della carenatura e troppo stretto per le fiancate che reggono l'asse: la ruota resta senza appoggio. Diminuisci Exposed.");
             return null;
         }
         Curve? contorno = Contorno(corpo, esterno, ruota, mezzoForo - SottoLaPelle,
@@ -110,7 +110,7 @@ public static class CostruttoreSupportiRuota
             ? SolidiElementari.Tubo(new Line(ruota.Asse + Vector3d.XAxis * mozzo, ruota.Asse + Vector3d.XAxis * interno), Distanziale * raggio, raggio, Tolleranza) : null;
         if (fiancata is null || asse is null || squadrette.Any(pezzo => pezzo is null))
         {
-            diagnostica.Avviso(ruota.Nome, "Le fiancate che reggono la ruota non si costruiscono, e l'asse resta senza appoggio: cambia di poco Exposed o Fairing Size.");
+            diagnostica.Avviso(ruota.Nome, "Le fiancate che reggono la ruota non si costruiscono e l'asse resta senza appoggio: cambia di poco Exposed o Fairing Size.");
             return null;
         }
         BoundingBox posto = fiancata.GetBoundingBox(true);

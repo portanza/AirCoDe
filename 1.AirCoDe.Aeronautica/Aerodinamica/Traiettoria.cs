@@ -37,7 +37,7 @@ public sealed record Traiettoria(Vettore3D Velocita, Vettore3D Basso, double Vel
     /// </remarks>
     public static Traiettoria? DaAssetto(Vettore3D giuCorpo, CondizioneVolo condizione)
     {
-        double rollioGradi = Math.Abs(Math.Atan2(giuCorpo.Y, giuCorpo.Z)) * 180.0 / Math.PI;
+        double rollioGradi = Math.Abs(VirataStazionaria.RollioGradi(giuCorpo));
         if (Math.Abs(condizione.DerapataGradi) >= DerapataNullaGradi || rollioGradi < VirataStazionaria.RollioMinimoGradi)
             return new Traiettoria(condizione.VelocitaCorpo, giuCorpo, 0.0);
         return VirataStazionaria.DaAssetto(giuCorpo, condizione.VelocitaCorpo) is { } virata
@@ -56,11 +56,42 @@ public sealed record Traiettoria(Vettore3D Velocita, Vettore3D Basso, double Vel
             return (Velocita + Vento) * tempo;
 
         Vettore3D verticale = Basso * (1.0 / Basso.Modulo);
-        double discesa = Velocita.X * verticale.X + Velocita.Y * verticale.Y + Velocita.Z * verticale.Z;
+        double discesa = Velocita.Scalare(verticale);
         Vettore3D orizzontale = Velocita - verticale * discesa;
         return verticale * (discesa * tempo) + orizzontale * (Math.Sin(angolo) / VelocitaAngolare)
             + verticale.Vettoriale(orizzontale) * ((1.0 - Math.Cos(angolo)) / VelocitaAngolare) + Vento * tempo;
     }
 
     #endregion
+
+    #region Cerchio osculatore
+
+    /// <summary>
+    /// Il cerchio che segue meglio la traiettoria nella posizione attuale del baricentro; null se la strada e una retta.
+    /// </summary>
+    /// <remarks>
+    /// Siano V la velocita rispetto al suolo (Vento compreso) e a = Omega k x Vo l'accelerazione: solo la parte di a perpendicolare a V, a_n, curva la strada.
+    /// Il raggio e V^2 / |a_n| e il centro sta dal lato di a_n. In aria ferma a e tutta perpendicolare a V e il raggio e V^2 / (Omega |Vo|): scendendo e un
+    /// po' piu grande di quello dell'elica, |Vo| / Omega, visto dall'alto. Vento costante: non cambia a, ma cambia V, quindi il raggio.
+    /// </remarks>
+    public CerchioOsculatore? Osculatore()
+    {
+        Vettore3D verticale = Basso * (1.0 / Basso.Modulo), alSuolo = Velocita + Vento;
+        double velocita = alSuolo.Modulo;
+        if (!(velocita > 1e-6))
+            return null;
+        Vettore3D tangente = alSuolo * (1.0 / velocita), accelerazione = verticale.Vettoriale(Velocita) * VelocitaAngolare;
+        Vettore3D normale = accelerazione - tangente * accelerazione.Scalare(tangente);
+        /* Sotto un milionesimo di m/s2 la strada e diritta: il raggio supererebbe ogni disegno. */
+        if (!(normale.Modulo > 1e-6))
+            return null;
+        double raggio = velocita * velocita / normale.Modulo;
+        return new CerchioOsculatore(normale * (raggio / normale.Modulo), tangente, raggio);
+    }
+
+    #endregion
 }
+
+/// <summary>Cerchio osculatore di una traiettoria: centro visto dal baricentro [m], versore della velocita rispetto al suolo, raggio [m].</summary>
+/// <remarks>Stessa terna della traiettoria. Il piano e quello di centro e tangente.</remarks>
+public readonly record struct CerchioOsculatore(Vettore3D Centro, Vettore3D Tangente, double Raggio);

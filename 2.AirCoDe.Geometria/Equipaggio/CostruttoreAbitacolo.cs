@@ -26,7 +26,7 @@ public sealed record Abitacolo(PezzoStrutturale Guscio, IReadOnlyList<PezzoStrut
 /// </remarks>
 public static class CostruttoreAbitacolo
 {
-    /// <summary>Distanza dal guscio esterno lungo il bordo, e altezza della fascia in cui la vasca ci arriva [m].</summary>
+    /// <summary>Distanza dal guscio esterno lungo il bordo e altezza della fascia in cui la vasca ci arriva [m].</summary>
     private const double DistanzaBordo = 0.003, AltezzaBordo = 0.10;
 
     #region Costruzione
@@ -266,7 +266,7 @@ public static class CostruttoreAbitacolo
     /// <summary>
     /// Il gradino che regge il sedile: quota del suo piano, inizio davanti alla barra, fine sotto le anche; null se il sedile sta gia sul fondo.
     /// </summary>
-    /// <remarks>Come negli alianti veri: un piano su cui poggia il sedile e da cui esce la barra; davanti scende, e ai lati della barra passano le gambe.</remarks>
+    /// <remarks>Come negli alianti veri: un piano su cui poggia il sedile e da cui esce la barra; davanti scende e ai lati della barra passano le gambe.</remarks>
     private static (double Quota, double Davanti, double Dietro)? Gradino(Brep corpo, PostoPilota posto, double rientro, double spessore, double tolleranza, IDiagnostica diagnostica)
     {
         Point3d sotto = PuntiSedile(posto, 0.004 + spessore).MinBy(punto => punto.Z);

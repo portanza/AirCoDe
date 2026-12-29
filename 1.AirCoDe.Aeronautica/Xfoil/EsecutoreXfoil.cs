@@ -8,7 +8,7 @@ namespace AirCoDe.Aeronautica.Xfoil;
 /// <remarks>
 /// Polari: una per Reynolds riuscito, nell'ordine chiesto. Testi: i file scritti da XFOIL, da conservare. Diario: cosa e
 /// successo. Errore: null se c'e almeno una polare. Completo: vero se tutti i Reynolds sono arrivati in fondo; una serie
-/// di incidenze che XFOIL lascia a meta bloccandosi e finita li, come quando non converge, e il diario lo dice.
+/// di incidenze che XFOIL lascia a meta bloccandosi e finita li, come quando non converge: il diario lo dice.
 /// </remarks>
 public sealed record EsitoPolariProfilo(
     IReadOnlyList<PolareProfilo> Polari, IReadOnlyList<string> Testi, IReadOnlyList<string> Diario, string? Errore, bool Completo);

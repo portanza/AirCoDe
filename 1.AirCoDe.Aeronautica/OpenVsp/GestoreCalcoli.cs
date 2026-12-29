@@ -227,7 +227,7 @@ public sealed class GestoreCalcoli<T>(Func<T, bool> riuscito, bool ripeti = fals
     #region Arresto dei calcoli
 
     /// <summary>
-    /// Ferma il calcolo in corso e gli altri casi del giro, e dimentica la richiesta; la memoria resta.
+    /// Ferma il calcolo in corso e gli altri casi del giro e dimentica la richiesta; la memoria resta.
     /// </summary>
     public void Ferma()
     {

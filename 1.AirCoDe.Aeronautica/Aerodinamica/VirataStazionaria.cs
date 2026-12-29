@@ -37,6 +37,9 @@ public sealed record VirataStazionaria(double VelocitaAngolare, double RollioRad
     /// <summary>Oltre questo rollio, in gradi, la virata coordinata non si calcola (n = 5.8 a 80 gradi).</summary>
     public const double RollioMassimoGradi = 80.0;
 
+    /// <summary>Rollio [gradi] dalla verticale verso il basso in assi corpo: positivo con l'ala destra in basso.</summary>
+    public static double RollioGradi(Vettore3D giuCorpo) => Math.Atan2(giuCorpo.Y, giuCorpo.Z) * 180.0 / Math.PI;
+
     /// <summary>
     /// Virata coordinata che corrisponde a un assetto: il rollio decide la velocita angolare.
     /// </summary>

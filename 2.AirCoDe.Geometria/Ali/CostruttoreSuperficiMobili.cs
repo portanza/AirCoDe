@@ -7,7 +7,7 @@ using Rhino.Geometry;
 namespace AirCoDe.Geometria.Ali;
 
 /// <summary>
-/// Una superficie mobile costruita: la parte che si muove, gia deflessa, e la sua cerniera.
+/// Una superficie mobile costruita: la parte che si muove (gia deflessa) e la sua cerniera.
 /// </summary>
 /// <remarks>Una voce per semiala: l'ala simmetrica ne ha due per ogni superficie mobile.</remarks>
 public sealed record SuperficieMobileCostruita(SuperficieMobile Mobile, bool Destra, Brep Parte, Line Cerniera, double DeflessioneGradi);
@@ -34,7 +34,7 @@ public sealed record AlaConSuperficiMobili(IReadOnlyList<Brep> Fissa, IReadOnlyL
 ///    I fianchi, come il naso, sono superfici di rotazione attorno alla cerniera (<see cref="FraFianchi"/>): fra parte
 ///    mobile e parte fissa resta la stessa luce a ogni deflessione, anche con la cerniera a freccia.
 ///    Con la compensazione a corno (<see cref="SuperficieMobile.HaCorno"/>) si muove anche tutta l'estremita: al taglio si aggiunge un
-///    solido di rotazione attorno alla cerniera (<see cref="ConCorno"/>), e anche li la luce resta la stessa a ogni deflessione;
+///    solido di rotazione attorno alla cerniera (<see cref="ConCorno"/>) e anche li la luce resta la stessa a ogni deflessione;
 ///    Le due meta che si muovono insieme e partono dal piano di simmetria (equilibratore) sono un pezzo solo:
 ///    arrivano al piano e fra loro resta la fessura, dal bordo d'uscita fino alla profondita data;
 /// 4. la parte mobile ruota della deflessione attorno all'asse di cerniera.
@@ -204,7 +204,7 @@ public static partial class CostruttoreSuperficiMobili
             alto);
     }
 
-    /// <summary>Tratto in cui cade la frazione eta della semiapertura, e frazione dentro il tratto.</summary>
+    /// <summary>Tratto in cui cade la frazione eta della semiapertura e frazione dentro il tratto.</summary>
     private static (int Tratto, double T) TrattoA(DefinizioneAla ala, double eta)
     {
         double resto = Math.Clamp(eta, 0.0, 1.0) * ala.Tratti.Sum(tratto => tratto.Apertura);
@@ -305,7 +305,7 @@ public static partial class CostruttoreSuperficiMobili
             diagnostica?.Avviso("Control Surfaces", $"{mobile.Nome}: la cerniera cambia direzione al piano di simmetria, quindi le due meta unite, a questa deflessione, si scostano o si sovrappongono al centro fino a {uscita * 1000.0:0.0} mm. Con una cerniera diritta da un'estremita all'altra non succede.");
 
         /* Quadrilatero del blocco in una stazione: dalla cerniera, verso l'alto e il basso di una
-           corda, e verso poppa fino a mezza corda oltre il bordo d'uscita. La mezza corda e quella piu grande delle due
+           corda e verso poppa fino a mezza corda oltre il bordo d'uscita. La mezza corda e quella piu grande delle due
            stazioni: fra le due il bordo d'uscita puo sporgere, con piu tratti o con la punta raccordata. */
         double oltreBordo = 0.5 * Math.Max(inizio.Corda, fine.Corda);
         Point3d[] Quadrilatero(Stazione stazione, Point3d puntoCerniera, Vector3d versoDietro, Vector3d spinta)
@@ -497,7 +497,7 @@ public static partial class CostruttoreSuperficiMobili
     /// <summary>Il fianco di una superficie mobile: superficie di rotazione attorno alla cerniera.</summary>
     /// <remarks>
     /// Distanza lungo la cerniera a cui sta il fianco, in funzione del raggio dalla cerniera: Pendenza x max(raggio, RaggioDisco).
-    /// Vicino alla cerniera, dove c'e il naso, e un disco normale all'asse; oltre e un cono che sulla corda sta nel
+    /// Vicino alla cerniera (dove c'e il naso) e un disco normale all'asse; oltre e un cono che sulla corda sta nel
     /// piano della centina che lo chiude (<see cref="PianoFianco"/>). Con la cerniera perpendicolare alla centina la pendenza e zero: un disco solo.
     /// </remarks>
     private sealed record Fianco(double Pendenza, double RaggioDisco)
@@ -507,7 +507,7 @@ public static partial class CostruttoreSuperficiMobili
     }
 
     /// <summary>
-    /// Il piano della centina che passa per un capo della cerniera, e la sua traccia sul piano della corda, verso poppa.
+    /// Il piano della centina che passa per un capo della cerniera e la sua traccia sul piano della corda, verso poppa.
     /// </summary>
     /// <remarks>
     /// La traccia sta nel piano della centina e in quello di corda e cerniera: t = (n . asse) corda - (n . corda) asse, con n la normale della
@@ -681,7 +681,7 @@ public static partial class CostruttoreSuperficiMobili
     /// Un raggio minore del mezzo spessore lascia un gradino verticale fra il naso e il rivestimento.
     /// Il mezzo spessore si misura in piu punti lungo la cerniera; il raggio varia in modo lineare e
     /// supera ovunque del 5% quello misurato: cosi il cono attraversa il rivestimento con un angolo
-    /// netto, invece di esserne tangente (le booleane sulle tangenze non sono affidabili), e la parte
+    /// netto, invece di esserne tangente (le booleane sulle tangenze non sono affidabili) e la parte
     /// mobile ruota di circa 35 gradi prima che il suo rivestimento tocchi il labbro dell'incavo.
     /// La parte oltre il rivestimento non esiste: la parte mobile e l'intersezione con l'ala.
     /// Ingrandimento: quanto il raggio e cresciuto perche l'ala non e diritta lungo la cerniera (1 = diritta).
@@ -760,7 +760,7 @@ public static partial class CostruttoreSuperficiMobili
     /// </summary>
     /// <remarks>
     /// Differenza e intersezione si provano ciascuna con le tolleranze date, nell'ordine. Un risultato vale se sono
-    /// tutti solidi chiusi e se i volumi tornano: la parte mobile non supera cio che manca alla parte fissa, e ne e piu della meta (il resto e la luce).
+    /// tutti solidi chiusi e se i volumi tornano: la parte mobile non supera cio che manca alla parte fissa e ne e piu della meta (il resto e la luce).
     /// </remarks>
     private static bool Ritaglia(List<Brep> solidi, Taglio taglio, double[] tolleranze, double deflessioneGradi, out Brep? parte, out double angoloGradi)
     {

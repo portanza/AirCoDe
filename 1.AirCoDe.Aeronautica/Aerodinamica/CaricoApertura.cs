@@ -36,20 +36,8 @@ public static class CaricoApertura
     /// </remarks>
     public static StazioneAla Stazione(IReadOnlyList<SezioneAla> sezioni, double y)
     {
-        double ySemiala = Math.Abs(y);
-
-        int ultimo = sezioni.Count - 2;
-        int tratto = 0;
-        while (tratto < ultimo && ySemiala > sezioni[tratto + 1].BordoEntrata.Y)
-            tratto++;
-
-        SezioneAla interna = sezioni[tratto];
-        SezioneAla esterna = sezioni[tratto + 1];
-
-        double larghezza = esterna.BordoEntrata.Y - interna.BordoEntrata.Y;
-        double frazione = larghezza > CostantiNumeriche.TolleranzaGeometrica
-            ? Math.Clamp((ySemiala - interna.BordoEntrata.Y) / larghezza, 0.0, 1.0)
-            : 0.0;
+        (int tratto, double frazione) = Interpolazione.Tratto(sezioni, static sezione => sezione.BordoEntrata.Y, Math.Abs(y));
+        SezioneAla interna = sezioni[tratto], esterna = sezioni[tratto + 1];
 
         Punto3D fuocoInterno = interna.BordoEntrata.Trasla(interna.DirezioneCorda, 0.25 * interna.Corda);
         Punto3D fuocoEsterno = esterna.BordoEntrata.Trasla(esterna.DirezioneCorda, 0.25 * esterna.Corda);
@@ -73,9 +61,7 @@ public static class CaricoApertura
     /// <remarks>Input: sezioni della semiala destra, Y (negativa = semiala sinistra). Output: 1 senza diedro.</remarks>
     public static double CosenoDiedro(IReadOnlyList<SezioneAla> sezioni, double y)
     {
-        int tratto = 0;
-        while (tratto < sezioni.Count - 2 && Math.Abs(y) > sezioni[tratto + 1].BordoEntrata.Y)
-            tratto++;
+        int tratto = Interpolazione.Tratto(sezioni, static sezione => sezione.BordoEntrata.Y, Math.Abs(y)).Tratto;
 
         /* A c/4, come Stazione: il twist sposta poco il punto e non si scambia per diedro. */
         Punto3D interno = sezioni[tratto].BordoEntrata.Trasla(sezioni[tratto].DirezioneCorda, 0.25 * sezioni[tratto].Corda);

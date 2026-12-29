@@ -61,7 +61,7 @@ public sealed record RichiestaPolareProfilo(
     /// Il profilo come file "labeled" di XFOIL: nome, poi i punti da bordo d'uscita a bordo d'uscita passando dal dorso.
     /// </summary>
     /// <remarks>
-    /// Il nome comincia con "ACD": XFOIL prende per coordinate un nome fatto di due numeri, e alcune versioni inciampano
+    /// Il nome comincia con "ACD": XFOIL prende per coordinate un nome fatto di due numeri e alcune versioni inciampano
     /// su T e F iniziali. I punti doppi (bordo d'entrata comune ai due lati) farebbero un pannello di lunghezza zero.
     /// </remarks>
     public string FileProfilo()
@@ -79,7 +79,7 @@ public sealed record RichiestaPolareProfilo(
     #region Comandi
 
     /// <summary>
-    /// Serie di incidenze in cui si divide la polare: dalla piu vicina a zero in su, e poi in giu. Ognuna e un lancio di
+    /// Serie di incidenze in cui si divide la polare: dalla piu vicina a zero in su e poi in giu. Ognuna e un lancio di
     /// XFOIL a parte: se una si blocca oltre lo stallo l'altra non si perde.
     /// </summary>
     public int NumeroSerie => Partenza > 0 ? 2 : 1;
@@ -99,7 +99,7 @@ public sealed record RichiestaPolareProfilo(
     /// PLOP, G: spegne la finestra dei grafici. PACC: ogni punto convergente va subito nel file, quindi si salva
     /// anche se XFOIL si ferma prima della fine.
     /// Le incidenze partono da quella piu vicina a zero e vanno verso i due estremi: ogni punto comincia dallo strato
-    /// limite del precedente, e partendo da uno stallo XFOIL non converge. Dopo 4 punti non convergenti di fila XFOIL
+    /// limite del precedente e partendo da uno stallo XFOIL non converge. Dopo 4 punti non convergenti di fila XFOIL
     /// smette da solo.
     /// </remarks>
     public string Comandi(double reynolds, string fileProfilo, string filePolare, int serie)

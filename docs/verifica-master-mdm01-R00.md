@@ -14,7 +14,7 @@ Una precisazione sulle pagine del FM. Il paragrafo § 1.4 comincia a pag. 1.2 (P
 
 | Foglio | Cella | Valore attuale | Valore nuovo (sintesi) | Motivo | Fonte |
 |---|---|---|---|---|---|
-| 06_FUSOLIERA | E5:E13 | x/L divisa per '02_PARAMETRI'!F16…F24 | stessa formula divisa per '02_PARAMETRI'!$F$15 | Il riferimento è scorso di una riga per stazione: E5 divide per la MTOW, E10 per la MSC, e così via. Il significato di F15 resta una voce B (B4). | formula errata |
+| 06_FUSOLIERA | E5:E13 | x/L divisa per '02_PARAMETRI'!F16…F24 | stessa formula divisa per '02_PARAMETRI'!$F$15 | Il riferimento è scorso di una riga per stazione: E5 divide per la MTOW, E10 per la MSC; lo stesso accade nelle altre. Il significato di F15 resta una voce B (B4). | formula errata |
 | 06_FUSOLIERA | P4 | nota del K 8 B: 7000 mm, 600 mm, 1460 mm, Stahlrohrgerüst (traliccio in tubi d'acciaio), Kufe (pattino) | "nessuna sezione di fusoliera quotata" + struttura MDM | È un residuo del K 8 B. Il Fox è una monoscocca a sandwich con deriva integrata e carrello fisso carenato. | FM § 1.4 pag. 1.3 (PDF p.7); FM § 1.5 (PDF p.9); WH Seite 7 |
 | 04_SUPERFICI_PORTANTI | Q4 | "corda 1300 mm alla mezzeria" | corda 1308 mm | 1300 mm è la corda del K 8 B. Il FM non dice dove si trova la corda di radice (vedi B2). | FM pag. 1.4 (PDF p.8); WH Seite 6 |
 | 04 | Q6 | "corda 900 mm a 4500 mm… pannello esterno 3000 mm" | testo standard di stazione libera, uguale a Q5 e Q7 | K 8 B: 4500 + 3000 = 7500 mm di semiapertura | FM pag. 1.4: Span 14.00 m |
@@ -131,7 +131,7 @@ Note per chi applica:
 **B8. Baricentro (02 F18).**
 - La fonte dà intervalli in mm dal DP: in volo 213-379, a vuoto 620-645.
 - Opzioni: due righe MASS.CG.FWD e MASS.CG.AFT (0,213 e 0,379 m), oppure un caso di carico scelto.
-- Raccomandazione: due righe, e origine GEO = DP sul piano di simmetria. Così la traslazione in X è nulla. 13 G7 va portato da mm a m.
+- Raccomandazione: due righe e origine GEO = DP sul piano di simmetria. Così la traslazione in X è nulla. 13 G7 va portato da mm a m.
 - Resta da fissare la quota Z dell'origine: le fonti non la danno.
 
 **B9. Terne (13_RIFERIMENTI).** GEO (+X poppa, +Y destra) non coincide con le terne usate nel codice (docs §5.7). VSP è "Da verificare" e BODY ha +Z in basso. Va scelta una convenzione unica e scritta la trasformazione.
@@ -140,7 +140,7 @@ Note per chi applica:
 
 **B11. Residui del K 8 B non correggibili con certezza.**
 - **14_REVISIONI R08-R10** (righe 6-8): raccomando di toglierle e di correggere C9 in "dal master generico R07".
-- **12_FONTI A10 SRC.RILIEVO.RHINO:** F10 "AirCoDe/3dm" contiene velivolo.3dm del 24 agosto, cioè il modello del K 8 B. Va aggiornato al futuro modello Rhino dell'MDM, e I10 va svuotata finché nessuna cella lo cita.
+- **12_FONTI A10 SRC.RILIEVO.RHINO:** F10 "AirCoDe/3dm" contiene velivolo.3dm del 24 agosto, cioè il modello del K 8 B. Va aggiornato al futuro modello Rhino dell'MDM; I10 va svuotata finché nessuna cella lo cita.
 - **01_STEP S18 "Tubi":** serviva per il traliccio del K 8 B. Va deciso se tenerlo.
 
 **B12. Convenzioni.**

@@ -99,7 +99,7 @@ public sealed class Airfoil_Component : ComponenteAirCoDe
     /// Gli hint UiInteger e UiNumber portano valore predefinito e intervallo dentro al
     /// parametro, cosi il componente si regola dal suo pannello senza cablare slider.
     /// Non sostituiscono la validazione: un filo da monte puo sempre portare valori fuori
-    /// scala, e di quelli si occupa <see cref="RicostruttoreProfilo"/>.
+    /// scala e di quelli si occupa <see cref="RicostruttoreProfilo"/>.
     /// </remarks>
     protected override void AddInputs(InputAdder inputs)
     {
@@ -113,15 +113,15 @@ public sealed class Airfoil_Component : ComponenteAirCoDe
             "Chord length in metres, from leading edge to trailing edge; drawn in the Rhino document units.\n(Lunghezza della corda in metri, dal bordo d'entrata al bordo d'uscita; disegnata nelle unita del documento Rhino.)",
             Parametro(2).ComeUiNumber());
         /* 3  */ inputs.AddAngle("Incidence", "Inc",
-            "Incidence angle of the section; positive is nose up (leading edge raised).\n(Angolo di incidenza della sezione; positivo cabra, il bordo d'entrata sale.)").Set(Angle.Zero);
+            "This angle tilts only this airfoil, in the drawing: with a positive value the leading edge ends up higher than the trailing edge, with a negative one lower. The airfoil turns about the point chosen with Incidence Loc. The wing does not tilt: Wing puts the airfoil back along the chord of each section, and the angles of the wing are written in Root Twist, Tip Twist and Incidence of Wing Definition. The aerodynamic calculations do not change either, because XFOIL and OpenVSP read the points of the file. For an airfoil that goes into a wing the angle can stay at 0, the default.\n(Questo angolo inclina solo questo profilo, nel disegno: con un valore positivo il bordo d'entrata sta piu in alto del bordo d'uscita, con uno negativo piu in basso. Il profilo gira attorno al punto scelto con Incidence Loc. L'ala non si inclina: Wing rimette il profilo lungo la corda di ogni sezione. Gli angoli dell'ala si scrivono in Root Twist, Tip Twist e Incidence di Wing Definition. Non cambiano neanche i calcoli aerodinamici, perche XFOIL e OpenVSP leggono i punti del file. Per un profilo che va in un'ala l'angolo puo restare a 0, il valore di partenza.)").Set(Angle.Zero);
         /* 4  */ inputs.AddNumber("Incidence Loc", "IncLoc",
             "Rotation point for the incidence, as a fraction of chord (OpenVSP Twist Loc).\n(Centro di rotazione dell'incidenza, in frazione di corda.)",
             Parametro(4).ComeUiNumber());
         /* 5  */ inputs.AddInteger("LE Points Removed", "LERem",
-            "Data points removed near the leading edge on each surface, replaced by a G3 blend. 0 = automatic.\n(Punti del file tolti vicino al bordo d'entrata su ogni lato, sostituiti dal raccordo G3. 0 = automatico.)",
+            "This input says how many points of the file are left out near the leading edge, on each side and counting the leading edge itself: in their place a single smooth curve is drawn, which passes close to them without copying their small errors. With 0, the default, the program chooses: it tries from 1 to 5 points and keeps the number with which the front of the airfoil, the nose, stays closest to the file. A larger number makes the smooth part longer and can move it away from the file: the output LE Deviation tells by how much. A number that would distort the nose is replaced by the automatic choice, with a warning. If a warning of Wing asks for the same points removed in all the airfoils, the same number, other than 0, is written in all of them. The aerodynamic calculations do not change, because XFOIL and OpenVSP read the points of the file.\n(Questo ingresso dice quanti punti del file si tolgono vicino al bordo d'entrata, su ogni lato e contando anche il bordo d'entrata stesso: al loro posto si disegna una sola curva liscia, che passa vicino a loro senza copiarne i piccoli errori. Con 0, il valore di partenza, sceglie il programma: prova da 1 a 5 punti e tiene il numero con cui la parte davanti del profilo, il naso, resta piu vicina al file. Un numero piu grande allunga la parte liscia e puo allontanarla dal file: di quanto lo dice l'uscita LE Deviation. Un numero che darebbe un naso storto viene sostituito dalla scelta automatica, con un avviso. Se un avviso di Wing chiede di togliere gli stessi punti in tutti i profili, si scrive in tutti lo stesso numero, diverso da 0. I calcoli aerodinamici non cambiano, perche XFOIL e OpenVSP leggono i punti del file.)",
             Parametro(5).ComeUiInteger());
         /* 6  */ inputs.AddNumber("LE Blend Bulge Upper", "LEBgU",
-            "Bulge of the upper half of the leading edge nose, on the surface side (handle length in multiples of the distance to the LE). 0 = automatic, best fit to the file points; a value that would make the nose kink is replaced by the automatic one.\n(Bulge della meta estradosso del naso, lato ramo: lunghezza della maniglia in multipli della distanza dal LE. 0 = automatico, il piu vicino ai punti del file; un valore che darebbe un naso con flesso o spigolo viene sostituito dall'automatico.)",
+            "This number shapes the upper side of the nose, that is of the smooth curve that takes the place of the points left out with LE Points Removed. It says for how long this curve keeps going in the direction of the upper surface before it bends towards the leading edge: with a small value it bends at once, with a large value it bends later. With 0, the default, the program tries values from 0.2 to 3 and keeps the one that passes closest to the points of the file. A value greater than 0 is used as it is, for this side only. If that value distorts the nose, the program goes back to the automatic choice for the whole nose, with a warning. The aerodynamic calculations do not change, because XFOIL and OpenVSP read the points of the file.\n(Questo numero regola la forma del lato superiore del naso, cioe della curva liscia che prende il posto dei punti tolti con LE Points Removed. Dice per quanto questa curva prosegue nella direzione della faccia superiore del profilo prima di piegare verso il bordo d'entrata: con un valore piccolo piega subito, con uno grande piega piu tardi. Con 0, il valore di partenza, il programma prova valori da 0.2 a 3 e tiene quello che passa piu vicino ai punti del file. Un valore maggiore di 0 si usa cosi com'e, solo per questo lato. Se con quel valore il naso viene storto, il programma torna alla scelta automatica per tutto il naso, con un avviso. I calcoli aerodinamici non cambiano, perche XFOIL e OpenVSP leggono i punti del file.)",
             Parametro(6).ComeUiNumber());
         /* 7  */ inputs.AddNumber("LE Blend Bulge Lower", "LEBgL",
             "Bulge of the lower half of the leading edge nose, on the surface side (handle length in multiples of the distance to the LE). 0 = automatic, best fit to the file points; a value that would make the nose kink is replaced by the automatic one.\n(Bulge della meta intradosso del naso, lato ramo: lunghezza della maniglia in multipli della distanza dal LE. 0 = automatico, il piu vicino ai punti del file; un valore che darebbe un naso con flesso o spigolo viene sostituito dall'automatico.)",
@@ -133,13 +133,13 @@ public sealed class Airfoil_Component : ComponenteAirCoDe
             "How the trailing edge is closed: None, Line, Tangency (G1), Curvature (G2). A wing becomes a closed solid only with closed airfoils; an edge that is already sharp does not change.\n(Come si chiude il bordo d'uscita. L'ala diventa un solido chiuso solo con profili chiusi; un bordo gia affilato non cambia.)",
             ModalitaChiusuraProfilo.Line);
         /* 10 */ inputs.AddNumber("TE Blend Bulge Upper", "TEBgU",
-            "Bulge of the trailing edge closure on the upper surface.\n(Bulge della chiusura al bordo d'uscita, lato estradosso.)",
+            "This number shapes the small curve that closes the trailing edge, on the side of the upper surface. It works only with TE Close on Tangency or on Curvature: with Line, the default, and with None this input does nothing. It says for how long the closing curve keeps going in the direction of the upper surface before it turns towards the lower one: with a small value the edge is blunter, with a large value it sticks out further behind. The default is 1, the neutral value. With a trailing edge that is already sharp nothing changes, because nothing is left to close. The aerodynamic calculations do not change, because XFOIL and OpenVSP read the points of the file.\n(Questo numero regola la forma della piccola curva che chiude il bordo d'uscita, dal lato della faccia superiore del profilo. Funziona solo con TE Close su Tangency o su Curvature: con Line (il valore di partenza) e con None questo ingresso non fa niente. Dice per quanto la curva di chiusura prosegue nella direzione della faccia superiore prima di girare verso quella inferiore: con un valore piccolo il bordo viene piu tozzo, con uno grande sporge di piu all'indietro. Di partenza vale 1, il valore neutro. Con un bordo d'uscita gia affilato non cambia niente, perche non resta niente da chiudere. I calcoli aerodinamici non cambiano, perche XFOIL e OpenVSP leggono i punti del file.)",
             Parametro(10).ComeUiNumber());
         /* 11 */ inputs.AddNumber("TE Blend Bulge Lower", "TEBgL",
             "Bulge of the trailing edge closure on the lower surface.\n(Bulge della chiusura al bordo d'uscita, lato intradosso.)",
             Parametro(11).ComeUiNumber());
         /* 12 */ inputs.AddNumber("Fit Tolerance", "Tol",
-            "Allowed deviation of each surface fit, as a fraction of chord: 0.001 = 0.1 %c = 1 mm on 1 m.\n(Scostamento ammesso nel fit di ogni lato, in frazione di corda.)",
+            "The component draws a smooth curve that passes close to the points of the file, not necessarily through all of them: this number says how far from them it may stay, on the upper and on the lower surface of the airfoil. It is written as a fraction of the chord: 0.001, the default, means 1 mm on a chord of 1 m. A larger value gives a simpler curve, but further from the file; a smaller one follows the points more closely, but can also copy their small errors. If a warning says that the two surfaces cross near the trailing edge a smaller value is needed, for example 0.0001. The largest distance really obtained is in the output Max Deviation, in percent of the chord. The aerodynamic calculations do not change, because XFOIL and OpenVSP read the points of the file.\n(Il componente disegna una curva liscia che passa vicino ai punti del file, non per forza su tutti: questo numero dice quanto puo starne lontana, sulla faccia superiore e su quella inferiore del profilo. Si scrive come frazione della corda: 0.001, il valore di partenza, vuol dire 1 mm su una corda di 1 m. Un valore piu grande produce una curva piu semplice, ma piu lontana dal file; uno piu piccolo segue i punti piu da vicino, ma puo copiarne anche i piccoli errori. Se un avviso dice che le due facce si incrociano vicino al bordo d'uscita serve un valore piu piccolo, per esempio 0.0001. La distanza massima davvero ottenuta si legge nell'uscita Max Deviation, in percento della corda. I calcoli aerodinamici non cambiano, perche XFOIL e OpenVSP leggono i punti del file.)",
             Parametro(12).ComeUiNumber());
         /* 13 */ inputs.AddInteger("DAT Export Points", "DatPts",
             "Number of points sampled on the rebuilt curve to write a new .dat file. They do not change the curve.\n(Punti campionati sulla curva ricostruita per scrivere un nuovo .dat. Non cambiano la curva.)",
@@ -245,7 +245,7 @@ public sealed class Airfoil_Component : ComponenteAirCoDe
         accesso.SetItem(4, risultato.CurvaOriginale, identita);
         accesso.SetItem(5, risultato.CurvaRicostruita, identita);
 
-        /* Bordi d'uscita sottili (63-006): con una tolleranza larga dorso e ventre si incrociano, e il profilo
+        /* Bordi d'uscita sottili (63-006): con una tolleranza larga dorso e ventre si incrociano e il profilo
            incrociato non da un solido. Soglia in frazione di corda: un incrocio piu piccolo non conta. */
         if (risultato.CurvaRicostruita is Curve ricostruita
             && Rhino.Geometry.Intersect.Intersection.CurveSelf(ricostruita, 1e-7 * ricostruita.GetBoundingBox(true).Diagonal.Length) is { Count: > 0 })
@@ -302,7 +302,7 @@ public sealed class Airfoil_Component : ComponenteAirCoDe
     /// THREAD: con la selezione multipla del Preset Picker (piu profili insieme) GH2 chiama
     /// Esegui una volta per profilo, anche in parallelo. Due thread che svuotano e riempiono
     /// lo stesso elenco insieme facevano cadere Rhino. Quindi: il lucchetto fa passare un solo
-    /// thread, e l'elenco si modifica sul thread dell'interfaccia (AsyncInvoke), dove il
+    /// thread e l'elenco si modifica sul thread dell'interfaccia (AsyncInvoke), dove il
     /// Preset Picker lo legge.
     /// </remarks>
     private void AggiornaMenuProfili(string percorsoCartella)
@@ -427,7 +427,7 @@ public sealed class Airfoil_Component : ComponenteAirCoDe
     /// <remarks>
     /// Pattern: ADATTATORE. La finestra conosce solo <see cref="ISorgenteParametri"/>; qui si
     /// traduce in Parameter&lt;T&gt; di GH2. Il valore "interno" di un ingresso (PersistentData)
-    /// e quello che GH2 usa quando l'ingresso non ha fili, ed e salvato nel file .ghz:
+    /// e quello che GH2 usa quando l'ingresso non ha fili ed e salvato nel file .ghz:
     /// la finestra non tiene copie, quindi non puo andare fuori sincrono.
     /// </remarks>
     private sealed class SorgenteIngressi(Airfoil_Component componente) : ISorgenteParametri

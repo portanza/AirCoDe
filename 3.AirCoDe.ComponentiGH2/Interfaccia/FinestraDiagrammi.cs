@@ -18,7 +18,7 @@ namespace AirCoDe.Interfaccia;
 /// Le schede si ricreano solo se cambia l'insieme dei diagrammi accesi: a ogni ricalcolo
 /// normale si aggiornano i dati e ogni scheda conserva il suo zoom.
 /// Il lampeggio dell'avviso e un timer dell'interfaccia (mezzo secondo acceso, mezzo spento)
-/// che ridisegna solo la scheda visibile, e solo se ha un avviso.
+/// che ridisegna solo la scheda visibile e solo se ha un avviso.
 /// </remarks>
 public sealed class FinestraDiagrammi : Form
 {

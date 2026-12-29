@@ -1,4 +1,3 @@
-using System.Globalization;
 using AirCoDe.Aeronautica.Aerodinamica;
 using AirCoDe.Aeronautica.Ali;
 using AirCoDe.Aeronautica.Fusoliera;
@@ -13,7 +12,7 @@ namespace AirCoDe.Aeronautica.OpenVsp;
 /// Input: Sref [m^2], bref [m], cref [m], polo dei momenti (Xcg, Ycg, Zcg) in metri, terna OpenVSP.
 /// Output: valore immutabile. AirCoDe le passa a VSPAERO in modo esplicito (RefFlag = 0, ingressi
 /// Sref, bref, cref di VSPAEROSweep, nomi verificati con PrintAnalysisInputs su OpenVSP 3.57.1):
-/// con RefFlag = 1 VSPAERO le ricava da solo dall'ala, e sul modello dell'utente la cref non era S/b.
+/// con RefFlag = 1 VSPAERO le ricava da solo dall'ala e sul modello dell'utente la cref non era S/b.
 /// Convenzione degli appunti di meccanica del volo: Sref = S dell'ala, cref = S/b, polo = baricentro.
 /// </remarks>
 public sealed record RiferimentiVspAero(double Sref, double Bref, double Cref, Punto3D Polo)
@@ -46,7 +45,7 @@ public sealed record RiferimentiVspAero(double Sref, double Bref, double Cref, P
 /// </summary>
 /// <remarks>
 /// Input: campi del risultato "VSPAERO_Polar" dell'API di OpenVSP 3.57.1 (nomi verificati con
-/// GetAllDataNames, 21 dic 2026: Alpha, CLtot, CDo, CDi, CDtot, CMytot, e L_D per l'efficienza;
+/// GetAllDataNames, 21 dic 2026: Alpha, CLtot, CDo, CDi, CDtot, CMytot e L_D per l'efficienza;
 /// riverificati il 21 dic 2026 su un modello ala, orizzontale e deriva: nell'API ci sono Alpha e
 /// L_D, non AoA e L/D). Nel file .polar le stesse grandezze stanno nelle colonne AoA, CLtot, CDo,
 /// CDi, CDtot, CMytot e L/D (intestazione letta sul file): e l'API che rinomina AoA in Alpha e
@@ -162,11 +161,28 @@ public sealed record PolareVspAero(
     }
 
     /// <summary>
+    /// Il punto neutro a una incidenza qualunque: il fuoco del velivolo intero, da segnare nel disegno.
+    /// </summary>
+    /// <remarks>
+    /// Input: incidenza in gradi. Output: punto nella terna OpenVSP [m], con X_np interpolata fra le incidenze della curva con la deflessione piu
+    /// vicina a zero e con Y e Z del polo dei momenti; fuori dalla polare vale l'estremo. null se la polare ha meno di due incidenze.
+    /// </remarks>
+    public Punto3D? PuntoNeutro(double incidenzaGradi)
+    {
+        if (Righe.Count == 0) return null;
+        double deflessione = Deflessioni.MinBy(gradi => Math.Abs(gradi));
+        (double Incidenza, double X)[] punti = [.. Curva(deflessione).Zip(PuntiNeutri(deflessione), (riga, neutro) => (riga.IncidenzaGradi, neutro.X)).Where(punto => double.IsFinite(punto.X))];
+        if (punti.Length < 2) return null;
+        (int tratto, double frazione) = Interpolazione.Tratto(punti, punto => punto.Incidenza, incidenzaGradi);
+        return Riferimenti.Polo with { X = punti[tratto].X + frazione * (punti[tratto + 1].X - punti[tratto].X) };
+    }
+
+    /// <summary>
     /// Vero se VSPAERO ha restituito tutto quello che gli e stato chiesto.
     /// </summary>
     /// <remarks>
     /// Input: deflessioni e incidenze chieste, presenza della fusoliera. Output: vero se ogni deflessione ha tutte le
-    /// incidenze, e la resistenza parassita c'e senza valori scartati (con la fusoliera, anche quella delle sole superfici).
+    /// incidenze e la resistenza parassita c'e senza valori scartati (con la fusoliera, anche quella delle sole superfici).
     /// </remarks>
     public bool Completa(int numeroDeflessioni, int numeroIncidenze, bool conFusoliera)
         => Deflessioni.Count == numeroDeflessioni
@@ -211,21 +227,21 @@ public sealed record PolareVspAero(
 
             switch (campi[1])
             {
-                case "REF" when campi.Length >= 8 && Numeri(campi, 2, 6) is double[] valoriRiferimenti:
+                case "REF" when campi.Length >= 8 && LettoreUscitaVspAero.Numeri(campi, 2, 6) is double[] valoriRiferimenti:
                     riferimenti = new RiferimentiVspAero(valoriRiferimenti[0], valoriRiferimenti[1], valoriRiferimenti[2], new Punto3D(valoriRiferimenti[3], valoriRiferimenti[4], valoriRiferimenti[5]));
                     break;
 
-                case "POLAR" when campi.Length >= 9 && Numeri(campi, 2, 7) is double[] valoriPolare:
+                case "POLAR" when campi.Length >= 9 && LettoreUscitaVspAero.Numeri(campi, 2, 7) is double[] valoriPolare:
                     righe.Add(new RigaPolareVspAero(valoriPolare[0], valoriPolare[1], valoriPolare[2], valoriPolare[3], valoriPolare[4], valoriPolare[5], valoriPolare[6]));
                     break;
 
-                case "PLOAD" when campi.Length >= 7 && Numeri(campi, 2, 2) is double[] caso && LettoreUscitaVspAero.LeggiStriscia(campi.AsSpan(4)) is { } striscia:
+                case "PLOAD" when campi.Length >= 7 && LettoreUscitaVspAero.Numeri(campi, 2, 2) is double[] caso && LettoreUscitaVspAero.LeggiStriscia(campi.AsSpan(4)) is { } striscia:
                     if (!strisce.TryGetValue((caso[0], caso[1]), out List<StazioneCarico>? delCaso))
                         strisce[(caso[0], caso[1])] = delCaso = [];
                     delCaso.Add(striscia);
                     break;
 
-                case "DERIV" when campi.Length >= 6 && Numeri(campi, 2, 2) is double[] punto && Numero(campi[5], out double valore):
+                case "DERIV" when campi.Length >= 6 && LettoreUscitaVspAero.Numeri(campi, 2, 2) is double[] punto && LettoreUscitaVspAero.Numero(campi[5], out double valore):
                     (double, double) chiave = (punto[0], punto[1]);
                     if (!derivate.TryGetValue(chiave, out Dictionary<string, double>? valori))
                         derivate[chiave] = valori = [];
@@ -370,8 +386,8 @@ public sealed record PolareVspAero(
     /// Righe della tabella con incidenze intermedie, dove la resistenza indotta segue la sua parabola.
     /// </summary>
     /// <remarks>
-    /// La tabella interpola con rette, e la corda di una parabola sta sopra la curva: con incidenze ogni 2 gradi l'efficienza massima
-    /// dell'MDM usciva 28.95 invece di circa 29.4, e a una velocita sbagliata di 7 km/h. Fra due punti: CL, Cm e CDo in linea retta,
+    /// La tabella interpola con rette e la corda di una parabola sta sopra la curva: con incidenze ogni 2 gradi l'efficienza massima
+    /// dell'MDM usciva 28.95 invece di circa 29.4 e a una velocita sbagliata di 7 km/h. Fra due punti: CL, Cm e CDo in linea retta,
     /// CDi sulla parabola in CL per i due punti e per il vicino. Con meno di tre incidenze restano le righe della polare.
     /// </remarks>
     private RigaAerodinamica[] Infittite()
@@ -412,24 +428,6 @@ public sealed record PolareVspAero(
     /// <summary>Righe della polare come righe della tabella: (Alpha, deflessione, CLtot, CDtot, CMytot).</summary>
     private RigaAerodinamica[] RigheAerodinamiche()
         => [.. Righe.Select(riga => new RigaAerodinamica(riga.IncidenzaGradi, riga.DeflessioneGradi, riga.CL, riga.CD, riga.CMy))];
-
-    #endregion
-
-    #region Lettura dei numeri nei campi di una riga
-
-    /// <summary>Legge <paramref name="quanti"/> numeri a partire dal campo <paramref name="primo"/>; null se uno non e un numero finito.</summary>
-    private static double[]? Numeri(string[] campi, int primo, int quanti)
-    {
-        double[] valori = new double[quanti];
-        for (int i = 0; i < quanti; i++)
-            if (!Numero(campi[primo + i], out valori[i]))
-                return null;
-        return valori;
-    }
-
-    /// <summary>Legge un numero con il punto decimale (AngelScript); false se non e un numero finito.</summary>
-    private static bool Numero(string testo, out double valore)
-        => double.TryParse(testo.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out valore) && double.IsFinite(valore);
 
     #endregion
 

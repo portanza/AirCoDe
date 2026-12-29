@@ -29,7 +29,7 @@ public sealed class TailplaneSeat_Component : ComponenteAirCoDe
 
     public TailplaneSeat_Component()
         : base("Tailplane Seat",
-            "Cuts in the rear fuselage, and in the fin above it, the seat of a one piece tailplane: it slides in from behind, with room for the elevator travel.\n(Scava nella coda della fusoliera, e nella deriva sopra, la sella di uno stabilizzatore fatto in un pezzo solo: si infila da dietro, con lo spazio per la corsa dell'equilibratore.)",
+            "Cuts in the rear fuselage, and in the fin above it, the seat of a one piece tailplane: it slides in from behind, with room for the elevator travel.\n(Scava nella coda della fusoliera (e nella deriva sopra) la sella di uno stabilizzatore fatto in un pezzo solo: si infila da dietro, con lo spazio per la corsa dell'equilibratore.)",
             "Draw") { }
 
     public TailplaneSeat_Component(IReader lettore) : base(lettore) { }
@@ -65,7 +65,7 @@ public sealed class TailplaneSeat_Component : ComponenteAirCoDe
         /* 2 */ outputs.AddSurface("Seat", "Seat", "The space taken away, a closed solid.\n(Lo spazio tolto, un solido chiuso.)");
         /* 3 */ outputs.AddGeneric("Seat Data", "Data",
             "For Seat Data of the structures (in AirCoDe Pro). Wood Fuselage Structure finds it by itself, without a wire.\n(Per Seat Data delle strutture (in AirCoDe Pro). Wood Fuselage Structure lo trova da solo, senza filo.)");
-        /* 4 */ outputs.AddText("Summary", "Sum", "Size of the seat, and how much fuselage is left under it.\n(Misure della sella, e quanta fusoliera resta sotto.)");
+        /* 4 */ outputs.AddText("Summary", "Sum", "Size of the seat, and how much fuselage is left under it.\n(Misure della sella e quanta fusoliera resta sotto.)");
     }
 
     #endregion

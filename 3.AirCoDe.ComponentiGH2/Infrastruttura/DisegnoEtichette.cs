@@ -20,13 +20,13 @@ namespace AirCoDe.Infrastruttura;
 /// Un interruttore (Boolean Toggle) che si chiama <see cref="InterruttoriCanvas.Etichette"/>, in qualunque punto del canvas e senza fili, le nasconde tutte;
 /// quelli di <see cref="InterruttoriCanvas.EtichettePerTipo"/> nascondono solo le forze, solo le velocita e cosi via.
 /// Uno slider che si chiama <see cref="NomeAltezza"/>, anche lui senza fili, da l'altezza del testo a tutte.
-/// La vista non si tocca, e i TextDot in uscita dai componenti restano dove sono: cambia solo il disegno.
+/// La vista non si tocca e i TextDot in uscita dai componenti restano dove sono: cambia solo il disegno.
 /// </remarks>
 internal static class DisegnoEtichette
 {
     #region Costanti del disegno
 
-    /// <summary>Nome dello slider con l'altezza del testo, in punti sullo schermo, e limiti entro cui si tiene.</summary>
+    /// <summary>Nome dello slider con l'altezza del testo, in punti sullo schermo e limiti entro cui si tiene.</summary>
     internal const string NomeAltezza = "Label Size";
     private const double AltezzaMinima = 4.0, AltezzaMassima = 200.0;
 

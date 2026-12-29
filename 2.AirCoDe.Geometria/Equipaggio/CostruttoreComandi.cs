@@ -25,14 +25,14 @@ public static class CostruttoreComandi
     private static readonly ColoreMateriale Legno = new(156, 98, 52), Azzurro = new(48, 98, 158), Metallo = new(172, 176, 180), Gomma = new(66, 68, 72), Nero = new(30, 31, 34),
         Quadrante = new(12, 12, 14), Schermo = new(38, 84, 110), Bianco = new(238, 238, 234);
 
-    /// <summary>Raggio della ghiera di uno strumento da 57 mm, e passo fra due strumenti [m].</summary>
+    /// <summary>Raggio della ghiera di uno strumento da 57 mm e passo fra due strumenti [m].</summary>
     private const double RaggioStrumento = 0.0285, PassoStrumenti = 0.063;
 
     #endregion
 
     #region Costruzione
 
-    /// <summary>Disegna l'arredo di tutti i posti; un pezzo che non si costruisce si salta, e lo si dice.</summary>
+    /// <summary>Disegna l'arredo di tutti i posti; un pezzo che non si costruisce si salta e lo si dice.</summary>
     public static IReadOnlyList<PezzoArredo> Costruisci(Brep corpo, Curve taglio, IReadOnlyList<PostoPilota> posti, double distanza, double spessore, double tolleranza, IDiagnostica diagnostica)
     {
         double rientro = distanza + spessore;

@@ -40,7 +40,7 @@ internal static class Colori
         .Add(StandardNames.Display.NakedThickness, 0.0);
 
     /// <summary>
-    /// Metadati con cui Grasshopper disegna la geometria del colore del materiale, e Rhino la colora al bake.
+    /// Metadati con cui Grasshopper disegna la geometria del colore del materiale e Rhino la colora al bake.
     /// </summary>
     /// <remarks>Sono quelli di Assign Display: un componente a valle puo cambiarli. Senza colore non cambia nulla.</remarks>
     internal static MetaData ConColore(this MetaData dati, ColoreMateriale? colore)

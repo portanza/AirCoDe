@@ -28,7 +28,7 @@ public sealed record RaccordoKarman(
 /// Una superficie portante da raccordare, in metri, con quello che la sua definizione dice della radice.
 /// </summary>
 /// <remarks>
-/// Fuori: verso dell'apertura dalla radice, normale al piano della prima centina; null se la superficie arriva senza definizione d'ala, e allora
+/// Fuori: verso dell'apertura dalla radice, normale al piano della prima centina; null se la superficie arriva senza definizione d'ala e allora
 /// si ricava dalla forma. Stazione: quanto quel piano sta piu in fuori di <see cref="EstremoInterno"/>, in metri; 0 se la semiala comincia alla
 /// sezione di radice. Cosi il piano si ritrova anche se la superficie e stata spostata.
 /// </remarks>
@@ -239,7 +239,7 @@ public static partial class CostruttoreKarman
         StazioneRaccordo scelta = StazioneRaccordo.Scegli(giunzione.Punti.Max(punto => (Vector3d)punto * apertura), raggio, primaCentina);
         double posizione = scelta.Stazione;
 
-        /* Dove la giunzione corre lungo la base della portante, e non sul suo fianco, la base sporge dal corpo: la portante si prolunga fino a lui. */
+        /* Dove la giunzione corre lungo la base della portante e non sul suo fianco, la base sporge dal corpo: la portante si prolunga fino a lui. */
         double estremo = PortanteKarman.EstremoInterno(portante, apertura) + TolleranzaUnione;
         Point3d[] sullaBase = [.. giunzione.Punti.Where(punto => (Vector3d)punto * apertura < estremo)];
         bool laBaseSporge = sullaBase.Length >= BaseSporgente * giunzione.Punti.Length;
@@ -576,7 +576,7 @@ public static partial class CostruttoreKarman
     /// non si unisce ai raccordi che lo toccano; in separati le superfici rimaste staccate, per esempio il raccordo dello stabilizzatore sulla
     /// deriva, o tutte se il corpo unito e null. Di ogni raccordo i bordi liberi che stanno sul corpo lo tagliano, in un anello lungo Y; la
     /// parte coperta e quella in mezzo ai suoi due rami, dal lato verso cui il raccordo sale: con una deriva piu larga della fusoliera l'anello
-    /// scende sotto il punto piu largo del corpo, e il lato opposto sarebbe piu vicino.
+    /// scende sotto il punto piu largo del corpo e il lato opposto sarebbe piu vicino.
     /// </remarks>
     public static Brep? ConRaccordi(Brep corpo, IReadOnlyList<Brep> raccordi, out IReadOnlyList<Brep> separati)
     {
@@ -613,7 +613,7 @@ public static partial class CostruttoreKarman
         if (sotto.Count < bordi.Count || Scoperto(corpo, bordi, sotto) is not { } tenute
             || Brep.JoinBreps([.. tenute, .. toccano], TolleranzaUnione) is not [{ IsValid: true } unito]) return null;
 
-        /* Le altre una alla volta, da capo dopo ogni unione: la deriva si attacca al suo raccordo, e solo allora quello che sta su di lei. */
+        /* Le altre una alla volta, da capo dopo ogni unione: la deriva si attacca al suo raccordo e solo allora quello che sta su di lei. */
         for (int i = 0; i < staccate.Count; i++)
             if (Brep.JoinBreps([unito, staccate[i]], TolleranzaUnione) is [{ IsValid: true } insieme])
             {

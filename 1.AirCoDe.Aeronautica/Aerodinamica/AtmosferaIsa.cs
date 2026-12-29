@@ -7,7 +7,7 @@ namespace AirCoDe.Aeronautica.Aerodinamica;
 /// Output di <see cref="AtmosferaIsa.Da"/>, in SI: quota geopotenziale [m], temperatura [K],
 /// pressione [Pa], densita [kg/m3], velocita del suono [m/s], viscosita dinamica [Pa s].
 /// <see cref="NelCampo"/> e falso quando la quota esce dalla troposfera (0 - 11 000 m):
-/// i valori sono allora l'estrapolazione della legge troposferica, non l'ISA vera,
+/// i valori sono allora l'estrapolazione della legge troposferica, non l'ISA vera
 /// e <see cref="Valida"/> lo dice.
 /// </remarks>
 public sealed record StatoAtmosfera(

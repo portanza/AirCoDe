@@ -32,10 +32,7 @@ public static class ScrittoreScriptVelivolo
         if (problemi.Count > 0)
             throw new ArgumentException(string.Join(" ", problemi));
 
-        StringBuilder script = new();
-        script.AppendLine("// Velivolo generato da AirCoDe: non modificare a mano, rigenerare da Grasshopper.");
-        script.AppendLine("void main()");
-        script.AppendLine("{");
+        StringBuilder script = ScrittoreScriptVsp.Comincia("Velivolo generato");
 
         foreach (DefinizioneAla superficie in superfici)
             ScrittoreScriptVspAero.AggiungiSuperficie(script, superficie, ScrittoreScriptVspAero.StrisceSemialaPolare);
@@ -65,7 +62,7 @@ public static class ScrittoreScriptVelivolo
 
         #endregion
 
-        #region Impostazioni di Parasite Drag, salvataggio, errori
+        #region Impostazioni di Parasite Drag e salvataggio
 
         script.AppendLine("    string impostazioni = FindContainer( \"ParasiteDragSettings\", 0 );");
         foreach (ImpostazioneParassita voce in CondizioneParassita(corrente, CaratteristicheAla.Calcola(superfici[0]).Superficie))
@@ -79,12 +76,10 @@ public static class ScrittoreScriptVelivolo
 
         if (!string.IsNullOrWhiteSpace(percorsoVsp3))
             script.AppendLine($"    WriteVSPFile( {ScrittoreScriptVsp.Testo(percorsoVsp3)}, SET_ALL );");
-        ScrittoreScriptVsp.AggiungiControlloErrori(script);
-        script.AppendLine("}");
 
         #endregion
 
-        return script.ToString();
+        return ScrittoreScriptVsp.Finisci(script);
     }
 
     #endregion
@@ -96,7 +91,7 @@ public static class ScrittoreScriptVelivolo
     /// </summary>
     /// <remarks>
     /// EXCRESCENCE_DRAGAREA: CD = valore / Sref, nella stessa unita di Sref. Prova con vspscript 3.57.1 (27 dic 2026): 0.01 m2 su 15.769 m2
-    /// aumentano Total_CD_Total di 0.000634, e la voce resta nel .vsp3 salvato.
+    /// aumentano Total_CD_Total di 0.000634 e la voce resta nel .vsp3 salvato.
     /// </remarks>
     internal static void AggiungiRuote(StringBuilder script, DefinizioneFusoliera? fusoliera)
     {
@@ -144,7 +139,7 @@ public static class ScrittoreScriptVelivolo
             voci.AddRange([new(true, "FreestreamPropChoice", "FreestreamType", "ATMOS_TYPE_US_STANDARD_1976"), Numero("Altitude", "Alt", quota), new(false, "DeltaTemp", "DeltaTemp", "0.0")]);
         else
             voci.AddRange([new(true, "FreestreamPropChoice", "FreestreamType", "ATMOS_TYPE_MANUAL_R_T"), new(false, "Altitude", "Alt", "0.0"), Numero("Density", "Density", corrente.Rho),
-                Numero("Temperature", "Temp", corrente.VelocitaSuono * corrente.VelocitaSuono / (1.4 * 287.05287))]);
+                Numero("Temperature", "Temp", corrente.VelocitaSuono * corrente.VelocitaSuono / (AtmosferaIsa.RapportoCaloriSpecifici * AtmosferaIsa.CostanteGas))]);
         return voci;
     }
 

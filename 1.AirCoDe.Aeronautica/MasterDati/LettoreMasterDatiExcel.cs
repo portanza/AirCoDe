@@ -115,7 +115,7 @@ public sealed class LettoreMasterDatiExcel
             .ToList();
     }
 
-    /// <summary>Percorso del foglio dentro l'archivio: dal nome al relationship id, e da questo al file.</summary>
+    /// <summary>Percorso del foglio dentro l'archivio: dal nome al relationship id e da questo al file.</summary>
     private static string TrovaPercorsoFoglio(ZipArchive archivio, string nomeFoglio)
     {
         ZipArchiveEntry voceWorkbook = archivio.GetEntry("xl/workbook.xml")

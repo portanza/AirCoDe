@@ -1,3 +1,4 @@
+using AirCoDe.Aeronautica.Geometria;
 using Rhino.Geometry;
 
 namespace AirCoDe.Geometria.Raccordi;
@@ -58,14 +59,14 @@ internal static class SuperficieInterpolata
         double inversoUltimo = 1.0 / (nodi[puntiControllo + 2] - nodi[puntiControllo - 1]), inversoPenultimo = 1.0 / (nodi[puntiControllo + 1] - nodi[puntiControllo - 2]);
         (matrice[stazioni + 1, puntiControllo - 1], matrice[stazioni + 1, puntiControllo - 2], matrice[stazioni + 1, puntiControllo - 3]) = (inversoUltimo, -inversoUltimo - inversoPenultimo, inversoPenultimo);
 
-        if (!Risolvi(matrice, noti)) return null;
+        if (SistemaLineare.Risolvi(matrice, noti) is not { } controlli) return null;
 
         #endregion
 
         NurbsSurface superficie = NurbsSurface.Create(3, false, 4, 4, puntiControllo, 4);
         for (int i = 0; i < puntiControllo; i++)
             for (int fila = 0; fila < 4; fila++)
-                superficie.Points.SetPoint(i, fila, new Point3d(noti[i, 3 * fila], noti[i, 3 * fila + 1], noti[i, 3 * fila + 2]));
+                superficie.Points.SetPoint(i, fila, new Point3d(controlli[i, 3 * fila], controlli[i, 3 * fila + 1], controlli[i, 3 * fila + 2]));
         /* Rhino non tiene il primo e l'ultimo nodo. */
         for (int i = 0; i < puntiControllo + 2; i++) superficie.KnotsU[i] = nodi[i + 1];
         for (int i = 0; i < 6; i++) superficie.KnotsV[i] = i < 3 ? 0.0 : 1.0;
@@ -74,7 +75,7 @@ internal static class SuperficieInterpolata
 
     #endregion
 
-    #region Funzioni base della B-spline e soluzione del sistema
+    #region Funzioni base della B-spline
 
     /// <summary>Le quattro funzioni base cubiche non nulle nella campata (Piegl e Tiller, A2.2).</summary>
     private static double[] Basi(double parametro, int campata, double[] nodi)
@@ -94,41 +95,6 @@ internal static class SuperficieInterpolata
             basi[j] = salvato;
         }
         return basi;
-    }
-
-    /// <summary>Gauss con pivot parziale; la soluzione resta in noti. Falso se singolare.</summary>
-    internal static bool Risolvi(double[,] matrice, double[,] noti)
-    {
-        int ordine = matrice.GetLength(0), colonne = noti.GetLength(1);
-        for (int k = 0; k < ordine; k++)
-        {
-            /* Perno: la riga con il valore piu grande nella colonna k. */
-            int perno = k;
-            for (int i = k + 1; i < ordine; i++)
-                if (Math.Abs(matrice[i, k]) > Math.Abs(matrice[perno, k])) perno = i;
-            if (Math.Abs(matrice[perno, k]) < 1e-14) return false;
-            if (perno != k)
-            {
-                for (int j = 0; j < ordine; j++) (matrice[k, j], matrice[perno, j]) = (matrice[perno, j], matrice[k, j]);
-                for (int j = 0; j < colonne; j++) (noti[k, j], noti[perno, j]) = (noti[perno, j], noti[k, j]);
-            }
-            for (int i = k + 1; i < ordine; i++)
-            {
-                double fattore = matrice[i, k] / matrice[k, k];
-                if (fattore == 0.0) continue;
-                for (int j = k; j < ordine; j++) matrice[i, j] -= fattore * matrice[k, j];
-                for (int j = 0; j < colonne; j++) noti[i, j] -= fattore * noti[k, j];
-            }
-        }
-        /* Sostituzione all'indietro, dall'ultima incognita alla prima. */
-        for (int k = ordine - 1; k >= 0; k--)
-            for (int j = 0; j < colonne; j++)
-            {
-                double somma = noti[k, j];
-                for (int i = k + 1; i < ordine; i++) somma -= matrice[k, i] * noti[i, j];
-                noti[k, j] = somma / matrice[k, k];
-            }
-        return true;
     }
 
     #endregion

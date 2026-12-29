@@ -42,7 +42,7 @@ internal static class ProveRegressione
         esito.Verifica($"{prima.Count} valori uguali a quelli registrati", diversi.Length == 0, diversi.Length == 0 ? "nessuna differenza" : string.Join(" | ", diversi));
     }
 
-    /// <summary>Rifa tutto il percorso di ACD, dalla lettura di VSPAERO all'assetto, e ne elenca i numeri.</summary>
+    /// <summary>Rifa tutto il percorso di ACD (dalla lettura di VSPAERO all'assetto) e ne elenca i numeri.</summary>
     private static List<(string Nome, double Valore)> Volo()
     {
         /* Lo stesso velivolo con cui sono state registrate le uscite: ProveVspAeroVero, caso "virata". */
@@ -75,7 +75,7 @@ internal static class ProveRegressione
         ];
         valori.AddRange(ultime!.Valori.Where(voce => double.IsFinite(voce.Value)).OrderBy(voce => voce.Key, StringComparer.Ordinal).Select(voce => (voce.Key, voce.Value)));
 
-        /* Le forze e i momenti di ogni superficie, dalle strisce, e l'effetto della rotazione. */
+        /* Le forze e i momenti di ogni superficie (dalle strisce) e l'effetto della rotazione. */
         RisultatoCaricoApertura carico = LettoreUscitaVspAero.Leggi(uscita)!;
         double pressione = 0.5 * 1.225 * 36.3 * 36.3;
         IReadOnlyList<RisultatoCaricoApertura> parti = carico.PerSuperficie(superfici)!;

@@ -8,7 +8,7 @@ namespace AirCoDe.Infrastruttura;
 /// </summary>
 /// <remarks>
 /// Si iscrive agli eventi di Rhino una volta sola. Un bake scrive centinaia di oggetti: gli eventi segnano solo che c'e da
-/// guardare, e il controllo si fa una volta, quando Rhino ha finito il comando. I componenti sono tenuti con riferimenti deboli:
+/// guardare e il controllo si fa una volta, quando Rhino ha finito il comando. I componenti sono tenuti con riferimenti deboli:
 /// quelli tolti dalla definizione o dei file chiusi spariscono da soli.
 /// </remarks>
 internal static class OsservatoreLivelli

@@ -46,7 +46,7 @@ internal static class ProveResistenza
         esito.Verifica("fra due Reynolds il cd segue la legge di potenza", Vicini(polari.Resistenza("a.dat", 2e6, 0.0)?.Cd, Math.Sqrt(0.005 * 0.010)), $"{polari.Resistenza("a.dat", 2e6, 0.0)?.Cd:0.000000}");
         esito.Verifica("fuori dai Reynolds vale la polare piu vicina", Vicini(polari.Resistenza("a.dat", 1e5, 0.0)?.Cd, 0.010) && Vicini(polari.Resistenza("a.dat", 1e7, 0.0)?.Cd, 0.005), "");
         ResistenzaSezione? stallo = polari.Resistenza("a.dat", 1e6, 1.6), negativo = polari.Resistenza("a.dat", 1e6, -1.3);
-        esito.Verifica("oltre il cl massimo si dice, e non si prende il ramo stallato", stallo is { Oltre: true } && Vicini(stallo?.Cd, 0.010 * 2.96) && negativo is { Oltre: true }
+        esito.Verifica("oltre il cl massimo si dice e non si prende il ramo stallato", stallo is { Oltre: true } && Vicini(stallo?.Cd, 0.010 * 2.96) && negativo is { Oltre: true }
             && Vicini(polari.Resistenza("a.dat", 1e6, 1.1)?.Cd, 0.010 * 2.21), $"{stallo?.Cd}");
         /* La polare di prova stalla in alto; in basso finisce a -10 gradi senza stallo. */
         esito.Verifica("oltre lo stallo e oltre la fine dei dati sono due cose diverse", stallo is { Stallo: true } && negativo is { Stallo: false }, "");
@@ -99,7 +99,7 @@ internal static class ProveResistenza
         esito.Verifica("striscia troncata: corda intera", Vicini(conTroncata.AreaResistenza, interna - cdo + cdTroncata - 0.2 * cdo), $"{conTroncata.AreaResistenza:0.00000}");
 
         CaricoConResistenza senzaB = ResistenzaProfilo.Applica(carico, [ala, deriva], volo, new PolariProfili([Polare("a.dat", reynolds, 0.010)]))!;
-        esito.Verifica("profilo senza polare: resta VSPAERO, e lo si dice", senzaB.Rapporto is { Strisce: 5, ConPolare: 1, SenzaPolare: ["b"] } && Vicini(senzaB.AreaResistenza, fin - cdo) && senzaB.Rapporto.Avvisi.Count == 1, string.Join(" ", senzaB.Rapporto.Avvisi));
+        esito.Verifica("profilo senza polare: resta VSPAERO e lo si dice", senzaB.Rapporto is { Strisce: 5, ConPolare: 1, SenzaPolare: ["b"] } && Vicini(senzaB.AreaResistenza, fin - cdo) && senzaB.Rapporto.Avvisi.Count == 1, string.Join(" ", senzaB.Rapporto.Avvisi));
         CaricoConResistenza lontano = ResistenzaProfilo.Applica(carico, [ala, deriva], volo, new PolariProfili([Polare("a.dat", 9e6, 0.010), Polare("b.dat", 9e6, 0.010)]))!;
         esito.Verifica("Reynolds lontani dalle polari: avviso", lontano.Rapporto.FuoriReynolds && !corretto.Rapporto.FuoriReynolds, string.Join(" ", lontano.Rapporto.Avvisi));
         /* Il profilo b ha solo una polare lontana: quella di a copre quel Reynolds, ma per b non vale. */
@@ -317,7 +317,7 @@ public static void EseguiVero(Esito esito, string openVsp, string lavoro, string
     PolareVspAero? polare = PolareVspAero.Leggi(stampato.Uscita, out IReadOnlyList<string> problemi);
     esito.Verifica("polare letta", polare is not null, $"{tempo.Elapsed.TotalSeconds:0} s {string.Join(" ", problemi)}");
     if (polare is null) return;
-        esito.Verifica("  ogni punto ha le sue strisce, e la somma dei cdo e il suo CDo", polare.Righe.All(riga => polare.CaricoDi(riga) is { } c && Math.Abs(c.Stazioni.Sum(s => s.Cdo!.Value * s.Area) / polare.Riferimenti.Sref - riga.CDo) < 2e-5), $"{polare.Carichi?.Count} casi");
+        esito.Verifica("  ogni punto ha le sue strisce e la somma dei cdo e il suo CDo", polare.Righe.All(riga => polare.CaricoDi(riga) is { } c && Math.Abs(c.Stazioni.Sum(s => s.Cdo!.Value * s.Area) / polare.Riferimenti.Sref - riga.CDo) < 2e-5), $"{polare.Carichi?.Count} casi");
         var corretta = ResistenzaProfilo.Applica(polare, superfici, volo, polari);
         esito.Verifica("  polare corretta in tutti i punti", corretta is not null, "");
         if (corretta is not { } finale) return;

@@ -22,7 +22,7 @@ namespace AirCoDe.Aeronautica.Ali;
 ///   SuperficiMobili  -> sub-surface SS_CONTROL e gruppi di comando VSPAERO (vedi SuperficieMobile)
 ///
 /// La terna e quella di OpenVSP (X verso coda, Y verso l'ala destra, Z in alto): la mappa
-/// dei parametri resta un'identita, e il passaggio alla terna Rhino si fa una volta sola,
+/// dei parametri resta un'identita e il passaggio alla terna Rhino si fa una volta sola,
 /// nella geometria.
 /// </remarks>
 public sealed record DefinizioneAla(
@@ -63,7 +63,7 @@ public sealed record DefinizioneAla(
 
     /// <summary>Spessore della pelle, cioe del rivestimento esterno di resina o vetroresina, in metri; 0 = la struttura arriva fino alla superficie.</summary>
     /// <remarks>
-    /// La superficie dell'ala e l'esterno della pelle: centine, longheroni e D-box stanno sotto, piu in dentro di questo spessore. Sta qui,
+    /// La superficie dell'ala e l'esterno della pelle: centine, longheroni e D-box stanno sotto, piu in dentro di questo spessore. Sta qui
     /// e non nei componenti della struttura, perche lo leggono in tanti: la struttura, l'attacco dell'ala, i flussi di taglio.
     /// </remarks>
     public double SpessorePelle { get; init; }
@@ -80,7 +80,7 @@ public sealed record DefinizioneAla(
     /// <summary>Le superfici mobili, mai null.</summary>
     /// <remarks>
     /// Ricevono qui cio che dipende dagli elementi dell'ala: l'altezza della punta che gira, cioe dell'ultimo elemento dato dal progettista,
-    /// raccordo compreso, o della parte che resta tutta dietro la cerniera (<see cref="TrattiCerniera.AltezzaOltreCerniera"/>), e il punto in cui la cerniera, diretta sulla centina di punta, arriva in fondo (<see cref="TrattiCerniera.Prolungata"/>).
+    /// raccordo compreso, o della parte che resta tutta dietro la cerniera (<see cref="TrattiCerniera.AltezzaOltreCerniera"/>) e il punto in cui la cerniera, diretta sulla centina di punta, arriva in fondo (<see cref="TrattiCerniera.Prolungata"/>).
     /// </remarks>
     public IReadOnlyList<SuperficieMobile> Mobili => SuperficiMobili is not { } mobili ? [] : [.. mobili.Select(mobile =>
     {
@@ -88,7 +88,7 @@ public sealed record DefinizioneAla(
         return sua with { CernieraProlungata = TrattiCerniera.Prolungata(this, sua) };
     })];
 
-    /// <summary>Altezza dell'ultimo elemento, in frazione della semiapertura; 0 se l'ala ha un elemento solo, e allora una punta non c'e.</summary>
+    /// <summary>Altezza dell'ultimo elemento, in frazione della semiapertura; 0 se l'ala ha un elemento solo e allora una punta non c'e.</summary>
     internal double AltezzaPunta => RaccordoEstremita.Gruppi(Tratti) is { Count: > 1 } gruppi
         ? Tratti.Skip(gruppi[^1].Primo).Sum(tratto => tratto.Apertura) / Tratti.Sum(tratto => tratto.Apertura) : 0.0;
 

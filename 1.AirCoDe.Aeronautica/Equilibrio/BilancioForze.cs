@@ -87,14 +87,14 @@ public sealed record BilancioForze(
         TernaRiferimento vento = TerneVelivolo.Vento(condizione.IncidenzaGradi * Math.PI / 180.0, condizione.DerapataGradi * Math.PI / 180.0);
         TernaRiferimento moto = condizione.PrimaDellaRaffica is { } prima ? TerneVelivolo.Vento(prima.IncidenzaGradi * Math.PI / 180.0, prima.DerapataGradi * Math.PI / 180.0) : vento;
         Vettore3D corpo = TerneVelivolo.DaRhinoACorpo(verso);
-        double lungoVelocita = Scalare(totale, moto.AsseX);
+        double lungoVelocita = totale.Scalare(moto.AsseX);
 
         return new BilancioForze(peso, moduloRisultante,
-            new Vettore3D(lungoVelocita, Scalare(totale, moto.AsseY), Scalare(totale, moto.AsseZ)),
-            -ArcoSeno(Scalare(moto.AsseX, verticale)),
+            new Vettore3D(lungoVelocita, totale.Scalare(moto.AsseY), totale.Scalare(moto.AsseZ)),
+            -ArcoSeno(moto.AsseX.Scalare(verticale)),
             ArcoSeno(corpo.X),
             Math.Atan2(-corpo.Y, -corpo.Z) * 180.0 / Math.PI,
-            ArcoSeno(Scalare(vento.AsseX, verso)),
+            ArcoSeno(vento.AsseX.Scalare(verso)),
             condizione.Corrente.Vinf * Math.Sqrt(peso / moduloRisultante), centripeta)
         {
             Tangenziale = moto.AsseX * lungoVelocita,
@@ -103,10 +103,7 @@ public sealed record BilancioForze(
 
     #endregion
 
-    #region Prodotto scalare e arcoseno in gradi
-
-    /// <summary>Prodotto scalare.</summary>
-    private static double Scalare(Vettore3D primo, Vettore3D secondo) => primo.X * secondo.X + primo.Y * secondo.Y + primo.Z * secondo.Z;
+    #region Arcoseno in gradi
 
     /// <summary>Arcoseno in gradi, protetto dagli arrotondamenti oltre 1.</summary>
     private static double ArcoSeno(double seno) => Math.Asin(Math.Clamp(seno, -1.0, 1.0)) * 180.0 / Math.PI;

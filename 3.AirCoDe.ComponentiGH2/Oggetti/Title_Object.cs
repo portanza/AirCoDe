@@ -15,7 +15,7 @@ namespace AirCoDe.Oggetti;
 /// </summary>
 /// <remarks>
 /// Lo Scribble di Grasshopper 2 ha il carattere fisso a 11 punti: da lontano sparisce. Questo oggetto non ha ingressi ne uscite e non si calcola.
-/// Testo, altezza e colore si cambiano con un doppio clic o dal pannello dell'oggetto, e si salvano nel file con i valori propri di ogni oggetto.
+/// Testo, altezza e colore si cambiano con un doppio clic o dal pannello dell'oggetto e si salvano nel file con i valori propri di ogni oggetto.
 /// </remarks>
 [IoId("6c0d9e3b-47a1-4f5e-8b26-d31f7a95c048")]
 public sealed class Title_Object : DocumentObject

@@ -145,7 +145,7 @@ public static partial class CostruttoreSuperficiMobili
         /// L'estensione, un filo dentro i fianchi: dove finisce un pezzo lungo quanto la superficie mobile, prima del taglio.
         /// </summary>
         /// <remarks>
-        /// Un pezzo che finisce proprio sul piano di un fianco e quasi complanare al taglio, e le booleane non riescono. Alla radice e
+        /// Un pezzo che finisce proprio sul piano di un fianco e quasi complanare al taglio e le booleane non riescono. Alla radice e
         /// all'estremita dell'ala non c'e un fianco: li resta l'estensione.
         /// </remarks>
         internal (double Interna, double Esterna) EntroIFianchi => (
@@ -288,10 +288,10 @@ public static partial class CostruttoreSuperficiMobili
         /// La parte di un solido dentro (o fuori) il solido di taglio; lista vuota se non ce n'e, null se non riesce.
         /// </summary>
         /// <remarks>
-        /// Se le superfici non si incontrano il pezzo sta tutto da una parte, e non serve una booleana. Altrimenti si controlla
+        /// Se le superfici non si incontrano il pezzo sta tutto da una parte e non serve una booleana. Altrimenti si controlla
         /// che la parte e il suo complemento, quando riesce anche quello, diano insieme il volume di partenza.
         /// Un pezzo puo anche solo toccare il taglio: la testa di un longherone sta sul fianco se la superficie mobile
-        /// comincia dove cambia il tratto dell'ala. Allora una delle due booleane e vuota, e decidono i punti del pezzo.
+        /// comincia dove cambia il tratto dell'ala. Allora una delle due booleane e vuota e decidono i punti del pezzo.
         /// </remarks>
         internal static IReadOnlyList<Brep>? Parte(Brep solido, double intero, Brep tagliente, bool dentro)
         {

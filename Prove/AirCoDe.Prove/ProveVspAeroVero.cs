@@ -136,7 +136,7 @@ internal static class ProveVspAeroVero
 
     /// <summary>
     /// La deriva da sola col timone deflesso di 10 gradi, fermo sotto la punta, con la punta che gira e lungo fino in cima: VSPAERO deve accettare il sub-surface
-    /// profondo quasi tutta la corda, e la punta deve dare forza laterale in piu, dallo stesso lato.
+    /// profondo quasi tutta la corda e la punta deve dare forza laterale in piu, dallo stesso lato.
     /// </summary>
     private static void PuntaCheGira(Esito esito, string openVsp, string lavoro, string profilo)
     {
@@ -169,7 +169,7 @@ internal static class ProveVspAeroVero
         double? rapporto = 4.0 * due?.CmZ / una?.CmZ;
         esito.Verifica("doppia deriva: i due timoni imbardano dallo stesso lato, il doppio di uno", rapporto is > 1.7 and < 2.3, $"{rapporto:0.00} volte una deriva sola");
 
-        /* Lo stabilizzatore dell'MDM: la cerniera esce davanti alla punta, e gli ultimi 2 cm si muovono interi. VSPAERO deve accettare anche un pezzo cosi stretto. */
+        /* Lo stabilizzatore dell'MDM: la cerniera esce davanti alla punta e gli ultimi 2 cm si muovono interi. VSPAERO deve accettare anche un pezzo cosi stretto. */
         DefinizioneAla stabilizzatore = new("Horizontal Tail", 0.735, 0, profilo, 0.25,
             RaccordoEstremita.Applica([new TrattoAla(1.43, 0.505, 2.8, 0.25, 0, 0, profilo), new TrattoAla(0.15, 0.15, 60, 0.25, 0, 0, profilo)], 0.735, 0, 6), new Punto3D(0, 0, 0), 0, true, 0,
             [new("Elevator", TipoSuperficieMobile.Elevator, 0, 1, 0.6, 0.6, 0.015, 5)]);

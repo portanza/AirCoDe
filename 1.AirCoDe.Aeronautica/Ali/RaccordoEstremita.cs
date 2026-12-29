@@ -19,7 +19,7 @@ public readonly record struct FormaPunta(double Rapporto, double MorbidezzaEntra
 /// </summary>
 /// <remarks>
 /// Un'ala di OpenVSP e fatta di tratti dritti: la curva si ottiene dividendo l'ultimo tratto in tratti piu corti. Cosi
-/// geometria, struttura e VSPAERO vedono la stessa ala, e l'estremita resta dove la mette il progettista.
+/// geometria, struttura e VSPAERO vedono la stessa ala e l'estremita resta dove la mette il progettista.
 ///
 /// Per ogni grandezza (bordo d'entrata, bordo d'uscita, posizione in apertura e in altezza, svergolamento), con s da 0 a 1 lungo la punta:
 ///   f(s) = f0 + t s + (f1 - f0 - t) s^2,   t = m t1 + (1 - m) (f1 - f0),
@@ -108,7 +108,7 @@ public static class RaccordoEstremita
     /// </summary>
     /// <remarks>
     /// Input: gli stessi di <see cref="Applica"/>. Con morbidezze diverse una punta molto rastremata puo stringersi a zero prima
-    /// dell'estremita, e con pochi pezzi nessuna sezione cade in quel punto: si guarda la divisione piu fitta.
+    /// dell'estremita e con pochi pezzi nessuna sezione cade in quel punto: si guarda la divisione piu fitta.
     /// </remarks>
     public static bool BordiIncrociati(IReadOnlyList<TrattoAla> tratti, double cordaRadice, double twistRadiceGradi, double morbidezzaEntrata, double morbidezzaUscita)
         => Applica(tratti, cordaRadice, twistRadiceGradi, PezziMassimi, morbidezzaEntrata, morbidezzaUscita).Any(tratto => !(tratto.CordaEstremita > 0.0));

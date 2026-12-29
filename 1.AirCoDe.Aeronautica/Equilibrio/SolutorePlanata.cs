@@ -1,4 +1,5 @@
 using AirCoDe.Aeronautica.Aerodinamica;
+using AirCoDe.Aeronautica.Geometria;
 
 namespace AirCoDe.Aeronautica.Equilibrio;
 
@@ -103,7 +104,7 @@ public sealed class SolutorePlanata
         {
             iterazioni++;
             double[,] jacobiano = Jacobiano(Residui, incognite);
-            double[]? passo = RisolviLineare(jacobiano, [-residui[0], -residui[1], -residui[2]]);
+            double[]? passo = SistemaLineare.Risolvi(jacobiano, [-residui[0], -residui[1], -residui[2]]);
             if (passo is null) break; /* jacobiano singolare: ci si ferma, il punto non converge */
 
             /* Passo limitato: niente salti oltre 5 gradi, 10 gradi di delta_e, 0.2 rad di gamma. */
@@ -267,7 +268,7 @@ public sealed class SolutorePlanata
 
     #endregion
 
-    #region Newton: tolleranze, jacobiano e sistema lineare 3x3
+    #region Newton: tolleranze e jacobiano
 
     /// <summary>Iterazioni massime di Newton.</summary>
     private const int IterazioniMassime = 60;
@@ -301,44 +302,6 @@ public sealed class SolutorePlanata
             for (int i = 0; i < 3; i++) jacobiano[i, k] = (residuiAvanti[i] - residuiIndietro[i]) / (2.0 * incremento);
         }
         return jacobiano;
-    }
-
-    /// <summary>Risolve A x = b (3x3, A = matrice, b = terminiNoti) con l'eliminazione di Gauss a pivot parziale; null se A e singolare.</summary>
-    private static double[]? RisolviLineare(double[,] matrice, double[] terminiNoti)
-    {
-        var ridotta = (double[,])matrice.Clone();
-        double[] terminiRidotti = [terminiNoti[0], terminiNoti[1], terminiNoti[2]];
-        double scala = 0.0;
-        foreach (double valore in ridotta) scala = Math.Max(scala, Math.Abs(valore));
-        if (!(scala > 0.0) || !double.IsFinite(scala)) return null;
-
-        for (int colonna = 0; colonna < 3; colonna++)
-        {
-            int pivot = colonna;
-            for (int riga = colonna + 1; riga < 3; riga++)
-                if (Math.Abs(ridotta[riga, colonna]) > Math.Abs(ridotta[pivot, colonna])) pivot = riga;
-            if (Math.Abs(ridotta[pivot, colonna]) < 1e-14 * scala) return null;
-            if (pivot != colonna)
-            {
-                for (int k = 0; k < 3; k++) (ridotta[colonna, k], ridotta[pivot, k]) = (ridotta[pivot, k], ridotta[colonna, k]);
-                (terminiRidotti[colonna], terminiRidotti[pivot]) = (terminiRidotti[pivot], terminiRidotti[colonna]);
-            }
-            for (int riga = colonna + 1; riga < 3; riga++)
-            {
-                double fattore = ridotta[riga, colonna] / ridotta[colonna, colonna];
-                for (int k = colonna; k < 3; k++) ridotta[riga, k] -= fattore * ridotta[colonna, k];
-                terminiRidotti[riga] -= fattore * terminiRidotti[colonna];
-            }
-        }
-
-        double[] soluzione = new double[3];
-        for (int riga = 2; riga >= 0; riga--)
-        {
-            double somma = terminiRidotti[riga];
-            for (int k = riga + 1; k < 3; k++) somma -= ridotta[riga, k] * soluzione[k];
-            soluzione[riga] = somma / ridotta[riga, riga];
-        }
-        return soluzione;
     }
 
     #endregion

@@ -26,8 +26,8 @@ namespace AirCoDe.Componenti;
 /// <remarks>
 /// Input: superfici (la prima e l'ala), condizione di volo (corrente, baricentro, derapata), terna terra (rollio), massa, strisce,
 /// cartelle, Apply, nomi degli slider.
-/// Rollio e derapata non si danno una seconda volta: sono quelli di Earth Frame e Wind Frame, e decidono il volo come in tutta la
-/// definizione. Derapata diversa da zero: scivolata rettilinea, e il rollio lo trova l'equilibrio. Derapata nulla e rollio: virata
+/// Rollio e derapata non si danno una seconda volta: sono quelli di Earth Frame e Wind Frame e decidono il volo come in tutta la
+/// definizione. Derapata diversa da zero: scivolata rettilinea e il rollio lo trova l'equilibrio. Derapata nulla e rollio: virata
 /// coordinata. Tutti e due nulli: planata diritta.
 /// Output: nomi e valori degli slider, sintesi dell'equilibrio, diario.
 /// Il procedimento e in <see cref="SolutoreAssetto"/>; VSPAERO da le derivate, comprese quelle rispetto ai comandi. Ogni calcolo della
@@ -65,7 +65,7 @@ public sealed class FlightAttitudes_Component : ComponenteAirCoDe
 
     public FlightAttitudes_Component()
         : base("Flight Attitudes",
-            "Finds the attitude and the control deflections that keep the aircraft in steady flight (glide, coordinated turn, sideslip) with VSPAERO, and writes them into the sliders of the canvas, without wires.\n(Trova con VSPAERO l'assetto e le deflessioni dei comandi che tengono il velivolo in volo stazionario, planata, virata coordinata o scivolata, e li scrive negli slider del canvas, senza fili.)",
+            "Finds the attitude and the control deflections that keep the aircraft in steady flight (glide, coordinated turn, sideslip) with VSPAERO, and writes them into the sliders of the canvas, without wires.\n(Trova con VSPAERO l'assetto e le deflessioni dei comandi che tengono il velivolo in volo stazionario, planata, virata coordinata o scivolata. Poi li scrive negli slider del canvas, senza fili.)",
             "Analysis") { }
 
     public FlightAttitudes_Component(IReader lettore) : base(lettore) { }
@@ -121,7 +121,7 @@ public sealed class FlightAttitudes_Component : ComponenteAirCoDe
             "Output Frame of Earth Frame: its Roll is the bank of the turn to find, when Beta is zero. Roll and Beta both zero = straight glide.\n(Uscita Frame di Earth Frame: il suo Roll e il rollio della virata da trovare, quando Beta e zero. Roll e Beta nulli = planata diritta.)",
             Access.Item, Requirement.MayBeMissing);
         /* 11 */ inputs.AddGeneric("Air Motion", "Air",
-            "Optional: output Air Motion of Earth Frame, found without a wire. With Gust on, the attitude is that of the flight before the gust, and Apply waits for Gust off.\n(Facoltativa: uscita Air Motion di Earth Frame, trovata senza filo. Con Gust acceso l'assetto e quello del volo prima della raffica, e Apply aspetta che Gust sia spento.)",
+            "Optional: output Air Motion of Earth Frame, found without a wire. With Gust on, the attitude is that of the flight before the gust, and Apply waits for Gust off.\n(Facoltativa: uscita Air Motion di Earth Frame, trovata senza filo. Con Gust acceso l'assetto e quello del volo prima della raffica; Apply aspetta che Gust sia spento.)",
             Access.Item, Requirement.MayBeMissing);
     }
 
@@ -138,7 +138,7 @@ public sealed class FlightAttitudes_Component : ComponenteAirCoDe
 
     #region Ricerca dell'assetto e uscite
 
-    /// <summary>Il pulsante Apply: si rilascia prima che VSPAERO finisca, e il comando aspetta il risultato.</summary>
+    /// <summary>Il pulsante Apply: si rilascia prima che VSPAERO finisca e il comando aspetta il risultato.</summary>
     private readonly ComandoPulsante _pulsante = new();
 
     /// <inheritdoc />
@@ -150,16 +150,7 @@ public sealed class FlightAttitudes_Component : ComponenteAirCoDe
         bool scrivi = _pulsante.DaEseguire(applica);
 
         if (!accesso.GetIPears(0, out IPear[] datiSuperfici)) return;
-        List<DefinizioneAla> superfici = [];
-        foreach (IPear dato in datiSuperfici)
-        {
-            if (!AlaConProfili.Prova(dato?.Item, out AlaConProfili superficie))
-            {
-                diagnostica.Errore("Surfaces", "Un elemento non e una definizione di superficie: collega Wing Definition, Horizontal Tail o Vertical Tail.");
-                return;
-            }
-            superfici.Add(superficie.Definizione);
-        }
+        if (ComeSuperfici(datiSuperfici.Select(dato => dato?.Item), "Surfaces", "Wing Definition, Horizontal Tail o Vertical Tail", diagnostica) is not { } superfici) return;
         if (superfici.Count == 0) return;
 
         if (LeggiCondizione(accesso, 1, diagnostica) is not { } condizione) return;
@@ -189,7 +180,7 @@ public sealed class FlightAttitudes_Component : ComponenteAirCoDe
         {
             string[] mancanti = [.. new[] { (TipoSuperficieMobile.Aileron, "Wing Definition"), (TipoSuperficieMobile.Elevator, "Horizontal Tail"), (TipoSuperficieMobile.Rudder, "Vertical Tail") }
                 .Where(voce => Comando(voce.Item1) is null)
-                .Select(voce => $"Manca {voce.Item1}: collega Control Surface (Type = {voce.Item1}) a Control Surfaces di {voce.Item2}, e {voce.Item2} a Surfaces.")];
+                .Select(voce => $"Manca {voce.Item1}: collega Control Surface (Type = {voce.Item1}) a Control Surfaces di {voce.Item2} e {voce.Item2} a Surfaces.")];
             diagnostica.Errore("Surfaces", string.Join(" ", mancanti) + " Senza deriva o alettoni la planata diritta la trova gia Glide Trim.");
             return;
         }
@@ -215,8 +206,8 @@ public sealed class FlightAttitudes_Component : ComponenteAirCoDe
                 return;
             }
             Aeronautica.Geometria.Vettore3D giu = TerneVelivolo.DaRhinoACorpo(pianoTerra.ZAxis.AlDominio());
-            /* Arrotondato: il beccheggio cambia le ultime cifre, e l'assetto gia trovato non si riconoscerebbe piu. */
-            rollioGradi = Math.Round(Math.Atan2(giu.Y, giu.Z) * 180.0 / Math.PI, 3);
+            /* Arrotondato: il beccheggio cambia le ultime cifre e l'assetto gia trovato non si riconoscerebbe piu. */
+            rollioGradi = Math.Round(VirataStazionaria.RollioGradi(giu), 3);
             if (Math.Abs(rollioGradi) < VirataStazionaria.RollioMinimoGradi)
                 rollioGradi = 0.0;
         }
@@ -312,7 +303,7 @@ public sealed class FlightAttitudes_Component : ComponenteAirCoDe
             if (superfici.SelectMany(superficie => superficie.Mobili).First(comando => comando.Tipo == mobile) is { DeflessioneMassimaGradi: > 0.0 } comando && Math.Abs(gradi) > comando.DeflessioneMassimaGradi)
                 diagnostica.Avviso(chiesto.DerapataGradi != 0.0 ? "Flight Condition" : "Earth Frame", $"{comando.Nome}: per questo assetto servono {gradi:0.0} gradi e la corsa e {comando.DeflessioneMassimaGradi:0}. Il velivolo non puo volare cosi: meno rollio o derapata, o un comando piu grande.");
 
-        if (a.IncidenzaGradi > IncidenzaDiAvviso)
+        if (a.IncidenzaGradi > CondizioneVolo.IncidenzaDiAvviso)
             diagnostica.Avviso("Flight Condition", $"Incidenza {a.IncidenzaGradi:0.#} gradi: vicina o oltre lo stallo, che VSPAERO non vede. Serve piu velocita o meno rollio.");
 
         if (!scrivi)
@@ -321,7 +312,7 @@ public sealed class FlightAttitudes_Component : ComponenteAirCoDe
         /* Alpha e Beta sono adesso quelli della raffica: scrivendoci l'assetto di prima si sposterebbe il vento. */
         if (aria is { Raffica: true, Trascinamento: not null })
         {
-            diagnostica.Avviso("Apply", "Nessuno slider cambiato: con Gust acceso Alpha, Beta e Vinf sono quelli della raffica. Spegni Gust in Earth Frame, e ripremi Apply.");
+            diagnostica.Avviso("Apply", "Nessuno slider cambiato: con Gust acceso Alpha, Beta e Vinf sono quelli della raffica. Spegni Gust in Earth Frame e ripremi Apply.");
             return;
         }
 
@@ -343,9 +334,6 @@ public sealed class FlightAttitudes_Component : ComponenteAirCoDe
 
         #endregion
     }
-
-    /// <summary>Oltre questa incidenza [gradi] si avvisa che lo stallo e vicino.</summary>
-    private const double IncidenzaDiAvviso = 10.0;
 
     #endregion
 

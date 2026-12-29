@@ -5,7 +5,7 @@ using AirCoDe.Aeronautica.Geometria;
 namespace AirCoDe.Aeronautica.OpenVsp;
 
 /// <summary>
-/// Un calcolo di VSPAERO con delle strisce corrette, e di quanto cambiano i totali.
+/// Un calcolo di VSPAERO con delle strisce corrette e di quanto cambiano i totali.
 /// </summary>
 /// <remarks>
 /// Carico: le strisce corrette. Variazioni rispetto a VSPAERO, divise per q: AreaResistenza [m2], Forza [m2] e Momento [m3] attorno al
@@ -72,12 +72,12 @@ public sealed record CaricoSenzaContatto(RisultatoCaricoApertura Carico, double 
 /// MDM-01, VSPAERO 3.57.1, 27 dic 2026, alfa 8.45, derapata 21, incidenza del piano di coda -3, 0 e 1.5 gradi:
 ///   deriva appoggiata:      CMy -0.036, -0.119, -0.216, irregolare; cz del centro del piano di coda fino a 47, la vicina 0.8;
 ///   deriva che attraversa:  CMy -0.016, -0.098, -0.138, regolare.
-/// La correzione toglie il picco, non rifa il calcolo. A incidenza nulla la forza laterale diventa -0.0588 invece di -0.0653, e con la deriva che attraversa e
-/// -0.0581, staccata di 8 cm -0.0587. Dove la correzione e grande (<see cref="CaricoSenzaContatto.Grande"/>) e disturbata tutta la soluzione: si avvisa, e il
+/// La correzione toglie il picco, non rifa il calcolo. A incidenza nulla la forza laterale diventa -0.0588 invece di -0.0653 e con la deriva che attraversa e
+/// -0.0581, staccata di 8 cm -0.0587. Dove la correzione e grande (<see cref="CaricoSenzaContatto.Grande"/>) e disturbata tutta la soluzione: si avvisa e il
 /// rimedio e abbassare la radice della deriva perche attraversi il piano di coda.
 /// Il contatto si cerca sulla geometria delle superfici, non sulle posizioni stampate: quelle sono al bordo d'uscita, che si sposta con l'incidenza e con le
-/// superfici mobili. Le strisce a contatto si correggono tutte insieme, perche si spingono fra loro, e solo se almeno una e davvero fuori scala:
-/// altrove, e dove le superfici si attraversano, il risultato resta quello di VSPAERO.
+/// superfici mobili. Le strisce a contatto si correggono tutte insieme, perche si spingono fra loro, ma solo se almeno una e davvero fuori scala:
+/// altrove, come dove le superfici si attraversano, il risultato resta quello di VSPAERO.
 /// </remarks>
 public static class ContattoSuperfici
 {
@@ -93,9 +93,6 @@ public static class ContattoSuperfici
     /// <summary>Su quante strisce vicine si prende il valore di mezzo.</summary>
     /// <remarks>Tre: se una e disturbata dal contatto, o e il pezzo di una striscia tagliata dal bordo di una superficie mobile, il valore di mezzo resta buono.</remarks>
     private const int StrisceVicine = 3;
-
-    /// <summary>Sopra questo rapporto fra larghezza vera e stampata la larghezza stampata e buona, come in <see cref="RisultatoCaricoApertura.ConLarghezzeVere(DefinizioneAla)"/>.</summary>
-    private const double LarghezzaBuona = 0.997;
 
     #endregion
 
@@ -244,7 +241,7 @@ public static class ContattoSuperfici
     /// </summary>
     /// <remarks>
     /// Una superficie continua se oltre il contatto ha altre strisce, oppure se la sua ultima striscia sporge oltre l'altra superficie. La sporgenza si misura ai due
-    /// estremi della corda comune e conta la minore: una deriva appoggiata a un piano di coda calettato sporge a un estremo solo, e resta un contatto.
+    /// estremi della corda comune e conta la minore: una deriva appoggiata a un piano di coda calettato sporge a un estremo solo e resta un contatto.
     /// </remarks>
     private static bool SiAttraversano(Posta[] poste, int[] gruppo, HashSet<int> aContatto) => gruppo.GroupBy(i => poste[i].Striscia.Foglio).All(foglio =>
         new[] { -1.0, 1.0 }.All(parte =>
@@ -265,7 +262,7 @@ public static class ContattoSuperfici
     /// <summary>
     /// Vero se due strisce di superfici diverse si toccano: dove le corde si sovrappongono, viste da davanti passano a meno di mezza larghezza l'una piu mezza l'altra.
     /// </summary>
-    /// <remarks>Le corde sono rette: anche la distanza vista da davanti fra le due e una retta in funzione di X, e il minimo si trova con una proiezione.</remarks>
+    /// <remarks>Le corde sono rette: anche la distanza vista da davanti fra le due e una retta in funzione di X e il minimo si trova con una proiezione.</remarks>
     private static bool SiToccano(Posta prima, Posta seconda)
     {
         if (prima.Striscia.Foglio == seconda.Striscia.Foglio) return false;
@@ -289,7 +286,7 @@ public static class ContattoSuperfici
     /// </summary>
     /// <remarks>
     /// Da una parte sola: ai due lati della deriva il carico del piano di coda e diverso. Posizione, larghezza e area restano le sue; se VSPAERO la stampa
-    /// piu larga del vero (<see cref="LarghezzaVera"/>) i coefficienti si riducono in proporzione, come fa VSPAERO, e la forza e quella della larghezza vera.
+    /// piu larga del vero (<see cref="LarghezzaVera"/>) i coefficienti si riducono in proporzione, come fa VSPAERO e la forza e quella della larghezza vera.
     /// Il momento e quello della forza al quarto di corda (X e il bordo d'uscita) piu quello proprio della sezione, in proporzione ad area per corda.
     /// Null se sulla superficie non ci sono strisce buone.
     /// </remarks>
@@ -337,7 +334,7 @@ public static class ContattoSuperfici
             if (!(larghezza > 0.0)) return posto.Striscia.Larghezza;
             bordo += verso * larghezza;
         }
-        return larghezza > 0.0 && larghezza < LarghezzaBuona * posto.Striscia.Larghezza ? larghezza : posto.Striscia.Larghezza;
+        return larghezza > 0.0 && larghezza < RisultatoCaricoApertura.LarghezzaBuona * posto.Striscia.Larghezza ? larghezza : posto.Striscia.Larghezza;
     }
 
     /// <summary>Il valore di mezzo; con un numero pari di valori la media dei due di mezzo.</summary>

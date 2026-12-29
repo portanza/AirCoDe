@@ -8,7 +8,7 @@ namespace AirCoDe.Aeronautica.Ali;
 /// <remarks>
 /// Input: prodotta da <see cref="CalcolatoreSezioniAla"/>.
 /// Output: tutto cio che serve per disegnare il profilo della sezione: bordo d'entrata,
-/// corda, e i due versori del piano del profilo (corda e spessore). Il profilo si trova nel
+/// corda e i due versori del piano del profilo (corda e spessore). Il profilo si trova nel
 /// piano verticale parallelo al volo (XZ), come in OpenVSP con i profili non ruotati sul diedro.
 /// </remarks>
 public sealed record SezioneAla(

@@ -36,7 +36,7 @@ public sealed record ScriptVspAero(string Testo, string PercorsoScript, string P
 /// Passi dello script, gli stessi degli script di prova di OpenVSP 3.57.1
 /// (scripts/TestAnalysisVSPAERO, scripts/Master_VSP_VV_Script, vspaero_ex/Swept_Wing_API):
 /// 1. costruisce ogni superficie nel suo blocco { } (stesse righe di <see cref="ScrittoreScriptVsp"/>),
-///    con i gruppi di comando delle superfici mobili, e infittisce le strisce in apertura
+///    con i gruppi di comando delle superfici mobili e infittisce le strisce in apertura
 ///    (SectTess_U di ogni tratto): con il default di OpenVSP sono 5 per semiala, troppo poche per
 ///    disegnare il carico (prova sull'MDM, 8 dic 2026);
 /// 2. salva e rilegge il .vsp3: VSPAERO lavora sui file accanto al modello, e
@@ -87,7 +87,7 @@ public static class ScrittoreScriptVspAero
     /// per ogni striscia (risultato VSPAERO_Load). altreSuperfici: piani di coda e deriva nello stesso
     /// calcolo, cosi la coda sente la scia dell'ala; il riferimento resta l'ala.
     /// Con derapata le pendenze con l'incidenza e con i comandi si misurano con passi veri, un calcolo per ogni comando (<see cref="PassoComandoGradi"/>):
-    /// righe "AIRCODE;PASSO;". senzaRotazioni = true: in volo rettilineo p, q, r non servono, e con quei calcoli il -stab si salta.
+    /// righe "AIRCODE;PASSO;". senzaRotazioni = true: in volo rettilineo p, q, r non servono e con quei calcoli il -stab si salta.
     /// Riferimenti: Sref = S, bref = b, cref = S/b dell'ala (<see cref="RiferimentiVspAero.Da"/>);
     /// VSPAERO li stampa nel diario ("Setting Cref to: ...").
     /// </remarks>
@@ -100,7 +100,7 @@ public static class ScrittoreScriptVspAero
     /// </summary>
     /// <remarks>
     /// Input: gli stessi. Output: Testo = lo script intero; Parti = uno script per calcolo (rotazioni, incidenza, un comando per volta, caso base),
-    /// vuoto se il calcolo e uno solo. Nessun calcolo usa i risultati di un altro, e ogni parte rifa il modello: i risultati sono gli stessi.
+    /// vuoto se il calcolo e uno solo. Nessun calcolo usa i risultati di un altro e ogni parte rifa il modello: i risultati sono gli stessi.
     /// L'ordine delle parti e quello dello script intero, perche chi legge prende come caso base l'ultimo. Il caso base tiene i file
     /// (.vsp3, .polar) dello script intero; gli altri stanno ognuno nella sua cartella (<see cref="CartellaEsclusiva.ModelloDiParte"/>).
     /// </remarks>
@@ -120,7 +120,7 @@ public static class ScrittoreScriptVspAero
 
         /* VSPAERO non accetta p, q, r come ingresso: per la virata si calcolano le derivate di stabilita
            (-stab, UnsteadyType = STABILITY_DEFAULT) e si stampano. Nello script intero va PRIMA del calcolo normale:
-           OpenVSP cancella i file di uscita (.polar, .lod, .stab) a ogni esecuzione, e il .polar e il
+           OpenVSP cancella i file di uscita (.polar, .lod, .stab) a ogni esecuzione e il .polar e il
            carico letti dopo devono essere quelli del caso base. Blocco { } a parte: le variabili
            dello script non si scontrano con quelle del calcolo normale. */
         void Rotazioni(StringBuilder script)
@@ -141,7 +141,7 @@ public static class ScrittoreScriptVspAero
         }
 
         /* Secondo punto per la pendenza con l'incidenza: i passi di -stab (0.01 gradi) sono piu piccoli del rumore di
-           VSPAERO, e Cm_alfa ne usciva perfino con il segno sbagliato. */
+           VSPAERO e Cm_alfa ne usciva perfino con il segno sbagliato. */
         void Incidenza(StringBuilder script)
         {
             double vicina = condizioni.IncidenzaGradi + PassoIncidenzaGradi;
@@ -153,7 +153,7 @@ public static class ScrittoreScriptVspAero
                 AggiungiStampaPasso(script, "Alpha", PassoIncidenzaGradi);
         }
 
-        /* Il comando si sposta di un passo e poi torna dov'era: l'ultimo calcolo, quello che resta nei file, e il caso base. */
+        /* Il comando si sposta di un passo e poi torna dov'era: l'ultimo calcolo (quello che resta nei file) e il caso base. */
         void Comando(StringBuilder script, SuperficieMobile comando)
         {
             script.AppendLine("    {");
@@ -204,16 +204,11 @@ public static class ScrittoreScriptVspAero
 
         ScriptVspAero Script(IEnumerable<Action<StringBuilder>> scelti, string modello)
         {
-            StringBuilder script = new();
-            script.AppendLine("// Calcolo VSPAERO generato da AirCoDe: non modificare a mano, rigenerare da Grasshopper.");
-            script.AppendLine("void main()");
-            script.AppendLine("{");
+            StringBuilder script = ScrittoreScriptVsp.Comincia("Calcolo VSPAERO generato");
             AggiungiModello(script, superfici, null, modello, strisceSemiala);
             foreach (Action<StringBuilder> calcolo in scelti)
                 calcolo(script);
-            ScrittoreScriptVsp.AggiungiControlloErrori(script);
-            script.AppendLine("}");
-            return new ScriptVspAero(script.ToString(), Path.ChangeExtension(modello, ".vspscript"), modello, riferimenti);
+            return new ScriptVspAero(ScrittoreScriptVsp.Finisci(script), Path.ChangeExtension(modello, ".vspscript"), modello, riferimenti);
         }
 
         string Modello(int parte) => parte == calcoli.Count - 1 ? percorsoVsp3 : CartellaEsclusiva.ModelloDiParte(percorsoVsp3, parte);
@@ -229,9 +224,9 @@ public static class ScrittoreScriptVspAero
     /// Passo con cui si misura l'effetto di un comando in derapata [gradi].
     /// </summary>
     /// <remarks>
-    /// Il -stab usa 0.1 gradi, e il suo caso base esce spostato dagli altri. A derapata nulla lo si riconosce dalla simmetria
+    /// Il -stab usa 0.1 gradi e il suo caso base esce spostato dagli altri. A derapata nulla lo si riconosce dalla simmetria
     /// (<see cref="DerivateStabilitaVspAero.SenzaRumore"/>), con derapata no. MDM-01, alfa 3.5, derapata 25, per radiante (27 dic 2026):
-    ///   CMz del timone +0.012 con il -stab, -0.035 con 2 gradi veri: il segno sbagliato, e la ricerca dell'assetto si fermava;
+    ///   CMz del timone +0.012 con il -stab, -0.035 con 2 gradi veri: il segno sbagliato e la ricerca dell'assetto si fermava;
     ///   CFz dell'equilibratore -0.037 e +0.338; CMx dell'alettone 0.236 e 0.203.
     /// </remarks>
     public const double PassoComandoGradi = 2.0;
@@ -403,10 +398,7 @@ public static class ScrittoreScriptVspAero
                 ? superficie with { SuperficiMobili = [.. superficie.Mobili.Select(mobile => mobile.Nome == gruppo!.Nome ? mobile with { DeflessioneGradi = 0.0 } : mobile)] }
                 : superficie)];
 
-        StringBuilder script = new();
-        script.AppendLine("// Polare VSPAERO generata da AirCoDe: non modificare a mano, rigenerare da Grasshopper.");
-        script.AppendLine("void main()");
-        script.AppendLine("{");
+        StringBuilder script = ScrittoreScriptVsp.Comincia("Polare VSPAERO generata");
 
         AggiungiModello(script, superfici, fusoliera, percorsoVsp3, strisceSemiala);
 
@@ -488,15 +480,12 @@ public static class ScrittoreScriptVspAero
             AggiungiResistenzaParassita(script, condizioni, riferimenti, fusoliera);
         }
 
-        ScrittoreScriptVsp.AggiungiControlloErrori(script);
-        script.AppendLine("}");
-
         /* Gli sweep non dipendono l'uno dall'altro: uno script per deflessione, nella sua cartella. La resistenza parassita
            non dipende dalla deflessione e la calcola solo il primo. */
         ScriptVspAero[] parti = deflessioni.Count < 2 ? [] : [.. deflessioni.Select((deflessioneGradi, i) => ScriviPolare(superfici, condizioni,
             alfaDaGradi, alfaAGradi, numeroAlfa, [deflessioneGradi], gruppo!.Nome, Path.GetDirectoryName(CartellaEsclusiva.ModelloDiParte(percorsoVsp3, i))!, strisceSemiala, calcolaDerivate, radice, fusoliera, i == 0))];
 
-        return new ScriptVspAero(script.ToString(), percorsoScript, percorsoVsp3, riferimenti) { Parti = parti };
+        return new ScriptVspAero(ScrittoreScriptVsp.Finisci(script), percorsoScript, percorsoVsp3, riferimenti) { Parti = parti };
     }
 
     /// <summary>
@@ -595,7 +584,7 @@ public static class ScrittoreScriptVspAero
         });
 
     /// <summary>
-    /// Costruisce le superfici, le salva e le rilegge, e prepara la geometria VLM di VSPAERO.
+    /// Costruisce le superfici, le salva e le rilegge e prepara la geometria VLM di VSPAERO.
     /// </summary>
     /// <remarks>
     /// Input: script dentro main(), superfici valide, fusoliera (null = nessuna), percorso del .vsp3,
@@ -606,7 +595,7 @@ public static class ScrittoreScriptVspAero
     ///
     /// La fusoliera (<see cref="ScrittoreScriptVsp.AggiungiFusoliera"/>) va nel suo blocco e si
     /// nasconde (via da SET_SHOWN, dentro SET_NOT_SHOWN): le superfici sottili del VLM restano
-    /// quelle di SET_SHOWN, gia verificate con i gruppi di comando, e GeomSet (corpi spessi) resta
+    /// quelle di SET_SHOWN, gia verificate con i gruppi di comando e GeomSet (corpi spessi) resta
     /// SET_NONE. La fusoliera serve solo a ParasiteDrag: prova con vspscript 3.57.1 sul modello tipo
     /// MDM-01 (21 dic 2026, scratchpad fase-b/vsp2, modo "spesso"), che polare e polo stessi, con
     /// la fusoliera nascosta, CL, CD e CMy restano identici a quelli senza fusoliera.
@@ -616,7 +605,7 @@ public static class ScrittoreScriptVspAero
     /// 3350 sottili) e tiene il gruppo di comando, ma il calcolo e 7 volte piu lento (133 s contro
     /// 19 s, 3 alfa x 2 deflessioni) e il margine statico non regge: con -stab ad alfa 4 il margine
     /// SM passa da 0.441 a 0.454 con delta_e -5 e da 0.442 a 0.487 con delta_e 0 (X_np 0.799 e
-    /// 0.828 m: senza fusoliera 0.788 e 0.789). Cresce, e in modo diverso con la deflessione, mentre
+    /// 0.828 m: senza fusoliera 0.788 e 0.789). Cresce e in modo diverso con la deflessione, mentre
     /// una fusoliera e destabilizzante (Raymer eq. 16.25, stima per questo modello circa -0.015);
     /// CL_alfa cala da 5.92 a 5.55 per radiante. Il CDo di VSPAERO non conteneva l'attrito del corpo.
     /// </remarks>
@@ -676,7 +665,7 @@ public static class ScrittoreScriptVspAero
     /// Input: script, condizioni, riferimenti espliciti, incidenze, stabilita = true per il calcolo delle
     /// derivate (UnsteadyType = STABILITY_DEFAULT, file .stab). Output: righe aggiunte allo script.
     /// Il modello di stallo di VSPAERO (StallModel, CLMax2D) resta spento: ai bordi delle superfici mobili le strisce hanno
-    /// cl non veri, e le crede stallate gia in volo normale. Sull'MDM-01 a 4 gradi, con il CLMax2D di XFOIL (1.49), una
+    /// cl non veri e le crede stallate gia in volo normale. Sull'MDM-01 a 4 gradi, con il CLMax2D di XFOIL (1.49), una
     /// striscia arrivava a cdo 1.34, CL passava da 0.4579 a 0.4516 e CDo da 0.0159 a 0.0170 (24 dic 2026).
     /// VSPAERO non ha un ingresso per il cd del profilo: quello di XFOIL lo mette <see cref="Xfoil.ResistenzaProfilo"/> sulle strisce.
     /// Nomi degli ingressi di VSPAEROSweep verificati con PrintAnalysisInputs (OpenVSP 3.57.1):
@@ -726,7 +715,7 @@ public static class ScrittoreScriptVspAero
     #region Resistenza parassita (analisi ParasiteDrag)
 
     /// <summary>
-    /// Aggiunge l'analisi ParasiteDrag di tutto il modello, in unita SI esplicite, e la stampa dei risultati.
+    /// Aggiunge l'analisi ParasiteDrag di tutto il modello, in unita SI esplicite e la stampa dei risultati.
     /// </summary>
     /// <remarks>
     /// Input: script dentro main(), dopo gli sweep di VSPAERO; condizione di volo; riferimenti (Sref).

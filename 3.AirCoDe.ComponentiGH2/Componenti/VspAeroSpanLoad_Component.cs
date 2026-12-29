@@ -92,6 +92,10 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
     internal override bool Analisi => true;
 
     /// <inheritdoc />
+    /// <remarks>Da terra si disegnano altre forze: quelle vere e la loro somma, senza inerzia.</remarks>
+    internal override IReadOnlyList<string> InterruttoriDiCalcolo => [.. base.InterruttoriDiCalcolo, InterruttoriCanvas.VistaTerra];
+
+    /// <inheritdoc />
     internal override IReadOnlyList<string> IngressiTolti => ["Run"];
 
     /// <inheritdoc />
@@ -103,9 +107,6 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
     /// <summary>Ingresso Air Motion: vento o raffica da Earth Frame.</summary>
     private const int IngressoAria = 20;
 
-    /// <summary>Oltre questa incidenza [gradi] si avvisa: VSPAERO non vede lo stallo.</summary>
-    private const double IncidenzaDiAvviso = 10.0;
-
     #endregion
 
     #region Ingressi e uscite del componente
@@ -116,7 +117,7 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
     /// <summary>Lunghezza [m], per Scale = 1, della freccia di velocita piu lunga.</summary>
     private const double LunghezzaVelocita = 2.0;
 
-    /// <summary>Opacita del nastro del carico: il colore si deve leggere, e dietro si deve vedere l'ala.</summary>
+    /// <summary>Opacita del nastro del carico: il colore si deve leggere e dietro si deve vedere l'ala.</summary>
     private const double OpacitaNastro = 0.5;
 
     /// <summary>Lunghezza [m] del vettore momento piu grande se Moment Scale non e collegato.</summary>
@@ -131,6 +132,12 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
     /// <summary>Nome della forza d'inerzia nel disegno di risultante e peso.</summary>
     private const string NomeForzaInerzia = "F inertia";
 
+    /// <summary>Nomi, nel disegno visto da terra, della somma delle forze vere e di quella dei momenti dell.aria.</summary>
+    private const string NomeSommaForze = "R + W", NomeSommaMomenti = "air total";
+
+    /// <summary>Nome della risultante aerodinamica nel disegno.</summary>
+    private const string NomeRisultante = "R total";
+
     /// <inheritdoc />
     protected override void AddInputs(InputAdder inputs)
     {
@@ -144,19 +151,19 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
             "Folder for the script, the .vsp3 and the VSPAERO files; empty = %TEMP%\\AirCoDe\\VSPAERO.\n(Cartella per lo script, il .vsp3 e i file di VSPAERO; vuoto = %TEMP%\\AirCoDe\\VSPAERO.)",
             Access.Item, Requirement.MayBeMissing);
         /* 4 */ inputs.AddNumber("Scale", "Scl",
-            "Drawn length, in metres, of a load cl*c/cref = 1 on the wing; on Other Surfaces it is multiplied by the factor written in the labels, at most Tail Scale.\n(Lunghezza disegnata, in metri, di un carico cl*c/cref = 1 sull'ala; su Other Surfaces si moltiplica per il fattore scritto nelle etichette, al massimo Tail Scale.)").Set(1.0);
+            "It sets how large the loads are drawn on the aircraft: the coloured band that shows how the lift is spread along the span, the arrows of the forces and, in a turn, those of the local speeds. A larger number enlarges the drawing, a smaller one reduces it; the arrows of the moments have their own scale, Moment Scale. With 1, the starting value, the band is half a metre high where the lift coefficient of the wing section is 0.5 and its chord is equal to the mean aerodynamic chord of the wing. Tail and fin carry much less than the wing and are drawn larger: how many times larger depends on Tail Scale and is written in the labels. It changes only the drawing: the values stay the same and VSPAERO does not run again.\n(Decide quanto grandi si disegnano i carichi sul velivolo: la banda colorata che mostra come la portanza si distribuisce lungo l'apertura, le frecce delle forze e, in virata, quelle delle velocita locali. Un numero piu grande ingrandisce il disegno, uno piu piccolo lo riduce; le frecce dei momenti hanno una scala propria, Moment Scale. Con 1, il valore di partenza, la banda arriva a mezzo metro di altezza dove il coefficiente di portanza della sezione dell'ala vale 0.5 e la sua corda vale quanto la corda media aerodinamica dell'ala. Coda e deriva portano molto meno dell'ala e si disegnano piu grandi: quante volte di piu dipende da Tail Scale e si legge nelle etichette. Cambia solo il disegno: i valori restano gli stessi e VSPAERO non riparte.)").Set(1.0);
         /* 5 */ inputs.AddInteger("Span Strips", "N",
             "Number of VSPAERO strips along each half wing, shared among the segments by span. More strips: smoother load, longer run.\n(Numero di strisce VSPAERO lungo ogni semiala, ripartite fra i tratti secondo l'apertura. Piu strisce: carico piu liscio, calcolo piu lungo.)").Set(24);
         /* 6 */ inputs.AddBoolean("Stability", "Stab",
-            "Also compute the stability derivatives with VSPAERO: effect of angle of attack, sideslip, rotation and control surfaces, neutral point, static margin, shown in Summary. Always on in a turn (Earth Frame rolled, Beta 0). About ten times slower: one extra VSPAERO case each for alpha, beta, p, q, r, Mach and for every control surface, plus one at an angle of attack one degree higher, which gives the neutral point.\n(Calcola anche le derivate di stabilita con VSPAERO: effetto di incidenza, derapata, rotazione e superfici mobili, punto neutro, margine statico, mostrati in Summary. Sempre attivo in virata, cioe con Earth Frame inclinato in rollio e Beta 0. Circa dieci volte piu lento: un caso di VSPAERO in piu ciascuno per alfa, beta, p, q, r, Mach e per ogni superficie mobile, piu uno con un grado di incidenza in piu, che da il punto neutro.)").Set(false);
+            "When it is switched on, VSPAERO repeats the calculation several times, each time changing one thing a little, for example the angle of attack, the sideslip or the position of a control surface. From this comes the neutral point: with the centre of gravity behind it, the aircraft no longer comes back by itself when something pushes its nose up or down. The static margin says how far ahead of that point the centre of gravity is, and Equilibrium also says how much aileron, elevator and rudder are needed to bring the moments to zero. These results are written in Summary and in Equilibrium; the loads and the forces of the flight do not change. The run takes about ten times longer, so at the start the switch is off. In a turn this calculation is always made, even with the switch off.\n(Se si accende, VSPAERO ripete il calcolo piu volte cambiando ogni volta poco una cosa sola, per esempio l'incidenza, la derapata o la posizione di una superficie mobile. Da qui viene il punto neutro: con il baricentro dietro a quel punto, il velivolo non torna piu da solo al suo posto quando qualcosa gli alza o gli abbassa il muso. Il margine statico dice quanto il baricentro sta davanti a quel punto. Equilibrium dice anche quanto alettone, equilibratore e timone servono per annullare i momenti. Questi risultati si leggono in Summary e in Equilibrium; i carichi e le forze del volo non cambiano. Il calcolo dura circa dieci volte di piu, per questo all'inizio l'interruttore resta spento. In virata questo calcolo si fa sempre, anche con l'interruttore spento.)").Set(false);
         /* 7 */ inputs.AddGeneric("Other Surfaces", "Oth",
-            "Optional: the other lifting surfaces of the aircraft (Horizontal Tail, Vertical Tail or Wing Definition), computed in the same VSPAERO run as the wing, so the tail feels the wing wake. Each gets its span load, the fin sideways, and its resultant force.\n(Facoltativo: le altre superfici portanti, calcolate nello stesso VSPAERO dell'ala, cosi la coda sente la scia dell'ala. Ognuna ha il suo carico in apertura, la deriva di lato, e la sua risultante.)",
+            "Optional: the other lifting surfaces of the aircraft (Horizontal Tail, Vertical Tail or Wing Definition), computed in the same VSPAERO run as the wing, so the tail feels the wing wake. Each gets its span load, the fin sideways, and its resultant force.\n(Facoltativo: le altre superfici portanti, calcolate nello stesso VSPAERO dell'ala, cosi la coda sente la scia dell'ala. Ognuna ha il suo carico in apertura (la deriva di lato) e la sua risultante.)",
             Access.Twig, Requirement.MayBeMissing);
         /* 8 */ inputs.AddPlane("Body Frame", "BF",
             "Optional: the Frame output of Body Frame. The moments about the CG are given along its axes; empty = body axes with a horizontal datum.\n(Facoltativo: l'uscita Frame del Body Frame. I momenti attorno al baricentro sono dati lungo i suoi assi; vuoto = assi corpo con il datum orizzontale.)",
             Access.Item, Requirement.MayBeMissing);
         /* 9 */ inputs.AddPlane("Earth Frame", "EF",
-            "Optional: the Frame output of Earth Frame. Its Z axis (down) is the direction of the weight; with Mass, the aerodynamic resultant is compared with the weight. With a roll angle and Beta 0 the flight is a coordinated turn: the angular rates p, q, r come from the roll, and the moments and the balance include them (longer run: stability derivatives). p, q, r are the three components of omega, the angular velocity of the aircraft, along the body axes: p roll about X, forward; q pitch about Y, to the right wing; r yaw about Z, down. With Beta not zero it is a straight sideslip.\n(Facoltativo: l'uscita Frame di Earth Frame. Il suo asse Z, verso il basso, e la direzione del peso; con Mass si confronta la risultante aerodinamica con il peso. Con un angolo di rollio e Beta 0 il volo e una virata coordinata: le velocita angolari p, q, r vengono dal rollio, e momenti e bilancio ne tengono conto; il calcolo e piu lungo, servono le derivate di stabilita. p, q, r sono le tre componenti di omega, la velocita angolare del velivolo, lungo gli assi corpo: p rollio attorno a X, in avanti; q beccheggio attorno a Y, verso l'ala destra; r imbardata attorno a Z, in basso. Con Beta diverso da zero e una scivolata rettilinea.)",
+            "Optional: the output Frame of Earth Frame is connected here, to say how the aircraft is placed with respect to the ground. It gives the direction in which the weight pulls: with Mass also connected, the weight is drawn beside the total force of the air, and Equilibrium says whether the two are in balance. If Earth Frame has a Roll and the sideslip Beta is zero, the aircraft is computed in a steady turn: the moments and the balance of the forces also include the effect of its rotation, while the loads drawn along the span do not. In the texts this rotation is called omega, and its three parts are p, q and r: how fast the aircraft leans sideways, raises its nose and turns its nose to the right, that is roll, pitch and yaw. In a turn the run takes about ten times longer, as with Stability on; with Beta not zero the flight is straight, even if the aircraft is banked. Without this wire the flight is straight and the weight is not considered.\n(Facoltativo: qui si collega l'uscita Frame di Earth Frame, che dice come sta il velivolo rispetto al suolo. Indica la direzione in cui tira il peso: con Mass collegata, il peso si disegna accanto alla forza totale dell'aria ed Equilibrium dice se i due si fanno equilibrio. Se Earth Frame ha un Roll e la derapata Beta vale zero, il velivolo si calcola in una virata costante: i momenti e il bilancio delle forze comprendono anche l'effetto della sua rotazione, i carichi disegnati lungo l'apertura no. Nei testi questa rotazione si chiama omega e le sue tre parti sono p, q e r: quanto in fretta il velivolo si inclina di lato, alza il muso e lo gira verso destra, cioe rollio, beccheggio e imbardata. In virata il calcolo dura circa dieci volte di piu, come con Stability acceso; con Beta diversa da zero il volo resta diritto, anche se il velivolo ha un'ala piu bassa. Senza questo filo il volo resta diritto e il peso non si considera.)",
             Access.Item, Requirement.MayBeMissing);
         /* 10 */ inputs.AddNumber("Mass", "m",
             "Optional: aircraft mass in kg, for the comparison with the weight. Needs Earth Frame.\n(Facoltativa: massa del velivolo in kg, per il confronto con il peso. Serve Earth Frame.)",
@@ -164,22 +171,22 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
         /* 11 */ inputs.AddNumber("Tail Scale", "TScl",
             "How many times larger than those of the wing the span load and the force arrows of Other Surfaces are drawn: in cruise tail and fin carry much less than the wing. For the span load it is a maximum: it is reduced, down to the scale of the wing, when the drawing would be taller than half the span of the surface. It changes the drawing only; the labels show the factor used.\n(Quante volte piu grandi di quelli dell'ala si disegnano il carico in apertura e le frecce delle forze di Other Surfaces: in crociera coda e deriva portano molto meno dell'ala. Per il carico in apertura e un massimo: si riduce, fino alla scala dell'ala, quando il disegno supererebbe mezza apertura della superficie. Cambia solo il disegno; il fattore usato e scritto nelle etichette.)").Set(IngrandimentoPredefinito);
         /* 12 */ inputs.AddNumber("Velocity Difference Scale", "VScl",
-            "In a turn, how the Local Velocity arrows are drawn. 0 = scale made for the turn: the slowest arrow is a quarter of the fastest. 1 = true lengths, almost equal: the two wing tips differ by a few percent. Other values = differences enlarged that many times, up to half an arrow. It changes the drawing only; the labels give the true airspeed.\n(In virata, come si disegnano le frecce di Local Velocity. 0 = scala fatta apposta per la virata: la freccia piu lenta e un quarto della piu veloce. 1 = lunghezze vere, quasi uguali: le due estremita differiscono di pochi centesimi. Altri valori = differenze ingrandite tante volte, fino a mezza freccia. Cambia solo il disegno; le etichette danno la velocita vera.)").Set(0.0);
+            "In a turn the outer wing flies faster than the inner one, and the arrows of Local Velocity show it: this number decides how visible the difference is. The two tips differ by only a few percent, so with arrows in true proportion they would look all the same. With 0, the starting value, the difference is enlarged on purpose: the slowest arrow is a quarter as long as the fastest. With 1 the lengths are in proportion to the true speeds; with a larger number, for example 5, every difference from the speed of the aircraft is drawn that many times larger, but never by more than half an arrow. It changes only the drawing: the calculations do not use it, and the labels at the wing tips give the true speed. In straight flight these arrows are not drawn and this number has no effect.\n(In virata l'ala esterna vola piu veloce di quella interna e le frecce di Local Velocity lo mostrano: questo numero decide quanto si vede la differenza. Le due estremita differiscono solo di qualche per cento, quindi con le frecce in proporzione vera sembrerebbero tutte uguali. Con 0, il valore di partenza, la differenza si ingrandisce apposta: la freccia piu lenta diventa lunga un quarto della piu veloce. Con 1 le lunghezze sono in proporzione alle velocita vere; con un numero piu grande, per esempio 5, ogni differenza dalla velocita del velivolo si disegna ingrandita altrettante volte, ma mai oltre mezza freccia. Cambia solo il disegno: i calcoli non lo usano. Le etichette alle estremita dell'ala danno la velocita vera. In volo rettilineo queste frecce non si disegnano e questo numero non ha effetto.)").Set(0.0);
         /* 13 */ inputs.AddNumber("Moment Scale", "MScl",
             "Drawn length, in metres, of the largest of the Moment Vectors; the others are in proportion, but never shorter than 0.4 m, so that both arrow heads can be seen. It changes the drawing only; the labels give the values in N m.\n(Lunghezza disegnata, in metri, del piu grande dei Moment Vectors; gli altri sono in proporzione, ma mai piu corti di 0.4 m, cosi si vedono le due punte. Cambia solo il disegno; le etichette danno i valori in N m.)").Set(LunghezzaMomentoPredefinita);
         /* 14 */ IngressoPolariProfili.Aggiungi(inputs);
         /* 15 */ inputs.AddBoolean("Half Wings", "Half",
             "Also draw the centre of pressure of each half wing. Off = only that of all the surfaces together; Summary always gives all of them.\n(Disegna anche il centro di pressione di ogni semiala. Spento = solo quello di tutte le superfici insieme; Summary li da sempre tutti.)").Set(false);
         /* 16 */ inputs.AddVector("Moments of Inertia", "I",
-            "Optional: Ixx, Iyy, Izz of the aircraft about its CG, in kg m2, body axes (roll, pitch, yaw), as the three components of a vector. They say how the mass is spread around each axis, and with omega they give the inertia moment -omega x (I omega) in a turn, usually small. If empty they are estimated from Mass, span and length (Raymer 16.4).\n(Facoltativi: Ixx, Iyy, Izz del velivolo attorno al baricentro, in kg m2, assi corpo, rollio, beccheggio, imbardata, come le tre componenti di un vettore. Dicono quanto la massa e lontana da ogni asse, e con omega danno il momento delle forze d'inerzia -omega x (I omega) in virata, di solito piccolo. Se vuoti si stimano da Mass, apertura e lunghezza, Raymer 16.4.)",
+            "Optional: three numbers, in kg m2, that say how hard it is to make the aircraft rotate in roll, in pitch and in yaw: the farther the masses are from an axis, the larger its number. They are given as the X, Y and Z components of one vector, in this order. They count only in a turn: the mass that rotates produces a moment of its own, usually small, which is added to the moments of the air in Residual Moment and in Equilibrium, and changes a little the controls that are needed. If nothing is connected they are estimated from Mass, wing span and aircraft length, with the formulas of a first design. Each number must be positive and not larger than the sum of the other two, otherwise the estimate is used. In straight flight they change nothing.\n(Facoltativi: tre numeri, in kg m2, che dicono quanto e difficile far ruotare il velivolo in rollio, in beccheggio e in imbardata: piu le masse stanno lontane da un asse, piu cresce il suo numero. Si danno come componenti X, Y e Z di un solo vettore, in quest'ordine. Contano solo in virata: la massa che ruota produce un momento suo, di solito piccolo, che si somma ai momenti dell'aria in Residual Moment e in Equilibrium e cambia un poco i comandi che servono. Se non si collega niente si stimano da Mass, dall'apertura dell'ala e dalla lunghezza del velivolo, con le formule di un primo progetto. Ogni numero deve essere positivo e non piu grande della somma degli altri due, altrimenti si usa la stima. In volo rettilineo non cambiano niente.)",
             Access.Item, Requirement.MayBeMissing);
         /* 17 */ inputs.AddBoolean("Force Detail", "Det",
-            "Also draw lift and drag of every surface, the resultant of tail and fin, and the moment of every surface. Off = only the resultant of the wing, that of the whole aircraft with weight and inertia, and the residual moment. The texts always give all the values.\n(Disegna anche portanza e resistenza di ogni superficie, la risultante di stabilizzatore e deriva e il momento di ogni superficie. Spento = solo la risultante dell'ala, quella di tutto il velivolo con peso e inerzia, e il momento residuo. I testi danno sempre tutti i valori.)").Set(false);
+            "Also draw lift and drag of every surface, the resultant of tail and fin, and the moment of every surface. Off = only the resultant of the wing, that of the whole aircraft with weight and inertia, and the residual moment. The texts always give all the values.\n(Disegna anche portanza e resistenza di ogni superficie, la risultante di stabilizzatore e deriva e il momento di ogni superficie. Spento = solo la risultante dell'ala, quella di tutto il velivolo con peso e inerzia, piu il momento residuo. I testi danno sempre tutti i valori.)").Set(false);
         /* 18 */ inputs.AddGeneric("Fuselage", "Fus",
-            "Optional: output Fuselage of Fuselage. VSPAERO does not compute it: its moment, which takes some stability away in pitch and yaw, is worked out from its shape (Munk) and added to moments, neutral point, static margin and Equilibrium. Its drag is in VSPAERO Polar.\n(Facoltativa: uscita Fuselage di Fuselage. VSPAERO non la calcola: il suo momento, che toglie un po' di stabilita in beccheggio e in imbardata, si ricava dalla sua forma, con la teoria di Munk, e si aggiunge a momenti, punto neutro, margine statico ed Equilibrium. La sua resistenza e in VSPAERO Polar.)",
+            "Optional: output Fuselage of Fuselage. VSPAERO does not compute it: its moment, which takes some stability away in pitch and yaw, is worked out from its shape (Munk) and added to moments, neutral point, static margin and Equilibrium. Its drag is in VSPAERO Polar.\n(Facoltativa: uscita Fuselage di Fuselage. VSPAERO non la calcola: il suo momento, che toglie un po' di stabilita in beccheggio e in imbardata, si ricava dalla sua forma, con la teoria di Munk. Poi si aggiunge a momenti, punto neutro, margine statico ed Equilibrium. La sua resistenza e in VSPAERO Polar.)",
             Access.Item, Requirement.MayBeMissing);
         /* 19 */ inputs.AddBoolean("Show Acceleration", "Acc",
-            "Draw the acceleration of the CG as vectors: the angular velocity omega with a double head (its components along the body axes are p, q, r: roll, pitch, yaw), the radial part omega x V, that bends the path, and the tangential part dV/dt, along V, that changes the speed. Radial and tangential have the scale of the forces, each times the mass: their sum reversed is the inertia force. Off = not drawn; the values stay in Equilibrium. Needs Earth Frame and Mass.\n(Disegna come vettori l'accelerazione del baricentro: la velocita angolare omega con la doppia punta (le sue componenti lungo gli assi corpo sono p, q, r: rollio, beccheggio, imbardata), la parte radiale omega x V, che curva la traiettoria, e la parte tangenziale dV/dt, lungo V, che cambia la velocita. Radiale e tangenziale sono nella scala delle forze, ognuna per la massa: la loro somma con il verso opposto e la forza d'inerzia. Spento = non si disegna; i valori restano in Equilibrium. Servono Earth Frame e Mass.)").Set(true);
+            "It draws the green arrows that show how the motion of the aircraft is changing, that is its acceleration. In a turn, the arrow labelled omega x V, where omega is the Greek letter, points towards the centre of the turn: it is the part that bends the path. The arrow labelled dV/dt lies along the direction of flight, and it appears only when the aircraft is speeding up or slowing down. The arrow with two heads, labelled omega, shows the axis about which the aircraft rotates in a turn, and its label says by how many degrees per second. Earth Frame and Mass must be connected; in a straight flight at constant speed there is nothing to draw. Switching it off removes only the arrows: the two accelerations are still written in Equilibrium.\n(Disegna le frecce verdi che mostrano come sta cambiando il moto del velivolo, cioe la sua accelerazione. In virata, la freccia con l'etichetta omega x V, dove omega e la lettera greca, punta verso il centro della virata: indica la parte che curva la traiettoria. La freccia con l'etichetta dV/dt sta lungo la direzione del volo e compare solo quando il velivolo accelera o rallenta. La freccia con due punte, con l'etichetta omega, mostra l'asse attorno a cui il velivolo ruota in virata e l'etichetta dice di quanti gradi al secondo. Devono essere collegati Earth Frame e Mass; in un volo rettilineo a velocita costante non c'e niente da disegnare. Se si spegne spariscono solo le frecce: le due accelerazioni restano scritte in Equilibrium.)").Set(true);
         /* 20 */ inputs.AddGeneric("Air Motion", "Air",
             "Output Air Motion of Earth Frame, found without a wire. A steady wind changes nothing here. With Gust on, loads, forces and moments are those of the first instant of the gust: AoA, Beta and airspeed change, ground speed and attitude do not.\n(Uscita Air Motion di Earth Frame, trovata senza filo. Il vento costante qui non cambia niente. Con Gust acceso carichi, forze e momenti sono quelli del primo istante della raffica: cambiano incidenza, derapata e velocita rispetto all'aria, non la velocita al suolo e l'assetto.)",
             Access.Item, Requirement.MayBeMissing);
@@ -190,6 +197,9 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
 
     /// <inheritdoc />
     internal override TipoEtichetta TipoEtichette(int uscita) => TipoEtichetta.Forze;
+
+    /// <summary>Load Vectors, Lift Distribution, Load Ribbon, Elliptic Distribution e Other Distributions: il carico in apertura si nasconde da solo, le forze restano.</summary>
+    internal override IReadOnlyDictionary<int, TipoEtichetta> DisegnoDelleUscite { get; } = new[] { 0, 1, 2, 3, 19 }.ToDictionary(uscita => uscita, _ => TipoEtichetta.Portanza);
 
     /// <inheritdoc />
     protected override void AddOutputs(OutputAdder outputs)
@@ -250,15 +260,15 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
         /* 20 */ outputs.AddLine("Force Vectors", "F",
             "Only with Force Detail. Resultant lift L and drag D of each surface (wing, then Other Surfaces), drawn at its aerodynamic centre along the wind axes: length Scale * 4 * F / (q Sref) metres; the wing D is drawn 10 times longer, L and D of Other Surfaces Tail Scale times. The lift of a fin is its side force, positive to the right.\n(Solo con Force Detail. Risultanti L e D di ogni superficie, dal suo fuoco lungo gli assi vento: lunghe Scale * 4 * F / (q Sref) metri; la D dell'ala e disegnata 10 volte piu lunga, L e D delle altre superfici Tail Scale volte. La portanza della deriva e la sua forza laterale, positiva a destra.)", Access.Twig);
         /* 21 */ outputs.AddText("Surface Forces", "SF",
-            "Lift, induced drag and drag of each surface in N and their totals, from the strips: F = q * sum(c_section * dArea).\n(Portanza, resistenza indotta e resistenza di ogni superficie in N, e i totali, dalle strisce.)", Access.Twig);
+            "Lift, induced drag and drag of each surface in N and their totals, from the strips: F = q * sum(c_section * dArea).\n(Portanza, resistenza indotta e resistenza di ogni superficie in N, con i totali, dalle strisce.)", Access.Twig);
         /* 22 */ outputs.AddNumber("Body Moments", "Mb",
-            "Aerodynamic moments of all the computed surfaces, and of the fuselage if connected, about the CG (Wind Frame origin), along the Body Frame axes, in N m: roll (positive right wing down), pitch (positive nose up), yaw (positive nose right). In a turn they include the effect of the rotation: p, q, r, the components of omega along the body axes (roll, pitch, yaw rate).\n(Momenti aerodinamici di tutte le superfici calcolate, e della fusoliera se collegata, attorno al baricentro, origine del Wind Frame, lungo gli assi del Body Frame, in N m: rollio positivo con l'ala destra in basso, beccheggio positivo a cabrare, imbardata positiva con il muso a destra. In virata comprendono l'effetto della rotazione: p, q, r, le componenti di omega lungo gli assi corpo, velocita di rollio, beccheggio e imbardata.)", Access.Twig);
+            "Aerodynamic moments of all the computed surfaces, and of the fuselage if connected, about the CG (Wind Frame origin), along the Body Frame axes, in N m: roll (positive right wing down), pitch (positive nose up), yaw (positive nose right). In a turn they include the effect of the rotation: p, q, r, the components of omega along the body axes (roll, pitch, yaw rate).\n(Momenti aerodinamici di tutte le superfici calcolate (e della fusoliera se collegata) attorno al baricentro, origine del Wind Frame, lungo gli assi del Body Frame, in N m: rollio positivo con l'ala destra in basso, beccheggio positivo a cabrare, imbardata positiva con il muso a destra. In virata comprendono l'effetto della rotazione: p, q, r, le componenti di omega lungo gli assi corpo, velocita di rollio, beccheggio e imbardata.)", Access.Twig);
         /* 23 */ outputs.AddLine("Resultant Forces", "R",
             "Resultant aerodynamic force of the wing and, with Force Detail, of each of Other Surfaces, side force included, as VSPAERO gives it (sum of cx, cy, cz over the strips), drawn from the aerodynamic centre of the surface. Same scale as Force Vectors: Other Surfaces Tail Scale times longer.\n(Risultante aerodinamica dell'ala e, con Force Detail, di ognuna delle Other Surfaces, forza laterale compresa, come la da VSPAERO, somma di cx, cy, cz sulle strisce, disegnata dal fuoco della superficie. Stessa scala di Force Vectors: le altre superfici Tail Scale volte piu lunghe.)", Access.Twig);
         /* 24 */ outputs.AddMesh("Resultant Tips", "RT",
             "Arrow heads of Resultant Forces and Force Vectors.\n(Punte delle frecce di Resultant Forces e di Force Vectors.)", Access.Twig);
         /* 25 */ outputs.AddLine("Weight Balance", "WB",
-            "Total aerodynamic resultant R and weight W, both drawn from the CG at the scale of Force Vectors: in unpowered equilibrium they are equal and opposite. The inertia force that the pilot feels is opposite to the acceleration, which is the sum of a radial part (the turn) and a tangential part (the speed is changing; zero in equilibrium). The residual force is the sum of all: red above 2% of the weight, grey below, where the aircraft is practically in equilibrium. Needs Earth Frame and Mass.\n(Risultante aerodinamica totale R e peso W, disegnati dal baricentro alla scala di Force Vectors: in equilibrio senza motore sono uguali e opposti. La forza d'inerzia che sente il pilota e opposta all'accelerazione, somma di una parte radiale, la virata, e di una tangenziale, la velocita che cambia, nulla in equilibrio. La forza residua e la somma di tutte: rossa oltre il 2% del peso, grigia sotto, dove il velivolo e in pratica in equilibrio. Servono Earth Frame e Mass.)", Access.Twig);
+            "Total aerodynamic resultant R and weight W, both drawn from the CG at the scale of Force Vectors: in unpowered equilibrium they are equal and opposite. The inertia force that the pilot feels is opposite to the acceleration, which is the sum of a radial part (the turn) and a tangential part (the speed is changing; zero in equilibrium). The residual force is the sum of all: red above 2% of the weight, grey below, where the aircraft is practically in equilibrium. With the toggle \"Earth View\" on, the forces are those seen from the ground: the inertia force is not there and its place is taken by R + W, the real force that bends the path and changes the speed. The aircraft is in equilibrium when it is equal to the one needed by the path. Needs Earth Frame and Mass.\n(Risultante aerodinamica totale R e peso W, disegnati dal baricentro alla scala di Force Vectors: in equilibrio senza motore sono uguali e opposti. La forza d'inerzia che sente il pilota e opposta all'accelerazione, somma di una parte radiale (la virata) e di una tangenziale (la velocita che cambia), nulla in equilibrio. La forza residua e la somma di tutte: rossa oltre il 2% del peso, grigia sotto, dove il velivolo e in pratica in equilibrio. Con l'interruttore \"Earth View\" acceso le forze sono quelle viste da terra: la forza d'inerzia non c'e e al suo posto si disegna R + W, la forza vera che curva la strada e cambia la velocita. Il velivolo e in equilibrio quando e uguale a quella che serve alla strada. Servono Earth Frame e Mass.)", Access.Twig);
         /* 26 */ outputs.AddMesh("Weight Balance Tips", "WBT",
             "Arrow heads of Weight Balance.\n(Punte delle frecce di Weight Balance.)", Access.Twig);
         /* 27 */ outputs.AddNumber("Residual Force", "dF",
@@ -266,15 +276,15 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
         /* 28 */ outputs.AddMesh("Local Velocity Tips", "VlocT",
             "Arrow heads of Local Velocity. Only in a turn.\n(Punte delle frecce di Local Velocity. Solo in virata.)", Access.Twig);
         /* 29 */ outputs.AddLine("Moment Vectors", "M",
-            "Moments about the CG, drawn above the aircraft as double-headed arrows: the moment turns about the arrow with the right-hand rule. In ochre the inertia moment -omega x (I omega): it comes only from the mass that is already turning, and it is there also in a perfect steady turn. The residual moment is aerodynamic plus inertia: what is left over. It is red when its coefficient is above 0.01, grey below. Zero = equilibrium; if not, it is what starts to turn the aircraft, with angular acceleration = residual moment / Ixx, Iyy, Izz. With Force Detail also the moment of each surface and that of p, q, r. The largest of all is Moment Scale long. With the fuselage, if connected.\n(Momenti attorno al baricentro, disegnati sopra il velivolo con la doppia freccia: il momento gira attorno alla freccia con la regola della mano destra. In ocra il momento d'inerzia -omega x (I omega): viene solo dalla massa che sta gia ruotando, e c'e anche in una virata stazionaria perfetta. Il momento residuo e aerodinamico piu inerzia: cio che avanza. E rosso se il suo coefficiente supera 0.01, grigio sotto. Zero = equilibrio; se non e zero, e quello che comincia a ruotare il velivolo, con accelerazione angolare = momento residuo / Ixx, Iyy, Izz. Con Force Detail anche il momento di ogni superficie e quello di p, q, r. Il piu grande di tutti e lungo Moment Scale. Con la fusoliera, se collegata.)", Access.Twig);
+            "Moments about the CG, drawn above the aircraft as double-headed arrows: the moment turns about the arrow with the right-hand rule. In ochre the inertia moment -omega x (I omega): it comes only from the mass that is already turning, and it is there also in a perfect steady turn. The residual moment is aerodynamic plus inertia: what is left over. It is red when its coefficient is above 0.01, grey below. Zero = equilibrium; if not, it is what starts to turn the aircraft, with angular acceleration = residual moment / Ixx, Iyy, Izz. With Force Detail also the moment of each surface and that of p, q, r. With the toggle \"Earth View\" on, the total moment of the air is drawn in place of the inertia moment. The largest of all is Moment Scale long. With the fuselage, if connected.\n(Momenti attorno al baricentro, disegnati sopra il velivolo con la doppia freccia: il momento gira attorno alla freccia con la regola della mano destra. In ocra il momento d'inerzia -omega x (I omega): viene solo dalla massa che sta gia ruotando e c'e anche in una virata stazionaria perfetta. Il momento residuo e aerodinamico piu inerzia: cio che avanza. E rosso se il suo coefficiente supera 0.01, grigio sotto. Zero = equilibrio; un valore diverso da zero comincia a ruotare il velivolo, con accelerazione angolare = momento residuo / Ixx, Iyy, Izz. Con Force Detail anche il momento di ogni superficie e quello di p, q, r. Con l'interruttore \"Earth View\" acceso, al posto del momento d'inerzia si disegna la somma dei momenti dell'aria. Il piu grande di tutti e lungo Moment Scale. Con la fusoliera, se collegata.)", Access.Twig);
         /* 30 */ outputs.AddMesh("Moment Tips", "MT",
             "Double arrow heads of Moment Vectors.\n(Doppie punte delle frecce di Moment Vectors.)", Access.Twig);
         /* 31 */ outputs.AddGeneric("Strip Loads", "SLd",
             "Force and moment of every VSPAERO strip, of all the surfaces, for Wing Loads (in AirCoDe Pro).\n(Forza e momento di ogni striscia di VSPAERO, di tutte le superfici, per Wing Loads (in AirCoDe Pro).)");
         /* 32 */ outputs.AddText("Equilibrium", "Eq",
-            "Is the aircraft in equilibrium, and what to change if not: forces felt by the pilot with the inertia force, moments with the inertia moment, how much aileron, elevator and rudder is needed against their travel, pitch stability. Controls and stability need Stability on, or a turn.\n(Il velivolo e in equilibrio, e che cosa cambiare se non lo e: forze che sente il pilota con la forza d'inerzia, momenti con quello d'inerzia, quanto alettone, equilibratore e timone servono rispetto alla corsa, stabilita in beccheggio. Per comandi e stabilita serve Stability acceso, o una virata.)");
+            "Is the aircraft in equilibrium, and what to change if not: forces felt by the pilot with the inertia force, moments with the inertia moment, how much aileron, elevator and rudder is needed against their travel, pitch stability. Controls and stability need Stability on, or a turn.\n(Il velivolo e in equilibrio e che cosa cambiare se non lo e: forze che sente il pilota con la forza d'inerzia, momenti con quello d'inerzia, quanto alettone, equilibratore e timone servono rispetto alla corsa, stabilita in beccheggio. Per comandi e stabilita serve Stability acceso, o una virata.)");
         /* 33 */ outputs.AddNumber("Residual Moment", "dM",
-            "Body Moments plus the inertia moment -omega x (I omega), in N m: roll, pitch, yaw. Zero = moment equilibrium. If not zero, it is what starts to turn the aircraft: divided by Ixx, Iyy, Izz it gives the angular accelerations, how fast p, q, r change.\n(Body Moments piu il momento d'inerzia -omega x (I omega), in N m: rollio, beccheggio, imbardata. Zero = equilibrio dei momenti. Se non e zero, e quello che comincia a ruotare il velivolo: diviso per Ixx, Iyy, Izz da le accelerazioni angolari, cioe quanto in fretta cambiano p, q, r.)", Access.Twig);
+            "Body Moments plus the inertia moment -omega x (I omega), in N m: roll, pitch, yaw. Zero = moment equilibrium. If not zero, it is what starts to turn the aircraft: divided by Ixx, Iyy, Izz it gives the angular accelerations, how fast p, q, r change.\n(Body Moments piu il momento d'inerzia -omega x (I omega), in N m: rollio, beccheggio, imbardata. Zero = equilibrio dei momenti. Un valore diverso da zero comincia a ruotare il velivolo: diviso per Ixx, Iyy, Izz da le accelerazioni angolari, cioe quanto in fretta cambiano p, q, r.)", Access.Twig);
         /* 34 */ outputs.AddNumber("Aircraft CL", "CLa",
             "Lift coefficient of the whole aircraft, tail included, on the wing area; in a turn with the effect of the rotation. For Operating CL of Diagrams.\n(Coefficiente di portanza del velivolo intero, coda compresa, sulla superficie dell'ala; in virata con l'effetto della rotazione. Per Operating CL di Diagrams.)");
         /* 35 */ outputs.AddLine("Acceleration Vectors", "Acc",
@@ -331,6 +341,7 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
         accesso.GetItem(15, out bool mostraSemiali);
         accesso.GetItem(17, out bool mostraDettaglio);
         accesso.GetItem(19, out bool mostraAccelerazione);
+        bool daTerra = InterruttoriCanvas.Stato(Document, InterruttoriCanvas.VistaTerra) is true;
 
         if (!accesso.GetItem(13, out double lunghezzaMomento))
             lunghezzaMomento = LunghezzaMomentoPredefinita;
@@ -393,7 +404,7 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
         if (condizione.PrimaDellaRaffica is { } voloPrima)
         {
             notaRaffica = $"\r\n\r\nGUST, FIRST INSTANT / RAFFICA, PRIMO ISTANTE (sharp edged, no pilot reaction / netta, senza reazione del pilota)\r\n  AoA {voloPrima.IncidenzaGradi:F2} -> {condizione.IncidenzaGradi:F2} deg   Beta {voloPrima.DerapataGradi:F2} -> {condizione.DerapataGradi:F2} deg   V {voloPrima.Corrente.Vinf:F1} -> {condizione.Corrente.Vinf:F1} m/s";
-            if (Math.Abs(condizione.IncidenzaGradi) > IncidenzaDiAvviso)
+            if (Math.Abs(condizione.IncidenzaGradi) > CondizioneVolo.IncidenzaDiAvviso)
                 diagnostica.Avviso("Air Motion", $"Con la raffica l'incidenza arriva a {condizione.IncidenzaGradi:0.#} gradi: vicina o oltre lo stallo, che VSPAERO non vede. Il carico vero sarebbe piu piccolo.");
         }
 
@@ -408,7 +419,7 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
         {
             Aeronautica.Geometria.Vettore3D giuCorpo = TerneVelivolo.DaRhinoACorpo(giuRhino);
             CondizioneVolo inVolo = condizione.PrimaDellaRaffica ?? condizione;
-            double rollioGradi = Math.Atan2(giuCorpo.Y, giuCorpo.Z) * 180.0 / Math.PI;
+            double rollioGradi = VirataStazionaria.RollioGradi(giuCorpo);
             if (Math.Abs(rollioGradi) >= VirataStazionaria.RollioMinimoGradi)
             {
                 if (Math.Abs(inVolo.DerapataGradi) >= Traiettoria.DerapataNullaGradi)
@@ -566,7 +577,7 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
                               - CostruttoreAla.PuntoRhino(new Aeronautica.Geometria.Punto3D(0, 0, 0));
         /* Portanza della deriva: laterale, perpendicolare alla corrente, positiva a destra. */
         Aeronautica.Geometria.Vettore3D lateraleVsp = new(Math.Cos(alfa) * Math.Sin(beta), Math.Cos(beta), Math.Sin(alfa) * Math.Sin(beta));
-        double superficieRiferimento = CaratteristicheAla.Calcola(ala).Superficie;
+        double superficieRiferimento = caratteristiche.Superficie;
         double lunghezzaUnitaria = scala * 4.0 / (pressioneDinamica * superficieRiferimento) * UnitaDocumento.UnMetro();
 
         static string Volte(double fattore) => fattore == 1.0 ? "" : Invariant($" (x{fattore:0.##})");
@@ -598,15 +609,13 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
             /* Coda e deriva portano molto meno dell'ala: a pari scala non si vedrebbero. La resistenza
                dell'ala e sempre ingrandita 10 volte. */
             double ingrandimento = pedice == "W" ? 1.0 : ingrandimentoCoda, ingrandimentoResistenza = pedice == "W" ? 10.0 : ingrandimentoCoda;
-            /* Componente di una forza lungo un asse. */
-            static double Lungo(Aeronautica.Geometria.Vettore3D asse, Aeronautica.Geometria.Vettore3D forza) => forza.X * asse.X + forza.Y * asse.Y + forza.Z * asse.Z;
 
             /* Sulla deriva la portanza e laterale: VSPAERO la mette nella forza (cx, cy, cz), non nel cl della striscia. */
             double portanza = forze.Portanza;
             Vector3d frecciaPortanza = direzionePortanza * (ingrandimento * portanza * lunghezzaUnitaria);
             if (pedice == "V" && carico.Risultante(pressioneDinamica) is { } forzaDeriva)
             {
-                portanza = Lungo(lateraleVsp, forzaDeriva);
+                portanza = forzaDeriva.Scalare(lateraleVsp);
                 frecciaPortanza = TerneVelivolo.DaVspARhino(lateraleVsp).AlVettore3d() * (ingrandimento * portanza * lunghezzaUnitaria);
                 righeForze.Add($"     L lateral / laterale {portanza:F1} N   (+ right / a destra)");
             }
@@ -626,7 +635,7 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
                 return;
 
             Aeronautica.Geometria.Vettore3D inRhino = TerneVelivolo.DaVspARhino(risultante);
-            righeForze.Add($"     R {risultante.Modulo:F1} N   body axes / assi corpo: X {Lungo(ternaCorpo.AsseX, inRhino):F1}  Y {Lungo(ternaCorpo.AsseY, inRhino):F1}  Z {Lungo(ternaCorpo.AsseZ, inRhino):F1} N");
+            righeForze.Add($"     R {risultante.Modulo:F1} N   body axes / assi corpo: X {inRhino.Scalare(ternaCorpo.AsseX):F1}  Y {inRhino.Scalare(ternaCorpo.AsseY):F1}  Z {inRhino.Scalare(ternaCorpo.AsseZ):F1} N");
 
             Vector3d freccia = inRhino.AlVettore3d() * (ingrandimento * lunghezzaUnitaria);
             if (freccia.Length <= 0.001 * UnitaDocumento.UnMetro() || (pedice != "W" && !mostraDettaglio))
@@ -699,7 +708,7 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
             vettoriTutti.AddRange(disegnoAltra.Vettori.Select(linea => { linea.Transform(inPosizione); return linea; }));
             Curve curva = disegnoAltra.Distribuzione.CopiaTrasformata(inPosizione);
             distribuzioniAltre.Add(curva);
-            etichetteForze.Add(new(Invariant($"cl*c {NomeDi(pedice)}{Volte(ingrandimentoCarico)}"), curva.PointAtNormalizedLength(0.75), Tavolozza.Aria));
+            etichetteForze.Add(new(Invariant($"cl*c {NomeDi(pedice)}{Volte(ingrandimentoCarico)}"), curva.PointAtNormalizedLength(0.75), Tavolozza.Aria, TipoEtichetta.Portanza));
             nastro.Append(disegnoAltra.Nastro.CopiaTrasformata(inPosizione));
         }
 
@@ -717,7 +726,6 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
             accesso.SetItem(3, ellittica, MetaData.Empty.ConColore(Tavolozza.Neutro));
         accesso.SetItem(4, risultato.CL);
         accesso.SetItem(5, clIntegrato);
-        accesso.SetItem(34, UscitaClVelivolo(caso, condizione, risultatoTotale, caratteristiche, risultato.CordaRiferimento));
         accesso.SetTwig(6, [.. risultato.Stazioni.Select(stazione => stazione.Y)], null, null);
         accesso.SetTwig(7, [.. risultato.Stazioni.Select(stazione => stazione.Cl)], null, null);
         accesso.SetTwig(8, [.. risultato.Stazioni.Select(stazione => stazione.Cdi)], null, null);
@@ -754,11 +762,11 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
         Point3d puntoEtichettaCL = fuoco + Vector3d.ZAxis * (0.25 * scala * UnitaDocumento.UnMetro());
         etichette.Add(new(Invariant($"CL = {risultato.CL:F3}"), puntoEtichettaCL, Tavolozza.Aria));
 
-        /* La curva del carico e nascosta, e il bordo della banda: qui c'e il suo nome. L'ellisse di confronto ha il suo se si vede: con l'uscita
+        /* La curva del carico e nascosta e il bordo della banda: qui c'e il suo nome. L'ellisse di confronto ha il suo se si vede: con l'uscita
            nascosta, come nei file salvati con la 2.1.0, sarebbe un'etichetta su niente. Vale lo stato dell'uscita al momento del calcolo. */
-        etichette.Add(new("cl*c", distribuzione.PointAtNormalizedLength(0.75), Tavolozza.Aria));
+        etichette.Add(new("cl*c", distribuzione.PointAtNormalizedLength(0.75), Tavolozza.Aria, TipoEtichetta.Portanza));
         if (ellittica is not null && Parameters.Output(3).Display != ObjectDisplay.Hidden)
-            etichette.Add(new("Elliptic (same CL)", ellittica.PointAtNormalizedLength(0.62), Tavolozza.Neutro));
+            etichette.Add(new("Elliptic (same CL)", ellittica.PointAtNormalizedLength(0.62), Tavolozza.Neutro, TipoEtichetta.Portanza));
 
         #endregion
 
@@ -772,9 +780,11 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
             ? condizione.Virata!.VelocitaAngolariAdimensionali(condizione.Corrente.Vinf, caratteristiche.Apertura, cordaMomenti) : default;
         (Aeronautica.Geometria.Vettore3D Forza, Aeronautica.Geometria.Vettore3D Momento)? incrementi =
             condizione.InVirata ? caso.Derivate?.IncrementiVirata(adimensionali) : null;
+        /* CL del velivolo intero: quello di VSPAERO, in virata piu l'effetto di p, q, r se ci sono le derivate. */
+        accesso.SetItem(34, condizione.InVirata && caso.Derivate?.InVirata("CL", adimensionali) is double clInVirata ? clInVirata : risultatoTotale.CL);
 
         string sintesiVirata = ScriviVirata(accesso, diagnostica, caso.Derivate, condizione, adimensionali, risultato, sezioni, caratteristiche, scala, ingrandimentoVelocita, DerivateStabilitaVspAero.VelivoloSimmetrico(superfici), daMetri, out EtichettaColorata[] etichetteVelocita);
-        string sintesiStabilita = stabilita ? SintesiStabilita(diagnostica, caso.Derivate, condizione, risultato, caratteristiche) : string.Empty;
+        string sintesiStabilita = stabilita ? SintesiStabilita(diagnostica, caso.Derivate, condizione, cordaMomenti) : string.Empty;
 
         /* Momento delle forze d'inerzia, solo in virata: con i momenti d'inerzia dati o stimati. */
         InerziaVelivolo? inerzia = null;
@@ -790,8 +800,7 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
         if (inerzia is null && massa is double massaStima)
             inerzia = InerziaVelivolo.Stima(massaStima, superfici);
         /* I testi danno le componenti sulla terna collegata a Body Frame, come Body Moments; anche Ixx, Iyy, Izz sono di quella terna. */
-        static double Prodotto(Aeronautica.Geometria.Vettore3D primo, Aeronautica.Geometria.Vettore3D secondo) => primo.X * secondo.X + primo.Y * secondo.Y + primo.Z * secondo.Z;
-        Aeronautica.Geometria.Vettore3D NellaTerna(Aeronautica.Geometria.Vettore3D vettoreRhino) => new(Prodotto(vettoreRhino, ternaCorpo.AsseX), Prodotto(vettoreRhino, ternaCorpo.AsseY), Prodotto(vettoreRhino, ternaCorpo.AsseZ));
+        Aeronautica.Geometria.Vettore3D NellaTerna(Aeronautica.Geometria.Vettore3D vettoreRhino) => new(vettoreRhino.Scalare(ternaCorpo.AsseX), vettoreRhino.Scalare(ternaCorpo.AsseY), vettoreRhino.Scalare(ternaCorpo.AsseZ));
         Aeronautica.Geometria.Vettore3D DallaTerna(Aeronautica.Geometria.Vettore3D vettore) => ternaCorpo.AsseX * vettore.X + ternaCorpo.AsseY * vettore.Y + ternaCorpo.AsseZ * vettore.Z;
         Aeronautica.Geometria.Vettore3D momentoInerzia = condizione.InVirata && inerzia is not null
             ? inerzia.Momento(NellaTerna(TerneVelivolo.DaCorpoARhino(condizione.Virata!.VelocitaAngolareCorpo))) : default;
@@ -863,14 +872,17 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
                 origineMomenti.Z = Math.Max(origineMomenti.Z, polo.Z
                     + TerneVelivolo.DaVspARhino(forzaTotale + (incrementi?.Forza ?? default) * pressionePerSuperficie).AlVettore3d().Z * lunghezzaUnitaria);
             origineMomenti.Z += AltezzaMomenti * UnitaDocumento.UnMetro();
-            double massimo = contributi.Max(contributo => contributo.Momento.Length);
+            /* Da terra il momento d'inerzia non c'e: al suo posto la somma dei momenti dell'aria, quella che tiene in rotazione la massa. */
+            List<(string Nome, Vector3d Momento)> disegnati = daTerra
+                ? [.. contributi.Select(contributo => contributo.Nome == NomeInerzia ? (NomeSommaMomenti, somma - contributo.Momento) : contributo)] : contributi;
+            double massimo = disegnati.Max(contributo => contributo.Momento.Length);
             double lunghezzaMassima = lunghezzaMomento * UnitaDocumento.UnMetro();
             double metriPerNewtonMetro = massimo > 0.0 ? lunghezzaMassima / massimo : 0.0;
             List<Point3d> postiEtichette = [];
             List<Line> lineeMomenti = [];
             List<Mesh> punteMomenti = [];
             List<MetaData> coloriMomenti = [];
-            foreach ((string nome, Vector3d momento) in contributi.Where(contributo => mostraDettaglio || contributo.Nome is NomeInerzia or NomeResiduo))
+            foreach ((string nome, Vector3d momento) in disegnati.Where(contributo => mostraDettaglio || contributo.Nome is NomeInerzia or NomeSommaMomenti or NomeResiduo))
             {
                 System.Drawing.Color colore = nome == NomeResiduo ? Tavolozza.Residuo(momento.Length, Tavolozza.MomentoTrascurabile * pressionePerSuperficie * cordaMomenti) : nome == NomeInerzia ? Tavolozza.Inerzia : Tavolozza.Aria;
                 Vector3d freccia = momento * metriPerNewtonMetro;
@@ -886,7 +898,8 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
                 }
                 /* I momenti troppo piccoli per vedersi restano nella sintesi; la somma ha sempre l'etichetta, anche nulla. */
                 string componenti = nome == NomeResiduo
-                    ? Invariant($"\nroll {momento * ternaCorpo.AsseX.AlVettore3d():F0}, pitch {momento * ternaCorpo.AsseY.AlVettore3d():F0}, yaw {momento * ternaCorpo.AsseZ.AlVettore3d():F0}") : "";
+                    ? Invariant($"\nroll {momento * ternaCorpo.AsseX.AlVettore3d():F0}, pitch {momento * ternaCorpo.AsseY.AlVettore3d():F0}, yaw {momento * ternaCorpo.AsseZ.AlVettore3d():F0} N m")
+                    : nome == NomeSommaMomenti ? Invariant($"\nneeded by this turn {momentoInerzia.Modulo:F0} N m") : "";
                 if (visibile || nome == NomeResiduo)
                 {
                     Point3d posto = GeometriaTerne.PostoEtichettaMomento(vertice, postiEtichette, UnitaDocumento.UnMetro());
@@ -924,12 +937,18 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
                 (pesoCorpo, inerziaCorpo, residuaCorpo) = (NellaTerna(pesoRhino), NellaTerna(inerziaRhino), NellaTerna(residuaRhino));
                 List<(string Nome, Vector3d Forza, System.Drawing.Color Colore)> forze =
                 [
-                    ("R total", risultanteRhino.AlVettore3d(), Tavolozza.Aria),
+                    (NomeRisultante, risultanteRhino.AlVettore3d(), Tavolozza.Aria),
                     ("Weight", pesoRhino.AlVettore3d(), Tavolozza.Massa),
                 ];
-                /* In volo rettilineo quasi in equilibrio resta una tangenziale di pochi newton: la freccia non si vedrebbe. */
+                /* In volo rettilineo quasi in equilibrio resta una tangenziale di pochi newton: la freccia non si vedrebbe.
+                   Da terra la forza d'inerzia non esiste: la somma di risultante e peso e la forza che curva la strada e cambia la velocita. */
                 if (condizione.InVirata || inerziaRhino.Modulo > 0.002 * bilancio.Peso)
-                    forze.Add((NomeForzaInerzia, inerziaRhino.AlVettore3d(), Tavolozza.Inerzia));
+                {
+                    if (daTerra)
+                        forze.Add((NomeSommaForze, (risultanteRhino + pesoRhino).AlVettore3d(), Tavolozza.Moto));
+                    else
+                        forze.Add((NomeForzaInerzia, inerziaRhino.AlVettore3d(), Tavolozza.Inerzia));
+                }
                 forze.Add(("F residual", residuaRhino.AlVettore3d(), Tavolozza.Residuo(residuaRhino.Modulo, Tavolozza.ForzaTrascurabile * bilancio.Peso)));
                 foreach ((string nome, Vector3d forza, System.Drawing.Color colore) in forze)
                 {
@@ -938,8 +957,16 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
                     Point3d vertice = baricentro + freccia;
                     linee.Add(new Line(baricentro, vertice));
                     punte.Add(GeometriaTerne.Punta(vertice, freccia, Math.Min(0.2 * freccia.Length, 0.15 * UnitaDocumento.UnMetro())));
-                    string dettaglio = nome == NomeForzaInerzia ? Invariant($"\nradial a {bilancio.Accelerazioni.Radiale:F2}, tangential {bilancio.Accelerazioni.Tangenziale:F2} m/s2") : "";
-                    etichetteForze.Add(new(Invariant($"{nome} = {forza.Length:F0} N{dettaglio}"), GeometriaTerne.PostoEtichettaForza(vertice, freccia, UnitaDocumento.UnMetro()), colore));
+                    string dettaglio = nome switch
+                    {
+                        NomeRisultante => Invariant($"\nload factor n = R/W = {forza.Length / bilancio.Peso:F2}"),
+                        NomeForzaInerzia => Invariant($"\nradial a {bilancio.Accelerazioni.Radiale:F2}, tangential {bilancio.Accelerazioni.Tangenziale:F2} m/s2"),
+                        NomeSommaForze => Invariant($"\nneeded by this path: m a = {inerziaRhino.Modulo:F0} N"),
+                        _ => "",
+                    };
+                    /* La somma punta come la freccia di omega x V, che ha l'etichetta sulla punta: la sua sta a meta. */
+                    Point3d posto = nome == NomeSommaForze ? baricentro + freccia * 0.5 : GeometriaTerne.PostoEtichettaForza(vertice, freccia, UnitaDocumento.UnMetro());
+                    etichetteForze.Add(new(Invariant($"{nome} = {forza.Length:F0} N{dettaglio}"), posto, colore));
                 }
 
                 #region Accelerazione del baricentro: omega, omega x V e dV/dt
@@ -1095,7 +1122,7 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
     /// </summary>
     /// <remarks>
     /// Input: condizione di volo (con o senza virata), velocita angolari adimensionali, risultato, sezioni, caratteristiche dell'ala, scala
-    /// in metri, ingrandimento delle differenze di velocita (0 = scala della virata), trasformazione metri -> documento. Output: uscite 15-18 e 28, righe di sintesi, e in virata le etichette
+    /// in metri, ingrandimento delle differenze di velocita (0 = scala della virata), trasformazione metri -> documento. Output: uscite 15-18 e 28, righe di sintesi e in virata le etichette
     /// con la velocita in m/s della prima e dell'ultima striscia dell'ala.
     /// Le velocita locali si calcolano sempre (in volo rettilineo sono tutte uguali a V); i coefficienti in
     /// virata solo con la virata e le derivate di VSPAERO.
@@ -1199,26 +1226,17 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
 
     #endregion
 
-    #region Portanza del velivolo intero
-
-    /// <summary>CL del velivolo intero: quello di VSPAERO, in virata piu l'effetto di p, q, r se ci sono le derivate.</summary>
-    private static double UscitaClVelivolo(CasoCalcolato caso, CondizioneVolo condizione, RisultatoCaricoApertura carico, CaratteristicheAla caratteristiche, double? cordaRiferimento)
-        => condizione.InVirata && caso.Derivate?.InVirata("CL", condizione.Virata!.VelocitaAngolariAdimensionali(condizione.Corrente.Vinf, caratteristiche.Apertura,
-            cordaRiferimento ?? caratteristiche.Superficie / caratteristiche.Apertura)) is double inVirata ? inVirata : carico.CL;
-
-    #endregion
-
     #region Testo di sintesi del calcolo
 
     /// <summary>
     /// Righe di sintesi delle derivate di stabilita longitudinali (ingresso Stability).
     /// </summary>
     /// <remarks>
-    /// Input: diagnostica, condizione di volo (polo = Xcg), risultato (cref), caratteristiche dell'ala.
+    /// Input: diagnostica, derivate, condizione di volo (polo = Xcg), corda di riferimento cref [m].
     /// Output: testo con CL_alpha, Cm_alpha, Cm_q, punto neutro X_np [m, terna OpenVSP] e margine
     /// statico SM [frazione di cref] come li scrive VSPAERO nel .stab; avviso se mancano.
     /// </remarks>
-    private string SintesiStabilita(IDiagnostica diagnostica, DerivateStabilitaVspAero? derivate, CondizioneVolo condizione, RisultatoCaricoApertura risultato, CaratteristicheAla caratteristiche)
+    private string SintesiStabilita(IDiagnostica diagnostica, DerivateStabilitaVspAero? derivate, CondizioneVolo condizione, double cordaRiferimento)
     {
         System.Text.StringBuilder testo = new();
         testo.AppendLine();
@@ -1231,7 +1249,6 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
             return testo.ToString();
         }
 
-        double cordaRiferimento = risultato.CordaRiferimento ?? caratteristiche.Superficie / caratteristiche.Apertura;
         testo.AppendLine($"  CL_alpha {derivate.Valore("CL", "Alpha"):F4} /rad   Cm_alpha {derivate.Valore("CMm", "Alpha"):F4} /rad   Cm_q {derivate.Valore("CMm", "q"):F4}");
         derivate.Valori.TryGetValue(DerivateStabilitaVspAero.NomePuntoNeutro, out double xNeutro);
         derivate.Valori.TryGetValue(DerivateStabilitaVspAero.NomeMargineStatico, out double margine);
@@ -1336,14 +1353,14 @@ public sealed class VspAeroSpanLoad_Component : ComponenteAirCoDe
     /// </remarks>
     private static string SintesiContributi(IReadOnlyList<(string Nome, Vector3d Momento)> contributi, TernaRiferimento ternaCorpo)
     {
-        static double Lungo(Aeronautica.Geometria.Vettore3D asse, Vector3d momento) => momento.X * asse.X + momento.Y * asse.Y + momento.Z * asse.Z;
         System.Text.StringBuilder testo = new();
         testo.AppendLine();
         testo.Append("  by surface / per superficie:  roll / rollio   pitch / becch.   yaw / imbard.");
         foreach ((string nome, Vector3d momento) in contributi)
         {
+            Aeronautica.Geometria.Vettore3D inRhino = momento.AlDominio();
             testo.AppendLine();
-            testo.Append($"    {nome,-22}      {Lungo(ternaCorpo.AsseX, momento),9:F1}      {Lungo(ternaCorpo.AsseY, momento),9:F1}      {Lungo(ternaCorpo.AsseZ, momento),9:F1} N m");
+            testo.Append($"    {nome,-22}      {inRhino.Scalare(ternaCorpo.AsseX),9:F1}      {inRhino.Scalare(ternaCorpo.AsseY),9:F1}      {inRhino.Scalare(ternaCorpo.AsseZ),9:F1} N m");
         }
         testo.AppendLine();
         testo.Append("  Total zero = moment equilibrium / totale nullo = equilibrio dei momenti: pitch with the elevator, roll with the ailerons, yaw with the rudder / beccheggio con l'equilibratore, rollio con gli alettoni, imbardata con il timone.");

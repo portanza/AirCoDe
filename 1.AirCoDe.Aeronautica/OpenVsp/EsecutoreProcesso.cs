@@ -83,7 +83,7 @@ public static class EsecutoreProcesso
 
     /// <summary>Esegue il programma e aspetta che finisca, scada il tempo o arrivi l'annullamento.</summary>
     /// <remarks>
-    /// Input facoltativi: fileRisultati, un file che il programma allunga mentre lavora, e secondiFermo, per quanto puo
+    /// Input facoltativi: fileRisultati (un file che il programma allunga mentre lavora) e secondiFermo, per quanto puo
     /// restare della stessa lunghezza prima di considerare il programma bloccato.
     /// </remarks>
     public static EsitoVspScript Esegui(string eseguibile, IEnumerable<string> argomenti, string cartellaLavoro,

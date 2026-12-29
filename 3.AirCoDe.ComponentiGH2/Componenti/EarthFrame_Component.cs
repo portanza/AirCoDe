@@ -23,9 +23,9 @@ namespace AirCoDe.Componenti;
 /// beccheggio theta, rollio phi), che portano la terra nella terna corpo. Con angoli nulli
 /// la terra coincide con la terna corpo. Colore marrone, lunghezza 1 x scala.
 /// Con Flight Condition disegna anche la traiettoria del baricentro (<see cref="Traiettoria"/>): e l'unica terna che ha
-/// insieme l'assetto e la velocita, e segue gli slider senza calcoli.
+/// insieme l'assetto e la velocita e segue gli slider senza calcoli.
 /// Disegna anche un pezzo di terreno con la pista, sul piano X Y della terra: mostra a colpo d'occhio quanto il velivolo e inclinato.
-/// Qui si danno vento, termiche e raffiche: sono velocita dell'aria rispetto al suolo, e solo questa terna sa come il velivolo e orientato
+/// Qui si danno vento, termiche e raffiche: sono velocita dell'aria rispetto al suolo e solo questa terna sa come il velivolo e orientato
 /// rispetto al suolo. Ne vengono il triangolo delle velocita (<see cref="TriangoloVelocita"/>) e il dato Air Motion, che VSPAERO Span Load
 /// e Diagrams prendono senza fili per calcolare la raffica. Con Gust acceso gli slider del vento e quelli di Wind Frame si seguono: il
 /// legame sta in EarthFrame_Component.Legame.cs.
@@ -36,7 +36,7 @@ public sealed partial class EarthFrame_Component : ComponenteTerna
     #region Creazione, lettura da file e aspetto della terna
 
     public EarthFrame_Component()
-        : base("Earth Frame", "Earth frame, North-East-Down, from the attitude Euler angles (3-2-1).\n(Terna terra NED, dagli angoli di Eulero dell'assetto.)") { }
+        : base("Earth Frame", "It says how the aircraft is placed with respect to the ground: how much it is banked, how high its nose is and which way it is heading. In the drawing the aircraft stays still and it is the earth that tilts: the component draws the axes of the earth, which point north, east and down, and a square of ground below the aircraft. With Flight Condition of Wind Frame connected, it also draws the path that the aircraft follows over the ground. Wind, thermals and gusts are set here too. Its output Frame also gives the direction of the weight: connected to VSPAERO Span Load, it is used to compute turns and, together with Mass, to compare the weight with the forces of the air.\n(Dice come sta il velivolo rispetto al suolo: quanto si inclina su un fianco, quanto ha il muso alto e verso dove punta. Nel disegno il velivolo resta fermo e si inclina la terra: il componente disegna gli assi della terra, che puntano a nord, a est e in basso, insieme a un quadrato di terreno sotto il velivolo. Con Flight Condition di Wind Frame collegata disegna anche la strada che il velivolo percorre rispetto al suolo. Qui si danno anche il vento, le termiche e le raffiche. La sua uscita Frame indica anche la direzione del peso: collegata a VSPAERO Span Load serve a calcolare le virate e, insieme a Mass, a confrontare il peso con le forze dell'aria.)") { }
 
     public EarthFrame_Component(IReader lettore) : base(lettore) { }
 
@@ -45,10 +45,10 @@ public sealed partial class EarthFrame_Component : ComponenteTerna
     protected override string NomeIcona => "terna-terra.png";
 
     /// <inheritdoc />
-    internal override IReadOnlyList<int> UsciteEtichette => [3, 6, 11];
+    internal override IReadOnlyList<int> UsciteEtichette => [3, 6, 11, 15];
 
     /// <inheritdoc />
-    internal override TipoEtichetta TipoEtichette(int uscita) => uscita == 11 ? TipoEtichetta.Velocita : TipoEtichetta.Assi;
+    internal override TipoEtichetta TipoEtichette(int uscita) => uscita switch { 11 => TipoEtichetta.Velocita, 15 => TipoEtichetta.Quote, _ => TipoEtichetta.Assi };
 
     /// <inheritdoc />
     internal override IReadOnlyList<(string Voce, int Uscita)> Pubblica => [(Voci.TernaTerra, 0), (Voci.MotoAria, 12)];
@@ -77,12 +77,34 @@ public sealed partial class EarthFrame_Component : ComponenteTerna
     protected override void AggiungiAngoli(InputAdder inputs)
     {
         /* 3 */ inputs.AddAngle("Roll", "Phi",
-            "Bank angle phi, positive right wing down. With Beta 0 it makes a coordinated turn: the aircraft turns with the angular velocity omega, whose components along the body axes are p (roll, about X), q (pitch, about Y), r (yaw, about Z).\n(Rollio, positivo ala destra in basso. Con Beta 0 da una virata coordinata: il velivolo ruota con la velocita angolare omega, le cui componenti lungo gli assi corpo sono p, rollio attorno a X, q, beccheggio attorno a Y, r, imbardata attorno a Z.)").Set(Angle.Zero);
+            "It says how much the aircraft is banked to one side: positive means right wing down, 0 means wings level. In the drawing the aircraft stays still and it is the earth that tilts, with its axes and the ground below. If the sideslip Beta is zero, that is if the air does not come from one side, a banked aircraft flies a turn towards the lower wing: as the angle grows the turn gets tighter and more lift is needed. With Beta not zero the aircraft does not turn: it flies straight while slipping sideways. When Earth Frame is connected to VSPAERO Span Load, a turn also changes the moments and the balance of the forces, because the aircraft rotates while it flies, and the run takes about ten times longer. Above 80 degrees the turn is not computed.\n(Dice quanto il velivolo si inclina su un fianco: positivo vuol dire ala destra in basso, 0 vuol dire ali orizzontali. Nel disegno il velivolo resta fermo e si inclina la terra, con i suoi assi e il terreno sotto. Se la derapata Beta vale zero, cioe se l'aria non arriva di lato, un velivolo inclinato percorre una virata verso l'ala piu bassa: aumentando l'angolo la virata si stringe e serve piu portanza. Con Beta diversa da zero il velivolo non vira: vola diritto scivolando di lato. Quando Earth Frame si collega a VSPAERO Span Load, una virata cambia anche i momenti e il bilancio delle forze, perche il velivolo ruota mentre vola. Il calcolo dura circa dieci volte di piu. Oltre 80 gradi la virata non si calcola.)").Set(Angle.Zero);
         /* 4 */ inputs.AddAngle("Pitch", "Theta",
             "Pitch angle theta, positive nose up.\n(Beccheggio, positivo muso in alto.)").Set(Angle.Zero);
         /* 5 */ inputs.AddAngle("Yaw", "Psi",
             "Heading angle psi, positive nose right.\n(Imbardata, positiva muso a destra.)").Set(Angle.Zero);
     }
+
+    #endregion
+
+    #region Vista di Rhino, dal velivolo o da terra
+
+    /// <summary>Inclinazione della terra nell'ultimo calcolo; null prima del primo.</summary>
+    private volatile System.Runtime.CompilerServices.StrongBox<Transform>? _inclinazione;
+
+    /// <inheritdoc />
+    protected override void InterruttoreToccato(Grasshopper2.Parameters.Special.ToggleObject interruttore)
+    {
+        /* Il nome puo essere appena cambiato: si guarda ogni interruttore, costa niente. */
+        AggiornaVista();
+    }
+
+    /// <inheritdoc />
+    /// <remarks>Tolta la terna, la vista torna quella del velivolo.</remarks>
+    protected override void FermaCalcoli() => AggiornaVista();
+
+    /// <summary>Gira la vista di Rhino come dice l'interruttore <see cref="InterruttoriCanvas.VistaTerra"/>, senza ricalcolare niente.</summary>
+    private void AggiornaVista()
+        => VistaDaTerra.Chiedi(this, () => InterruttoriCanvas.Stato(Document, InterruttoriCanvas.VistaTerra) is true ? _inclinazione?.Value : null);
 
     #endregion
 
@@ -111,7 +133,7 @@ public sealed partial class EarthFrame_Component : ComponenteTerna
     protected override void AggiungiIngressiInCoda(InputAdder inputs)
     {
         /* 7 */ inputs.AddNumber("Trajectory Time", "tTr",
-            "Seconds of flight drawn ahead of and behind the aircraft, at true scale; it needs Flight Condition. 0 = no trajectory.\n(Secondi di volo disegnati davanti e dietro al velivolo, in scala vera; serve Flight Condition. 0 = nessuna traiettoria.)").Set(DurataPredefinita);
+            "Seconds of flight drawn ahead of and behind the aircraft, at true scale; it needs Flight Condition. 0 = no trajectory and no osculating circle.\n(Secondi di volo disegnati davanti e dietro al velivolo, in scala vera; serve Flight Condition. 0 = nessuna traiettoria e nessun cerchio osculatore.)").Set(DurataPredefinita);
         /* 8 */ inputs.AddNumber("Ground Distance", "hGr",
             "Distance of the drawn ground below the centre of gravity, in metres. The ground lies in the X Y plane of the earth: it shows how the aircraft is banked and pitched. 0 = no ground.\n(Distanza del terreno disegnato sotto il baricentro, in metri. Il terreno sta sul piano X Y della terra: fa vedere quanto il velivolo e inclinato. 0 = niente terreno.)").Set(DistanzaTerrenoPredefinita);
         /* 9 */ inputs.AddNumber("Ground Size", "sGr",
@@ -123,7 +145,7 @@ public sealed partial class EarthFrame_Component : ComponenteTerna
         /* 12 */ inputs.AddAngle("Wind Elevation", "Ew",
             "Height above the horizon of the point the wind comes FROM. 0 = horizontal wind, 90 = from straight above (sinking air), -90 = from straight below (thermal).\n(Altezza sull'orizzonte del punto DA CUI arriva il vento. 0 = vento orizzontale, 90 = dall'alto, aria che scende; -90 = dal basso, una termica.)").Set(Angle.Zero);
         /* 13 */ inputs.AddBoolean("Gust", "Gust",
-            "Off = steady wind, or already inside the thermal: the aircraft has adapted, V0_wind = Vwind_ass - Vwind_rel, and the forces do not depend on the wind. On = the air arrives suddenly on the flight of that moment, whose V0_wind, the speed over the ground, stays. From then on the sliders follow each other: move Wind Speed, Wind Direction, Wind Elevation or the attitude, and Alpha, Beta and Vinf follow by themselves; move Alpha, Beta or Vinf, and the wind follows. VSPAERO Span Load and Diagrams give the forces of the first instant; in Wing Loads and Shear Flow this gust is Load Case 1. Off again: Alpha, Beta and Vinf go back to the flight before the gust.\n(Spento = vento costante, o gia dentro la termica: il velivolo si e adattato, V0_wind = Vwind_ass - Vwind_rel, e le forze non dipendono dal vento. Acceso = l'aria arriva di colpo sul volo di quel momento, e la sua V0_wind, la velocita rispetto al suolo, resta quella. Da li gli slider si seguono: si muovono Wind Speed, Wind Direction, Wind Elevation o l'assetto, e Alpha, Beta e Vinf seguono da soli; si muovono Alpha, Beta o Vinf, e segue il vento. VSPAERO Span Load e Diagrams danno le forze del primo istante; in Wing Loads e Shear Flow questa raffica e il Load Case 1. Rispento: Alpha, Beta e Vinf tornano quelli del volo prima della raffica.)").Set(false);
+            "It chooses between a steady wind and a gust that hits the aircraft suddenly. Off: the wind has been blowing for some time, or the aircraft is already inside the thermal; the air carries the aircraft along, so the path over the ground changes but the forces on the aircraft do not. On: the air set with Wind Speed, Wind Direction and Wind Elevation arrives all at once; in that first instant the aircraft still has the attitude and the speed over the ground it had before, so angle of attack, sideslip and airspeed change, and with them the forces given by VSPAERO Span Load and Diagrams. While it is on, with Flight Condition connected, the sliders named Alpha, Beta and Vinf move by themselves when the wind or the attitude changes; if one of those three is moved by hand, it is the wind that adapts. When it is switched off, Alpha, Beta and Vinf go back to the values they had before the gust. In Wing Loads and Shear Flow this gust is Load Case 1.\n(Sceglie fra un vento costante e una raffica che investe il velivolo di colpo. Spento: il vento soffia da tempo, o il velivolo si trova gia dentro la termica; l'aria trascina il velivolo, quindi cambia la strada percorsa sul suolo ma non cambiano le forze sul velivolo. Acceso: l'aria data da Wind Speed, Wind Direction e Wind Elevation arriva tutta insieme; in quel primo istante il velivolo ha ancora l'assetto e la velocita rispetto al suolo di prima, quindi cambiano incidenza, derapata e velocita rispetto all'aria. Con loro cambiano le forze date da VSPAERO Span Load e Diagrams. Finche resta acceso, con Flight Condition collegata, gli slider chiamati Alpha, Beta e Vinf si spostano da soli quando cambia il vento o l'assetto; se si muove a mano uno di quei tre, si adatta il vento. Quando si spegne, Alpha, Beta e Vinf tornano ai valori che avevano prima della raffica. In Wing Loads e Shear Flow questa raffica corrisponde a Load Case 1.)").Set(false);
         /* 14 */ inputs.AddGeneric("Fuselage", "Fus",
             "Optional: output Fuselage of Fuselage, found without a wire. Its length measures how far ahead the velocity triangle is drawn; without it, the length of the axes does.\n(Facoltativa: uscita Fuselage di Fuselage, trovata senza filo. La sua lunghezza misura quanto piu avanti si disegna il triangolo delle velocita; senza, vale la lunghezza degli assi.)",
             Access.Item, Requirement.MayBeMissing);
@@ -177,9 +199,12 @@ public sealed partial class EarthFrame_Component : ComponenteTerna
         /* 10 */ outputs.AddMesh("Velocity Triangle Tips", "VTip", "Arrow heads of Velocity Triangle.\n(Punte delle frecce di Velocity Triangle.)", Access.Twig);
         /* 11 */ outputs.AddDot("Velocity Triangle Labels", "VLbl", "Names and values of the three speeds.\n(Nomi e valori delle tre velocita.)", Access.Twig);
         /* 12 */ outputs.AddGeneric("Air Motion", "Air",
-            "Speed of the air over the ground in body axes, and whether it is a gust. VSPAERO Span Load and Diagrams find it without a wire.\n(Velocita dell'aria rispetto al suolo in assi corpo, e se e una raffica. VSPAERO Span Load e Diagrams la trovano senza filo.)");
+            "Speed of the air over the ground in body axes, and whether it is a gust. VSPAERO Span Load and Diagrams find it without a wire.\n(Velocita dell'aria rispetto al suolo in assi corpo, con l'indicazione se e una raffica. VSPAERO Span Load e Diagrams la trovano senza filo.)");
         /* 13 */ outputs.AddText("Wind Summary", "WSum",
             "Ground speed, track, drift, true climb, glide ratio over the ground; with a gust, AoA, Beta and airspeed before and after.\n(Velocita al suolo, rotta, deriva dovuta al vento, salita vera, efficienza rispetto al suolo; con una raffica incidenza, derapata e velocita rispetto all'aria prima e dopo.)");
+        /* 14 */ outputs.AddCurve("Osculating Circle", "Osc",
+            "The circle that best follows the path at the centre of gravity, at true scale: it touches the trajectory there and bends as much as it does. Its radius is V squared divided by a, where V is the speed over the ground and a is the part of the acceleration that is perpendicular to V. A tight turn gives a small circle and a gentle one a very large circle. Empty in straight flight, because the radius is infinite. It belongs to the path drawn here, the steady turn given by the roll: it is the real one when the aircraft is in equilibrium.\n(Il cerchio che segue meglio la strada nel baricentro, in scala vera: li tocca la traiettoria e curva quanto lei. Il suo raggio e V al quadrato diviso a, dove V e la velocita rispetto al suolo e a e la parte dell'accelerazione perpendicolare a V. Una virata stretta da un cerchio piccolo, una virata larga ne da uno molto grande. Vuoto in volo rettilineo, perche il raggio e infinito. E quello della strada disegnata qui, cioe della virata stazionaria data dal rollio: e quello vero quando il velivolo e in equilibrio.)");
+        /* 15 */ outputs.AddDot("Osculating Circle Label", "OscL", "Radius of the osculating circle, in metres.\n(Raggio del cerchio osculatore, in metri.)", Access.Twig);
     }
 
     #endregion
@@ -212,6 +237,8 @@ public sealed partial class EarthFrame_Component : ComponenteTerna
             [.. diagramma.Etichette.Select(parte => MetadatiColore(ColoriAngoli[parte.Angolo]))]);
 
         ScriviTerreno(accesso, diagnostica, terna, origine);
+        _inclinazione = new(VistaDaTerra.Inclinazione(terna, origine));
+        AggiornaVista();
 
         MotoAria aria = LeggiAria(accesso, diagnostica, terna, (phi, theta, psi));
         accesso.SetItem(12, aria);
@@ -224,6 +251,14 @@ public sealed partial class EarthFrame_Component : ComponenteTerna
             traiettoria = traiettoria with { Vento = aria.VelocitaAssoluta };
         Curve[] tratti = GeometriaTerne.TraiettoriaTratteggiata(traiettoria, origine, durata, 0.25 * lunghezza);
         accesso.SetTwig(7, tratti, DatiAggiuntivi.Ripeti(tratti.Length, MetadatiColore(BodyFrame_Component.ColoreCorpo)), null);
+
+        /* Verde come l'accelerazione radiale di Span Load, che punta al suo centro. */
+        if (traiettoria.Osculatore() is not { } osculatore)
+            return;
+        (Curve cerchio, Point3d posto) = GeometriaTerne.Osculatore(osculatore, origine, 1.5 * lunghezza);
+        MetaData verde = MetadatiColore(Tavolozza.Moto.InEto());
+        accesso.SetItem(14, cerchio, verde);
+        Etichette.Scrivi(accesso, 15, [GeometriaTerne.Etichetta(FormattableString.Invariant($"R = {osculatore.Raggio:0} m"), posto)], [verde]);
     }
 
     #region Vento, raffica e triangolo delle velocita
@@ -267,7 +302,7 @@ public sealed partial class EarthFrame_Component : ComponenteTerna
 
         CondizioneVolo? dopo = aria.Applica(volo);
         if (dopo is null)
-            diagnostica.Avviso("Gust", "Con questa raffica l'aria arriverebbe da dietro: riduci Wind Speed. Alpha, Beta e Vinf restano fermi, e le forze sono quelle senza raffica.");
+            diagnostica.Avviso("Gust", "Con questa raffica l'aria arriverebbe da dietro: riduci Wind Speed. Alpha, Beta e Vinf restano fermi e le forze sono quelle senza raffica.");
         TriangoloVelocita triangolo = TriangoloVelocita.Da(volo, aria, terna);
         accesso.SetItem(13, SintesiVento(dopo ?? aria.SenzaRaffica(volo), aria, triangolo));
         if (aria.AriaFerma)

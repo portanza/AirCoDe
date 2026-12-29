@@ -55,7 +55,7 @@ public sealed class LayerCurves_Component : ComponenteAirCoDe
         /* 0 */ outputs.AddCurve("Curves", "Crv",
             "Curves to use. Those of the layer are sorted by position and turned the same way, ready for a loft.\n(Curve da usare. Quelle del livello sono in ordine di posizione e girate nello stesso verso, pronte per un loft.)", Access.Twig);
         /* 1 */ outputs.AddText("Log", "Log",
-            "Where the curves come from, and how many they are.\n(Da dove vengono le curve, e quante sono.)");
+            "Where the curves come from, and how many they are.\n(Da dove vengono le curve e quante sono.)");
     }
 
     #endregion
@@ -99,7 +99,7 @@ public sealed class LayerCurves_Component : ComponenteAirCoDe
             curve = LeggiLista<Curve>(accesso, 1);
             if (curve.Count == 0)
             {
-                diagnostica.Avviso("Layer", $"Nel livello {livello} non ci sono curve, e a Curves non ne arrivano.");
+                diagnostica.Avviso("Layer", $"Nel livello {livello} non ci sono curve e a Curves non ne arrivano.");
                 return;
             }
         }

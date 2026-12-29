@@ -65,7 +65,7 @@ internal static class ProveEquilibrio
         esito.Verifica("rollio a sinistra: alettone destro in alto", rollio.NecessariaGradi < rollio.AttualeGradi && rollio.Basta, $"{rollio.NecessariaGradi:0.00} gradi, {rollio.Impegno:P0}");
 
         ComandoVerificato timone = VerificaComandi.Calcola(new Vettore3D(0, 0, 4700), derivate, mobili, qS, b, c)[2];
-        esito.Verifica("timone oltre la corsa: non basta, e dice di quanto ingrandirlo", !timone.Basta && Math.Abs(timone.Ingrandimento - Math.Abs(timone.NecessariaGradi) / 30) < 1e-12, $"{timone.NecessariaGradi:0.0} gradi su 30: {timone.Ingrandimento:0.00} volte");
+        esito.Verifica("timone oltre la corsa: non basta e dice di quanto ingrandirlo", !timone.Basta && Math.Abs(timone.Ingrandimento - Math.Abs(timone.NecessariaGradi) / 30) < 1e-12, $"{timone.NecessariaGradi:0.0} gradi su 30: {timone.Ingrandimento:0.00} volte");
         esito.Verifica("senza timone si verificano gli altri due; senza derivate nessuno", VerificaComandi.Calcola(residuo, derivate, mobili[..2], qS, b, c).Count == 2
             && VerificaComandi.Calcola(residuo, new DerivateStabilitaVspAero(new Dictionary<string, double>()), mobili, qS, b, c).Count == 0, "ok");
     }

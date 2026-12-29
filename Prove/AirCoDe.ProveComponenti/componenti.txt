@@ -195,6 +195,8 @@ EarthFrame_Component	U	Velocity Triangle Tips	Twig
 EarthFrame_Component	U	Velocity Triangle Labels	Twig
 EarthFrame_Component	U	Air Motion	Item
 EarthFrame_Component	U	Wind Summary	Item
+EarthFrame_Component	U	Osculating Circle	Item
+EarthFrame_Component	U	Osculating Circle Label	Twig
 EarthFrame_Component	ID	967d90a7-aaac-48b7-b209-44471721abfa
 FlightAttitudes_Component	I	Surfaces	Twig
 FlightAttitudes_Component	I	Flight Condition	Item
@@ -495,6 +497,8 @@ VspAeroPolar_Component	U	Log	Twig
 VspAeroPolar_Component	U	Summary	Item
 VspAeroPolar_Component	U	Parasite CD0	Item
 VspAeroPolar_Component	U	Parasite Components	Twig
+VspAeroPolar_Component	U	Neutral Point Symbol	Item
+VspAeroPolar_Component	U	Labels	Twig
 VspAeroPolar_Component	ID	b9ef6b2e-0f58-4816-9d18-0aefe021378b
 VspAeroSpanLoad_Component	I	Wing Definition	Item
 VspAeroSpanLoad_Component	I	Flight Condition	Item

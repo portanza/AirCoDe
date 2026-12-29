@@ -27,7 +27,7 @@ internal static class ProvePianiCentine
 
     private static void ProvaSenzaInclinazioni(Esito esito)
     {
-        /* Rastremata, con il 25% dritto: i piani devono essere quelli di sempre, y costante, e la distanza deve essere y. */
+        /* Rastremata, con il 25% dritto: i piani devono essere quelli di sempre, y costante e la distanza deve essere y. */
         PianiCentine piani = Piani(Ala(new TrattoAla(4.0, 0.9, 0.0, 0.25, 0.0, 0.0, "a.dat"), new TrattoAla(2.75, 0.58, 0.0, 0.25, 0.0, 0.0, "a.dat")));
         double scartoNormale = Distanze(piani, 40).Max(d => (piani.A(d).Normale - _apertura).Modulo);
         double scartoPosto = Distanze(piani, 40).Max(d => Math.Abs(piani.A(d).Punto.Y - d));
@@ -53,7 +53,7 @@ internal static class ProvePianiCentine
         /* La stessa ala con 10 gradi di freccia: con la corda di 1.72 m e il caso in cui la radice stava ancora 2 gradi fuori. */
         DefinizioneAla freccia = Ala(new TrattoAla(6.75, 0.58, 10.0, 0.25, 0.0, 0.0, "a.dat"));
         double aFreccia = Gradi(Piani(freccia).A(0.348).Normale, Verso(freccia, 0, 1));
-        esito.Verifica("freccia 10 gradi: anche la prima centina, a 0.348 m, e a 90 gradi", aFreccia < 1e-5, $"scarto {aFreccia:E1} gradi");
+        esito.Verifica("freccia 10 gradi: anche la prima centina (a 0.348 m) e a 90 gradi", aFreccia < 1e-5, $"scarto {aFreccia:E1} gradi");
 
         Vettore3D normale = piani.A(0.348).Normale;
         esito.Verifica("il piano pende con il diedro e gira con la freccia", (normale - new Vettore3D(-0.0384, 0.9955, 0.0871)).Modulo < 2e-3, $"({normale.X:0.0000}, {normale.Y:0.0000}, {normale.Z:0.0000})");

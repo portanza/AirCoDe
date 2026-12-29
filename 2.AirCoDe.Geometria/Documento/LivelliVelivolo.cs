@@ -8,7 +8,7 @@ namespace AirCoDe.Geometria.Documento;
 
 /// <summary>Un oggetto da scrivere nel documento Rhino.</summary>
 /// <remarks>Geometria nelle unita del documento; nome, colore e testi (per esempio massa e baricentro) facoltativi. Plexiglass: il
-/// materiale di rendering e <see cref="MaterialePlexiglass"/>; altrimenti e quello scritto nel testo "materiale", <see cref="MaterialePezzo"/>,
+/// materiale di rendering e <see cref="MaterialePlexiglass"/>; altrimenti e quello scritto nel testo "materiale", <see cref="MaterialePezzo"/>;
 /// e senza quel testo quello del livello. Tinta: senza materiale si usa un materiale semplice del colore dell'oggetto, perche i colori si
 /// vedano anche nella vista Rendered.</remarks>
 public sealed record OggettoLivello(GeometryBase Geometria, string? Nome = null, Color? Colore = null, IReadOnlyList<(string Chiave, string Valore)>? Testi = null, bool Plexiglass = false, bool Tinta = false);
@@ -28,7 +28,7 @@ public sealed record EsitoLivelli(int Scritti, int Sostituiti, int Rifiutati);
 ///       Struttura intera (spento: per costruire tutto attaccato), con dentro Centine in comune (quelle che uniscono parte fissa e mobile)
 ///     Ruote
 ///     Equipaggio
-/// Gli oggetti scritti portano una firma nei testi utente: la scrittura successiva sostituisce solo quelli, e solo se
+/// Gli oggetti scritti portano una firma nei testi utente: la scrittura successiva sostituisce solo quelli e solo se
 /// stanno ancora sotto lo stesso livello radice. Cio che si disegna a mano nei livelli, o si sposta altrove, non si tocca.
 /// </remarks>
 public static class LivelliVelivolo

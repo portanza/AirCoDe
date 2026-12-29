@@ -336,7 +336,7 @@ internal static class ProvePlanata
          * Poi la tabella, con la rho di AtmosferaIsa. L'interpolazione bilineare sovrastima CD fra i nodi
          * (CD convessa in alfa): con passo 0.25 gradi l'errore su E e circa 3.5e-3, piu della differenza
          * fra due nodi vicini attorno all'ottimo (E(105) - E(106) = 1.3e-3 in Python): il nodo dell'ottimo
-         * puo spostarsi di un passo di velocita, e la verifica lo ammette.
+         * puo spostarsi di un passo di velocita e la verifica lo ammette.
          */
         double passo73 = griglia73[1] - griglia73[0];
         ConfrontaCurva(esito, tabellato, rhoIsa, "tabella, griglia dell'esperimento 7.3, 45-250 km/h", griglia73, passo73, Python73);
@@ -558,7 +558,7 @@ internal static class ProveVspAero
         /* Completa: tutti i punti chiesti e la resistenza parassita; altrimenti il risultato non si salva su disco. */
         PolareVspAero? conParassita = PolareVspAero.Leggi(buona + "\n AIRCODE;PARASITE;Wing;31.7;1;0.1;1;2000000;0;0.003;1;0.009;Ala\n AIRCODE;PARASITE_FC;1.225;288.15;30;0.088;12.32;0.009", out _);
         PolareVspAero? bucata = PolareVspAero.Leggi(string.Join("\n", righe.Select(riga => riga.Replace(";0;8.0e+00;9.5e-01", ";0;8.0e+00;nan"))), out _);
-        esito.Verifica("polare completa: si riconosce, e una con un punto mancante o senza resistenza parassita no",
+        esito.Verifica("polare completa: si riconosce e una con un punto mancante o senza resistenza parassita no",
             conParassita is not null && conParassita.Completa(2, 2, false) && !conParassita.Completa(2, 3, false) && !conParassita.Completa(3, 2, false)
             && !conParassita.Completa(2, 2, true) && polare is not null && !polare.Completa(2, 2, false)
             && bucata is not null && bucata.Righe.Count == 3 && !(bucata with { Parassita = conParassita.Parassita }).Completa(2, 2, false),

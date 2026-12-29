@@ -8,7 +8,7 @@ using System.Text.RegularExpressions;
 /// <remarks>
 /// Nasce da un errore vero: il nastro della portanza reso piu trasparente di quanto approvato, senza che nessuno l'avesse chiesto.
 /// Input: cartella del repository. I file che disegnano e basta contano per intero; degli altri contano solo le righe con colori, spessori, opacita, caratteri.
-/// Commenti e spazi non contano. Output: una riga per ogni file intero, con l'impronta, e una per ogni riga di aspetto.
+/// Commenti e spazi non contano. Output: una riga per ogni file intero (con l'impronta) e una per ogni riga di aspetto.
 /// La fotografia si riscrive solo con --grafici-approvati "motivo", dopo che il cambiamento e stato chiesto: --aggiorna non la tocca.
 /// </remarks>
 internal static class AspettoGrafici

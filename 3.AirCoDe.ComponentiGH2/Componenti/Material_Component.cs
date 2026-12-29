@@ -15,7 +15,7 @@ namespace AirCoDe.Componenti;
 /// <remarks>
 /// Input: materiale della libreria (<see cref="LibreriaMateriali"/>) oppure nome e densita; moduli,
 /// resistenze e colore facoltativi. Un valore collegato prevale su quello della libreria.
-/// Output: <see cref="Materiale"/> da collegare a Spar, Skin e alle strutture in legno, e i suoi valori.
+/// Output: <see cref="Materiale"/> da collegare a Spar, Skin e alle strutture in legno e i suoi valori.
 /// </remarks>
 [IoId("932b376d-6edd-4e3c-8e4d-d2361a15edc8")]
 public sealed class Material_Component : ComponenteAirCoDe
@@ -54,7 +54,7 @@ public sealed class Material_Component : ComponenteAirCoDe
             "Material from the library, with published average values and their source (see Properties); a value given in another input, connected or typed in, overrides that of the library: clear Name and Density to use the library ones. Custom = your own data.\n(Materiale della libreria, con valori medi pubblicati e la loro fonte, vedi Properties; un valore dato in un altro ingresso, collegato o scritto dentro, prevale su quello della libreria: per usare i suoi svuota Name e Density. Custom = dati propri.)",
             MaterialeLibreria.Custom);
         Facoltativo("Young Modulus", "E", "Young modulus along the grain or fibre, in GPa.\n(Modulo di Young lungo la fibra, in GPa.)"); /* 4 */
-        Facoltativo("Shear Modulus", "G", "Shear modulus in GPa.\n(Modulo di taglio in GPa.)"); /* 5 */
+        Facoltativo("Shear Modulus", "G", "This optional value says how stiff the material is, not how strong, when it is twisted or when one part of it tends to slide over another; it is written in gigapascals, and the library gives 0.62 for birch plywood and 80 for steel. Only Shear Flow, in AirCoDe Pro, uses it, to compute how the webs of the spars, that is their upright walls, and the skins carry the load. The solid woods of Library, such as Sitka Spruce and Balsa, do not have it, because their source does not give it: for them it has to be written here, from a data sheet. If it is missing in the web of a spar, or in a spar made of a single piece, Shear Flow stops with an error; if it is missing in a skin, that skin does not count as structure and a warning says so. With a higher value the part is stiffer and takes a larger share of the load it carries together with the others. The drawing and the masses do not change.\n(Questo valore facoltativo dice quanto il materiale e rigido, non quanto e resistente, quando lo si torce o quando una sua parte tende a scorrere sull'altra; si scrive in gigapascal e nella libreria vale 0.62 per il compensato di betulla e 80 per l'acciaio. Lo usa solo Shear Flow, in AirCoDe Pro, per calcolare come portano il carico le anime dei longheroni (cioe le loro pareti verticali) e i rivestimenti. I legni massicci di Library, come Sitka Spruce e Balsa, non ce l'hanno, perche la loro fonte non lo riporta: per loro va scritto qui, preso da una scheda tecnica. Se manca nell'anima di un longherone, o in un longherone di un solo pezzo, Shear Flow si ferma con un errore; se manca in un rivestimento, quel rivestimento non conta come struttura e un avviso lo dice. Con un valore piu alto il pezzo e piu rigido e prende una parte piu grande del carico che porta insieme agli altri. Il disegno e le masse non cambiano.)"); /* 5 */
         Facoltativo("Bending Strength", "Sb", "Bending strength (modulus of rupture) in MPa.\n(Resistenza a flessione, modulo di rottura, in MPa.)"); /* 6 */
         Facoltativo("Tensile Strength", "St", "Tensile strength in MPa.\n(Resistenza a trazione in MPa.)"); /* 7 */
         Facoltativo("Compressive Strength", "Sc", "Compressive strength in MPa.\n(Resistenza a compressione in MPa.)"); /* 8 */
@@ -71,7 +71,7 @@ public sealed class Material_Component : ComponenteAirCoDe
         /* 1 */ outputs.AddNumber("Density", "Rho", "Density in kg/m3.\n(Densita in kg/m3.)");
         /* 2 */ outputs.AddNumber("Young Modulus", "E", "Young modulus in GPa; empty if not known.\n(Modulo di Young in GPa; vuoto se non si conosce.)");
         /* 3 */ outputs.AddNumber("Shear Modulus", "G", "Shear modulus in GPa; empty if not known.\n(Modulo di taglio in GPa; vuoto se non si conosce.)");
-        /* 4 */ outputs.AddText("Properties", "Prop", "All the values with their units, and the source. Average values for preliminary design, not design allowables.\n(Tutti i valori con le unita, e la fonte. Valori medi per il progetto preliminare, non ammissibili di calcolo.)", Access.Twig);
+        /* 4 */ outputs.AddText("Properties", "Prop", "All the values with their units, and the source. Average values for preliminary design, not design allowables.\n(Tutti i valori con le unita e la fonte. Valori medi per il progetto preliminare, non ammissibili di calcolo.)", Access.Twig);
     }
 
     #endregion

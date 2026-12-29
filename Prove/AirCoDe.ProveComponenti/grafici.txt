@@ -1,4 +1,4 @@
-# Approvato: curva ellittica di confronto di nuovo visibile, chiesta da Luca il 27 dicembre 2026
+# Approvato: Spiegazioni degli ingressi riscritte piu chiare, su richiesta di Luca del 29/12/2026: i disegni non cambiano. Pallino rosso sul punto neutro, interruttore Show Lift Distribution, cerchio osculatore e vista da terra, chiesti da Luca il 29/12/2026
 1.AirCoDe.Aeronautica/Ali/PianiCentine.cs	private const double MezzoSpessore = 0.10;
 1.AirCoDe.Aeronautica/Diagrammi/Diagramma.cs	intero, 27 righe	3A1F2EE94EC48E23
 1.AirCoDe.Aeronautica/Diagrammi/DiagrammiPrestazioni.cs	intero, 420 righe	B72DC6F4FF9E6658
@@ -37,6 +37,7 @@
 3.AirCoDe.ComponentiGH2/Componenti/Cockpit_Component.cs	inputs.AddNumber("Thickness", "t", "Thickness of tub and seats, in metres.\n(Spessore di vasca e sedili, in metri.)").Set(0.002);
 3.AirCoDe.ComponentiGH2/Componenti/Cockpit_Component.cs	diagnostica.Errore("Thickness", "Lo spessore deve essere positivo e la distanza non negativa, in metri.");
 3.AirCoDe.ComponentiGH2/Componenti/Cockpit_Component.cs	accesso.SetTwig(4, [.. arredo.Select(pezzo => pezzo.Forma)], [.. arredo.Select(pezzo => DatiAggiuntivi.Da(("elemento", pezzo.Nome), ("tipo", "Cockpit")).ConColore(pezzo.Colore))], null);
+3.AirCoDe.ComponentiGH2/Componenti/ComponenteDefinizioneSuperficie.cs	"This input continues a wing begun by another component of the same kind, so that a wing can be made of several pieces, each with its own component. The output Wing Definition of the piece nearer the root goes here: this component starts where that one ends, with the same chord, twist and airfoil, and adds its own segments further out. Name, Root Chord, Root Twist, Root Airfoil, Twist Location, Root LE Position, Incidence, Symmetric and Skin Thickness of this component are then ignored, because the first piece decides them. The output of the outermost piece holds the whole wing, and that is the one to connect to Wing and to OpenVSP Export. The input stays empty on the piece at the root, and also when all the segments are written as lists in a single component.\n(Questo ingresso prosegue un'ala cominciata da un altro componente dello stesso tipo, per fare un'ala in piu pezzi, ognuno con il suo componente. Qui va l'uscita Wing Definition del pezzo piu vicino alla radice: questo componente parte da dove finisce quello, con la stessa corda, lo stesso svergolamento e lo stesso profilo, poi aggiunge i suoi tratti verso l'esterno. Name, Root Chord, Root Twist, Root Airfoil, Twist Location, Root LE Position, Incidence, Symmetric e Skin Thickness di questo componente allora non contano, perche li decide il primo pezzo. L'uscita del pezzo piu esterno contiene l'ala intera: a Wing e a OpenVSP Export si collega quella. L'ingresso resta vuoto nel pezzo di radice e anche quando tutti i tratti si scrivono come liste in un componente solo.)",
 3.AirCoDe.ComponentiGH2/Componenti/ComponenteDefinizioneSuperficie.cs	inputs.AddNumber("Skin Thickness", "tSk",
 3.AirCoDe.ComponentiGH2/Componenti/ComponenteDefinizioneSuperficie.cs	"Thickness of the outer skin, resin or glass, in metres. The surface is the outside of the skin: ribs, spars and D-box stay under it. Wood Wing Structure, Wing Joint and Shear Flow all read it from here. 0 = the structure reaches the outer surface. With Inboard Segment set it on the innermost one.\n(Spessore della pelle esterna, resina o vetro, in metri. La superficie e l'esterno della pelle: centine, longheroni e D-box stanno sotto. Wood Wing Structure, Wing Joint e Shear Flow lo leggono tutti da qui. 0 = la struttura arriva alla superficie esterna. Con Inboard Segment si imposta nel tratto piu interno.)").Set(0.001);
 3.AirCoDe.ComponentiGH2/Componenti/ComponenteDefinizioneSuperficie.cs	diagnostica.Errore("Skin Thickness", "Lo spessore della pelle si scrive in metri: va da 0 a 0,02. Un millimetro e 0,001.");
@@ -51,6 +52,7 @@
 3.AirCoDe.ComponentiGH2/Componenti/EarthFrame_Component.cs	private const int OpacitaSettori = 90;
 3.AirCoDe.ComponentiGH2/Componenti/EarthFrame_Component.cs	[.. diagramma.Settori.Select(parte => MetadatiColore(Trasparente(ColoriAngoli[parte.Angolo])))], null);
 3.AirCoDe.ComponentiGH2/Componenti/EarthFrame_Component.cs	[Tavolozza.Inerzia.InEto(), Tavolozza.Moto.InEto(), Tavolozza.VelocitaAria.InEto()];
+3.AirCoDe.ComponentiGH2/Componenti/EarthFrame_Component.cs	MetaData verde = MetadatiColore(Tavolozza.Moto.InEto());
 3.AirCoDe.ComponentiGH2/Componenti/EarthFrame_Component.cs	private static Eto.Drawing.Color Trasparente(Eto.Drawing.Color colore)
 3.AirCoDe.ComponentiGH2/Componenti/EarthFrame_Component.cs	=> Eto.Drawing.Color.FromArgb(colore.Rb, colore.Gb, colore.Bb, OpacitaSettori);
 3.AirCoDe.ComponentiGH2/Componenti/MomentArms_Component.cs	private static readonly Eto.Drawing.Color ColoreAla = Eto.Drawing.Colors.Black;
@@ -68,13 +70,15 @@
 3.AirCoDe.ComponentiGH2/Componenti/Pilot_Component.cs	_ => System.Drawing.Color.FromArgb(92, 112, 138),
 3.AirCoDe.ComponentiGH2/Componenti/Pilot_Component.cs	return System.Drawing.Color.FromArgb(tinta.R, tinta.G, tinta.B);
 3.AirCoDe.ComponentiGH2/Componenti/Pilot_Component.cs	accesso.SetTwig(0, [.. pilota.Figura.Select(parte => parte.Forma)], [.. pilota.Figura.Select(parte => DatiAggiuntivi.Da(("elemento", "Pilot")).ConColore(Colore(parte.Tipo)))], null);
+3.AirCoDe.ComponentiGH2/Componenti/VspAeroPolar_Component.cs	accesso.SetItem(15, Mesh.CreateFromSphere(new Sphere(dove, 0.5 * DiametroPuntoNeutro * UnitaDocumento.UnMetro()), 24, 16), Colori.Banda(Tavolozza.Attenzione, 1.0));
+3.AirCoDe.ComponentiGH2/Componenti/VspAeroPolar_Component.cs	Etichette.Scrivi(accesso, 16, [new EtichettaColorata("NP", dove, Tavolozza.Attenzione)]);
 3.AirCoDe.ComponentiGH2/Componenti/VspAeroSpanLoad_Component.cs	private const double IngrandimentoPredefinito = 10.0;
 3.AirCoDe.ComponentiGH2/Componenti/VspAeroSpanLoad_Component.cs	private const double OpacitaNastro = 0.5;
 3.AirCoDe.ComponentiGH2/Componenti/VspAeroSpanLoad_Component.cs	private const double AltezzaMomenti = 0.5;
 3.AirCoDe.ComponentiGH2/Componenti/VspAeroSpanLoad_Component.cs	etichetteForze.Add(new(Invariant($"L {NomeDi(pedice)} = {portanza:F0} N{Volte(ingrandimento)}"), GeometriaTerne.PostoEtichettaForza(puntaPortanza, frecciaPortanza, UnitaDocumento.UnMetro()), Tavolozza.Aria));
 3.AirCoDe.ComponentiGH2/Componenti/VspAeroSpanLoad_Component.cs	etichetteForze.Add(new(Invariant($"D {NomeDi(pedice)} = {forze.Resistenza:F1} N{Volte(ingrandimentoResistenza)}"), GeometriaTerne.PostoEtichettaForza(puntaResistenza, frecciaResistenza, UnitaDocumento.UnMetro()), Tavolozza.Aria));
 3.AirCoDe.ComponentiGH2/Componenti/VspAeroSpanLoad_Component.cs	etichetteForze.Add(new(Invariant($"R {NomeDi(pedice)} = {risultante.Modulo:F0} N{Volte(ingrandimento)}"), pedice == "W" ? fuoco + 0.5 * freccia : GeometriaTerne.PostoEtichettaForza(puntaRisultante, freccia, UnitaDocumento.UnMetro()), Tavolozza.Aria));
-3.AirCoDe.ComponentiGH2/Componenti/VspAeroSpanLoad_Component.cs	etichetteForze.Add(new(Invariant($"cl*c {NomeDi(pedice)}{Volte(ingrandimentoCarico)}"), curva.PointAtNormalizedLength(0.75), Tavolozza.Aria));
+3.AirCoDe.ComponentiGH2/Componenti/VspAeroSpanLoad_Component.cs	etichetteForze.Add(new(Invariant($"cl*c {NomeDi(pedice)}{Volte(ingrandimentoCarico)}"), curva.PointAtNormalizedLength(0.75), Tavolozza.Aria, TipoEtichetta.Portanza));
 3.AirCoDe.ComponentiGH2/Componenti/VspAeroSpanLoad_Component.cs	MetaData aerodinamica = MetaData.Empty.ConColore(Tavolozza.Aria);
 3.AirCoDe.ComponentiGH2/Componenti/VspAeroSpanLoad_Component.cs	var nastri = GeometriaCaricoApertura.PerColore(nastro, Tavolozza.Aria);
 3.AirCoDe.ComponentiGH2/Componenti/VspAeroSpanLoad_Component.cs	accesso.SetTwig(2, [.. nastri.Select(pezzo => pezzo.Mesh)], [.. nastri.Select(pezzo => Colori.Banda(pezzo.Colore, OpacitaNastro))], null);
@@ -82,12 +86,13 @@
 3.AirCoDe.ComponentiGH2/Componenti/VspAeroSpanLoad_Component.cs	List<EtichettaColorata> etichette = [new("AC", fuoco, Tavolozza.Aria)];
 3.AirCoDe.ComponentiGH2/Componenti/VspAeroSpanLoad_Component.cs	etichette.Add(new(centro.Nome, punto, Tavolozza.Aria));
 3.AirCoDe.ComponentiGH2/Componenti/VspAeroSpanLoad_Component.cs	etichette.Add(new(Invariant($"CL = {risultato.CL:F3}"), puntoEtichettaCL, Tavolozza.Aria));
-3.AirCoDe.ComponentiGH2/Componenti/VspAeroSpanLoad_Component.cs	etichette.Add(new("cl*c", distribuzione.PointAtNormalizedLength(0.75), Tavolozza.Aria));
-3.AirCoDe.ComponentiGH2/Componenti/VspAeroSpanLoad_Component.cs	etichette.Add(new("Elliptic (same CL)", ellittica.PointAtNormalizedLength(0.62), Tavolozza.Neutro));
+3.AirCoDe.ComponentiGH2/Componenti/VspAeroSpanLoad_Component.cs	etichette.Add(new("cl*c", distribuzione.PointAtNormalizedLength(0.75), Tavolozza.Aria, TipoEtichetta.Portanza));
+3.AirCoDe.ComponentiGH2/Componenti/VspAeroSpanLoad_Component.cs	etichette.Add(new("Elliptic (same CL)", ellittica.PointAtNormalizedLength(0.62), Tavolozza.Neutro, TipoEtichetta.Portanza));
 3.AirCoDe.ComponentiGH2/Componenti/VspAeroSpanLoad_Component.cs	System.Drawing.Color colore = nome == NomeResiduo ? Tavolozza.Residuo(momento.Length, Tavolozza.MomentoTrascurabile * pressionePerSuperficie * cordaMomenti) : nome == NomeInerzia ? Tavolozza.Inerzia : Tavolozza.Aria;
 3.AirCoDe.ComponentiGH2/Componenti/VspAeroSpanLoad_Component.cs	coloriMomenti.Add(MetaData.Empty.ConColore(colore));
-3.AirCoDe.ComponentiGH2/Componenti/VspAeroSpanLoad_Component.cs	("R total", risultanteRhino.AlVettore3d(), Tavolozza.Aria),
+3.AirCoDe.ComponentiGH2/Componenti/VspAeroSpanLoad_Component.cs	(NomeRisultante, risultanteRhino.AlVettore3d(), Tavolozza.Aria),
 3.AirCoDe.ComponentiGH2/Componenti/VspAeroSpanLoad_Component.cs	("Weight", pesoRhino.AlVettore3d(), Tavolozza.Massa),
+3.AirCoDe.ComponentiGH2/Componenti/VspAeroSpanLoad_Component.cs	forze.Add((NomeSommaForze, (risultanteRhino + pesoRhino).AlVettore3d(), Tavolozza.Moto));
 3.AirCoDe.ComponentiGH2/Componenti/VspAeroSpanLoad_Component.cs	forze.Add((NomeForzaInerzia, inerziaRhino.AlVettore3d(), Tavolozza.Inerzia));
 3.AirCoDe.ComponentiGH2/Componenti/VspAeroSpanLoad_Component.cs	forze.Add(("F residual", residuaRhino.AlVettore3d(), Tavolozza.Residuo(residuaRhino.Modulo, Tavolozza.ForzaTrascurabile * bilancio.Peso)));
 3.AirCoDe.ComponentiGH2/Componenti/VspAeroSpanLoad_Component.cs	coloriForze.Add(MetaData.Empty.ConColore(colore));

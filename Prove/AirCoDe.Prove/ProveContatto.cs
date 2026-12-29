@@ -10,7 +10,7 @@ namespace AirCoDe.Prove;
 /// </summary>
 /// <remarks>
 /// Riferimenti/contatto-*.txt: MDM-01, VSPAERO 3.57.1 del 27 dic 2026, un caso per riga di <see cref="Casi"/>. Il controllo non viene dal codice. Sono le forze nella scia
-/// (CFiwx, CFiwy, CFiwz del .polar), e soprattutto lo stesso velivolo con la deriva che attraversa il piano di coda di 10 cm: OpenVSP unisce le due superfici e
+/// (CFiwx, CFiwy, CFiwz del .polar) e soprattutto lo stesso velivolo con la deriva che attraversa il piano di coda di 10 cm: OpenVSP unisce le due superfici e
 /// il picco non nasce. La forza laterale nella scia da sola non basta: anche senza contatto differisce del 7% da quella sulle superfici.
 /// </remarks>
 internal static class ProveContatto
@@ -109,7 +109,7 @@ internal static class ProveContatto
 
         #region Confronto con la deriva che attraversa il piano di coda
 
-        /* Lo stesso velivolo con il modello pulito: la correzione deve avvicinare forze e momenti a quelli, e dove e grande deve avvisare. */
+        /* Lo stesso velivolo con il modello pulito: la correzione deve avvicinare forze e momenti a quelli e dove e grande deve avvisare. */
         foreach ((Caso appoggiata, Caso attraversa, bool grande) in new[] { (Casi[0], Casi[4], false), (Casi[2], Casi[5], true) })
         {
             CaricoSenzaContatto corretto = Correggi(Leggi(appoggiata.File), appoggiata)!;
@@ -124,7 +124,7 @@ internal static class ProveContatto
 
         #endregion
 
-        /* Radice 5 cm sotto il piano di coda: da quella parte c'e una striscia sola, che tocca. E comunque un attraversamento, e il momento e gia quello dei 10 cm. */
+        /* Radice 5 cm sotto il piano di coda: da quella parte c'e una striscia sola, che tocca. E comunque un attraversamento e il momento e gia quello dei 10 cm. */
         Caso poco = Casi.First(caso => caso.File == "attraversa-poco");
         esito.Verifica("attraversa-poco: con una striscia sola sotto il piano di coda il risultato non si tocca", Correggi(Leggi(poco.File), poco) is null, "null");
         esito.Verifica("5 o 10 cm sotto: stessi CL e CMy", Math.Abs(poco.Totali.CL - Casi[5].Totali.CL) < 0.001 && Math.Abs(poco.Totali.Cm - Casi[5].Totali.Cm) < 0.001, $"CMy {poco.Totali.Cm:0.0000} e {Casi[5].Totali.Cm:0.0000}");
@@ -148,7 +148,7 @@ internal static class ProveContatto
             && diverse.All(coppia => Math.Abs(coppia.Prima.Y) < 0.03 && coppia.Prima.Z < 0.08), $"{diverse.Length} su {vero.Stazioni.Count}");
         esito.Verifica("posto, larghezza e area restano", diverse.All(coppia => (coppia.Prima.X, coppia.Prima.Y, coppia.Prima.Z, coppia.Prima.Larghezza, coppia.Prima.Area) == (coppia.Dopo.X, coppia.Dopo.Y, coppia.Dopo.Z, coppia.Dopo.Larghezza, coppia.Dopo.Area)), "ok");
 
-        /* L'equilibratore deflesso allarga la striscia stampata: la forza deve essere quella della larghezza vera, e il carico disegnato deve restare piano. */
+        /* L'equilibratore deflesso allarga la striscia stampata: la forza deve essere quella della larghezza vera e il carico disegnato deve restare piano. */
         foreach (Caso caso in Casi[..2])
         {
             RisultatoCaricoApertura coda = Correggi(Leggi(caso.File), caso)!.Carico.PerSuperficie(Superfici(caso))![1].ConLarghezzeVere(Superfici(caso)[1]);

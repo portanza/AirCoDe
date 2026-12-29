@@ -34,9 +34,9 @@ public sealed record RuotaFissa(string Nome, Point3d Asse, double Diametro, doub
     /// </summary>
     /// <remarks>
     /// Input: quota da cui la ruota esce davvero, larghezza massima del foro (semiasse) [m].
-    /// In pianta la gomma e quasi un rettangolo, e un'ellisse grande quanto lei le taglia gli angoli: il lato lungo e il 18% piu della corda,
+    /// In pianta la gomma e quasi un rettangolo e un'ellisse grande quanto lei le taglia gli angoli: il lato lungo e il 18% piu della corda,
     /// quello largo il piu piccolo che contiene ogni punto della gomma e del mozzo piu l'aria. Le pareti del vano sono verticali: conta la
-    /// corda piu lunga da qui in su, quella all'altezza dell'asse se il foro sta piu in basso. Dove la fusoliera e stretta il foro si allunga,
+    /// corda piu lunga da qui in su, quella all'altezza dell'asse se il foro sta piu in basso. Dove la fusoliera e stretta il foro si allunga
     /// e cosi si stringe, fino al 70% piu della corda.
     /// </remarks>
     public (double Lungo, double Largo) Foro(double quota, double larghezzaMassima)
@@ -65,11 +65,11 @@ public sealed record CorpoConRuote(Brep Corpo, IReadOnlyList<Brep> Bozzi, IReadO
 }
 
 /// <summary>
-/// La fusoliera con i bozzi e i fori chiusi, senza vani, e la parte di ogni ruota che resta nell'aria: cio che serve a OpenVSP. Metri.
+/// La fusoliera con i bozzi e i fori chiusi, senza vani, piu la parte di ogni ruota che resta nell'aria: cio che serve a OpenVSP. Metri.
 /// </summary>
 /// <remarks>
 /// Corpo e Bozzi in terna Rhino: Bozzi = da dove a dove, lungo Y, la fusoliera cambia forma e vuole sezioni piu fitte. I vani non ci sono
-/// perche le loro pareti stanno al riparo, e contate come superficie bagnata darebbero attrito che non c'e.
+/// perche le loro pareti stanno al riparo e contate come superficie bagnata darebbero attrito che non c'e.
 /// </remarks>
 public sealed record RuoteEsposte(Brep Corpo, IReadOnlyList<Interval> Bozzi, IReadOnlyList<RuotaEsposta> Ruote)
 {
@@ -110,10 +110,10 @@ public static class CostruttoreRuote
     /// <summary>Aria sopra la ruota, in raggi.</summary>
     internal const double AriaSopra = 0.15;
 
-    /// <summary>Pendenza del bozzo al bordo del foro: tante volte quella media fra pancia e foro, e la massima. Un bozzo lungo scende piu dolce.</summary>
+    /// <summary>Pendenza del bozzo al bordo del foro: tante volte quella media fra pancia e foro e la massima. Un bozzo lungo scende piu dolce.</summary>
     private const double PendenzaSuMedia = 1.5, PendenzaMassima = 55.0 * Math.PI / 180.0;
 
-    /// <summary>Stazioni attorno al foro, e quante se ne ripetono ai due capi: cosi la superficie si richiude liscia.</summary>
+    /// <summary>Stazioni attorno al foro e quante se ne ripetono ai due capi: cosi la superficie si richiude liscia.</summary>
     private const int Stazioni = 72, Ripetute = 12;
 
     private const double Tolleranza = 1e-4;

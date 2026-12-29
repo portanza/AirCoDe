@@ -77,7 +77,7 @@ public static class CatalogoProfili
         return [.. nomi
             // 3a. Select con DUE parametri: LINQ passa l'elemento e la sua posizione.
             //     Creiamo una tupla con nome (Nome, Indice): l'indice e quello nella
-            //     lista COMPLETA, e va conservato prima di scartare qualcosa.
+            //     lista COMPLETA e va conservato prima di scartare qualcosa.
             //     "ag03" -> (ag03, 0), "naca642415" -> (naca642415, 1), ...
             .Select((nome, indice) => (Nome: nome, Indice: indice))
             // 3b. Where tiene solo gli elementi per cui la condizione e vera.

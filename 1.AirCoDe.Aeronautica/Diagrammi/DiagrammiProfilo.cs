@@ -23,7 +23,7 @@ public static class DiagrammiProfilo
     private const int CurveConPuntiNotevoli = 3;
 
     /// <summary>
-    /// La polare cl-cd si guarda fino a tante volte il cd minimo: oltre c'e lo stallo, e la zona di volo diventerebbe una riga.
+    /// La polare cl-cd si guarda fino a tante volte il cd minimo: oltre c'e lo stallo e la zona di volo diventerebbe una riga.
     /// </summary>
     private const double VolteCdMinimo = 4.0;
 

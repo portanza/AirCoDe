@@ -11,7 +11,7 @@ namespace AirCoDe.Aeronautica.OpenVsp;
 /// </summary>
 /// <remarks>
 /// Input: definizione dell'ala o della fusoliera e script in costruzione. Gli script interi li scrivono <see cref="ScrittoreScriptVelivolo"/>,
-/// il modello da aprire in OpenVSP, e <see cref="ScrittoreScriptVspAero"/>, i calcoli. Si eseguono con "vspscript -script file.vspscript"
+/// il modello da aprire in OpenVSP e <see cref="ScrittoreScriptVspAero"/>, i calcoli. Si eseguono con "vspscript -script file.vspscript"
 /// (oppure da OpenVSP: File > Run Script) e usano solo funzioni dell'API documentata:
 /// AddGeom, InsertXSec, SetDriverGroup, SetParmVal, ChangeXSecShape, ReadFileAirfoil,
 /// WriteVSPFile. Il .vsp3 non si scrive mai a mano: lo salva OpenVSP stesso.
@@ -263,17 +263,31 @@ public static class ScrittoreScriptVsp
     private static string ParametroMobile(int k, string nome, double valore)
         => $"    SetParmVal( mobili[{k}], \"{nome}\", \"SS_Control\", {Numero(valore)} );";
 
-    /// <summary>
-    /// Aggiunge il ciclo che stampa gli errori accumulati dall'API di OpenVSP.
-    /// </summary>
-    /// <remarks>Senza questo ciclo un parametro sbagliato passerebbe in silenzio.</remarks>
-    internal static void AggiungiControlloErrori(StringBuilder script)
+    /// <summary>Comincia uno script: titolo e apertura di main().</summary>
+    /// <remarks>
+    /// Input: che cosa e lo script, per esempio "Polare VSPAERO generata". Il testo fa parte della chiave dei calcoli salvati: cambiandolo si
+    /// rifanno tutti.
+    /// </remarks>
+    internal static StringBuilder Comincia(string titolo)
+    {
+        StringBuilder script = new();
+        script.AppendLine($"// {titolo} da AirCoDe: non modificare a mano, rigenerare da Grasshopper.");
+        script.AppendLine("void main()");
+        script.AppendLine("{");
+        return script;
+    }
+
+    /// <summary>Finisce uno script: stampa gli errori accumulati dall'API di OpenVSP e chiude main(). Output: il testo.</summary>
+    /// <remarks>Senza la stampa degli errori un parametro sbagliato passerebbe in silenzio.</remarks>
+    internal static string Finisci(StringBuilder script)
     {
         script.AppendLine("    while ( GetNumTotalErrors() > 0 )");
         script.AppendLine("    {");
         script.AppendLine("        ErrorObj errore = PopLastError();");
         script.AppendLine("        Print( errore.GetErrorString() );");
         script.AppendLine("    }");
+        script.AppendLine("}");
+        return script.ToString();
     }
 
     #endregion
@@ -302,7 +316,7 @@ public static class ScrittoreScriptVsp
     /// 3. per ogni sezione: XS_POINT se degenere, altrimenti XS_FILE_FUSE con SetXSecPnts dei punti
     ///    centrati (<see cref="SezioneFusoliera.PuntiPerOpenVsp"/>); XLocPercent = stazione / L,
     ///    YLocPercent e ZLocPercent = centro / L;
-    /// 4. Length, posizione del naso (XForm), Tess_W, e Density = 0 (gruppo Mass_Props): con il
+    /// 4. Length, posizione del naso (XForm), Tess_W e Density = 0 (gruppo Mass_Props): con il
     ///    predefinito 1 la fusoliera avrebbe una massa di volume in MassProp.
     /// Le variabili "fusoliera", "sezioniFusoliera" e "punti" hanno nomi fissi: una fusoliera per blocco.
     /// </remarks>
@@ -390,7 +404,7 @@ public static class ScrittoreScriptVsp
 
     /// <summary>
     /// Una stringa AngelScript fra virgolette. Le barre rovesciate dei percorsi Windows
-    /// diventano barre normali (Windows le accetta, e in AngelScript "\" e un carattere di escape).
+    /// diventano barre normali (Windows le accetta e in AngelScript "\" e un carattere di escape).
     /// </summary>
     internal static string Testo(string valore)
         => "\"" + valore.Replace('\\', '/').Replace("\"", "\\\"") + "\"";

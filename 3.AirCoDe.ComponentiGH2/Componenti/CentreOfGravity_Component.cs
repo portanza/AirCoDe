@@ -36,7 +36,7 @@ public sealed class CentreOfGravity_Component : ComponenteAirCoDe
 
     public CentreOfGravity_Component()
         : base("Centre of Gravity",
-            "Mass and centre of gravity of the whole aircraft. Drop it on the canvas: without wires it collects structures, wing joint, canopy, cockpit, pilots and every Part Mass, and gives the mean of their centres of gravity weighted by mass.\n(Massa e baricentro del velivolo intero. Basta trascinarlo sul canvas: senza fili raccoglie strutture, attacco dell'ala, capottina, abitacolo, piloti e ogni Part Mass, e da la media dei loro baricentri pesata con le masse.)",
+            "Mass and centre of gravity of the whole aircraft. Drop it on the canvas: without wires it collects structures, wing joint, canopy, cockpit, pilots and every Part Mass, and gives the mean of their centres of gravity weighted by mass.\n(Massa e baricentro del velivolo intero. Basta trascinarlo sul canvas: senza fili raccoglie strutture, attacco dell'ala, capottina, abitacolo, piloti e ogni Part Mass, poi calcola la media dei loro baricentri pesata con le masse.)",
             "Structure") { }
 
     public CentreOfGravity_Component(IReader lettore) : base(lettore) { }
@@ -54,7 +54,7 @@ public sealed class CentreOfGravity_Component : ComponenteAirCoDe
     /// <inheritdoc />
     protected override void AddInputs(InputAdder inputs)
     {
-        /* 0 */ inputs.AddGeneric("Elements", "El", "Not needed: the parts are found without wires. What is connected here is added, and never counted twice.\n(Non serve: le parti si trovano senza fili. Cio che si collega qui si aggiunge, e non si conta mai due volte.)", Access.Tree, Requirement.MayBeMissing);
+        /* 0 */ inputs.AddGeneric("Elements", "El", "Not needed: the parts are found without wires. What is connected here is added, and never counted twice.\n(Non serve: le parti si trovano senza fili. Cio che si collega qui si aggiunge e non si conta mai due volte.)", Access.Tree, Requirement.MayBeMissing);
         /* 1 */ inputs.AddNumber("Symbol Size", "Size", "Diameter of the sphere of the whole aircraft, in metres. The volume of every sphere is proportional to its mass, so the heaviest parts stand out.\n(Diametro della sfera del velivolo intero, in metri. Il volume di ogni sfera e proporzionale alla sua massa: le parti che incidono di piu si vedono subito.)").Set(0.12);
         /* 2 */ inputs.AddNumber("Empty Mass", "m0", "Optional: mass of the empty aircraft, weighed or from its manual, in kg. With Empty CG it takes the place of every drawn part except the pilots. Empty = sum of the parts.\n(Facoltativa: massa del velivolo vuoto, pesata o dal manuale, in kg. Con Empty CG prende il posto di tutte le parti disegnate tranne i piloti. Vuoto = somma delle parti.)", Access.Item, Requirement.MayBeMissing);
         /* 3 */ inputs.AddPoint("Empty CG", "CG0", "Optional: centre of gravity of the empty aircraft, in metres, Rhino axes: (0, distance aft, height).\n(Facoltativo: baricentro del velivolo vuoto, in metri, assi Rhino: (0, distanza verso coda, altezza).)", Access.Item, Requirement.MayBeMissing);
@@ -178,7 +178,7 @@ public sealed class CentreOfGravity_Component : ComponenteAirCoDe
         accesso.GetItem(6, out double lunga);
         if (lunga > 0.0)
         {
-            /* Angoli e non la terna terra: quella riceve il baricentro da qui, e i due fili farebbero un anello. */
+            /* Angoli e non la terna terra: quella riceve il baricentro da qui e i due fili farebbero un anello. */
             accesso.GetItem(4, out Angle rollio);
             accesso.GetItem(5, out Angle beccheggio);
             Vettore3D asseTerra = TerneVelivolo.Terra(rollio.Radians, beccheggio.Radians, 0.0).AsseZ;

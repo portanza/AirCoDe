@@ -55,7 +55,7 @@ public static class CostruttoreAla
     /// Input: sezioni (NumeroSezioni), profili e corde (una coppia per sezione, oppure una
     /// sola coppia valida per tutte), simmetria, superficie si/no, tolleranza del documento; tratti dell'ala, null se
     /// sono tutti dritti: una punta raccordata (<see cref="RaccordoEstremita"/>) diventa una superficie
-    /// curva sola, e le sue sezioni intermedie si prendono da li.
+    /// curva sola e le sue sezioni intermedie si prendono da li.
     /// Output: risultato, o null se un dato impedisce di costruire (spiegato in diagnostica).
     /// </remarks>
     public static RisultatoAla? Costruisci(
@@ -142,9 +142,9 @@ public static class CostruttoreAla
     /// <remarks>
     /// Input: ala con profili, un profilo per sezione (curve nelle unita del documento),
     /// superficie si/no, tolleranza del documento, diagnostica.
-    /// Output: risultato in metri, terna Rhino (o null), e le sezioni del dominio usate.
+    /// Output: risultato in metri, terna Rhino (o null) e le sezioni del dominio usate.
     /// Le curve arrivano nelle unita del documento: si portano in metri come la definizione,
-    /// si costruisce, e chi chiama riporta il risultato nel documento con <see cref="Trasforma"/>
+    /// si costruisce e chi chiama riporta il risultato nel documento con <see cref="Trasforma"/>
     /// quando deve disegnarlo. Lo usano Wing e i componenti della struttura: cosi la stessa
     /// definizione da sempre la stessa ala.
     /// </remarks>
@@ -188,7 +188,7 @@ public static class CostruttoreAla
     /// Output: il piano, false se la curva non e piana o la corda e nulla.
     /// L'estradosso e il lato verso +Z di Rhino: e cosi che Airfoil From File disegna i
     /// profili. L'incidenza data al profilo in Airfoil From File non conta: il piano segue
-    /// la corda, e l'orientamento finale lo decidono solo twist e incidenza dell'ala.
+    /// la corda e l'orientamento finale lo decidono solo twist e incidenza dell'ala.
     /// </remarks>
     private static bool ProvaPianoProfilo(Curve profilo, Line lineaCorda, double tolleranza, out Plane piano)
     {
@@ -401,7 +401,7 @@ public static class CostruttoreAla
     }
 
     /// <summary>
-    /// Superfici delle punte raccordate, e loro sezioni intermedie al posto di quelle a tratti.
+    /// Superfici delle punte raccordate e loro sezioni intermedie al posto di quelle a tratti.
     /// </summary>
     /// <remarks>
     /// Input: sezioni e corde della semiala destra; tratti del progettista. Le sezioni intermedie della punta vengono

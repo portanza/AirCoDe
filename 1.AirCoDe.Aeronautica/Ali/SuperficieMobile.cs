@@ -97,7 +97,7 @@ public sealed record SuperficieMobile(
     /// Vero se in punta si muove tutta la corda con la superficie mobile.
     /// </summary>
     /// <remarks>
-    /// Con PuntaMobile e l'elemento di punta intero, un timone a L rovesciata. Senza, e solo l'ultima parte di una punta che va cosi
+    /// Con PuntaMobile e l'elemento di punta intero, un timone a L rovesciata. Senza PuntaMobile e solo l'ultima parte di una punta che va cosi
     /// indietro da stare tutta dietro la cerniera (<see cref="TrattiCerniera.AltezzaOltreCerniera"/>).
     /// La parte davanti alla cerniera, spinta dall'aria, aiuta il pilota: e la compensazione aerodinamica a corno. Offre anche il posto,
     /// lontano davanti alla cerniera, per i pesi di equilibramento contro il flutter.
@@ -112,7 +112,7 @@ public sealed record SuperficieMobile(
     #region Movimento delle due semiali
 
     /// <summary>
-    /// Vero se le due meta non sono una lo specchio dell'altra: gli alettoni, uno giu e uno su, e i timoni di due derive, tutti e due dallo stesso lato.
+    /// Vero se le due meta non sono una lo specchio dell'altra: gli alettoni (uno giu e uno su) e i timoni di due derive, tutti e due dallo stesso lato.
     /// </summary>
     /// <remarks>In OpenVSP: guadagno +1 su entrambe le copie; altrimenti -1 sulla copia speculare.</remarks>
     public bool Antisimmetrica => Tipo is TipoSuperficieMobile.Aileron or TipoSuperficieMobile.Rudder;
@@ -121,7 +121,7 @@ public sealed record SuperficieMobile(
     /// Vero se le due meta sono un pezzo solo: si muovono insieme e arrivano tutte e due al piano di simmetria.
     /// </summary>
     /// <remarks>
-    /// Input: la superficie portante. Solo Elevator e Flap, e solo se la radice sta sul piano di simmetria: due
+    /// Input: la superficie portante. Solo Elevator e Flap e solo se la radice sta sul piano di simmetria: due
     /// derive, o un'ala che parte dal fianco della fusoliera, hanno due meta staccate.
     /// Fra le due meta resta solo la fessura, dal bordo d'uscita verso la cerniera.
     /// </remarks>
@@ -156,7 +156,7 @@ public sealed record SuperficieMobile(
             problemi.Add($"{quale}: la cerniera deve stare fra 0 e 100% della corda dal bordo d'entrata, estremi esclusi.");
 
         else if (CernieraInFondo is not (>= TrattiCerniera.VicinoAlBordo and < 0.95))
-            problemi.Add($"{quale}: la cerniera va dritta oltre la centina dove comincia la punta, e in fondo cade al {CernieraInFondo * 100.0:0}% della corda, troppo vicino al bordo. Accendi Moving Tip, cambia Hinge End o la freccia della punta.");
+            problemi.Add($"{quale}: la cerniera va dritta oltre la centina dove comincia la punta. In fondo cade al {CernieraInFondo * 100.0:0}% della corda, troppo vicino al bordo. Accendi Moving Tip, cambia Hinge End o la freccia della punta.");
 
         if (RaggioCerniera < 0.0 || RaggioCerniera >= 0.5 * Math.Min(ProfonditaInizio, ProfonditaFine))
             problemi.Add($"{quale}: il raggio della cerniera deve essere positivo e minore di meta della profondita della superficie mobile.");

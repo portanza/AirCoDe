@@ -35,10 +35,10 @@ public sealed record AssettoTrovato(AssettoVolo Assetto, BilancioForze Bilancio,
 ///   momenti: M - omega x (I omega) = 0, nei tre assi corpo (<see cref="InerziaVelivolo"/>).
 /// Incognite: alfa (forza Z), beccheggio theta (forza X: e la discesa che da la spinta), alettone, equilibratore e timone (i tre
 /// momenti). Con derapata nulla il rollio e quello chiesto e la virata e coordinata (<see cref="VirataStazionaria.DaAssetto"/>):
-/// la forza laterale che resta, piccola, e quella del timone e dell'alettone. Con derapata il volo e rettilineo e anche il
+/// la forza laterale che resta (piccola) e quella del timone e dell'alettone. Con derapata il volo e rettilineo e anche il
 /// rollio e un'incognita: e l'inclinazione che bilancia la forza laterale.
 ///
-/// I coefficienti vengono dalle derivate di VSPAERO (-stab), che comprendono quelle rispetto ai comandi, e con derapata da passi veri di
+/// I coefficienti vengono dalle derivate di VSPAERO (-stab), che comprendono quelle rispetto ai comandi; con derapata da passi veri di
 /// incidenza e comandi (<see cref="ScrittoreScriptVspAero.PassoComandoGradi"/>): sono una retta attorno
 /// al punto calcolato. Si risolve con quella retta, si ricalcola VSPAERO nel punto trovato e si ripete finche il punto non si
 /// sposta piu: la soluzione non dipende dalla linearizzazione. Di solito bastano due o tre calcoli.
@@ -72,9 +72,6 @@ public static class SolutoreAssetto
 
     /// <summary>Calcoli di VSPAERO al massimo.</summary>
     public const int CalcoliMassimi = 5;
-
-    /// <summary>Coefficienti di forza e di momento in assi OpenVSP, come le righe del .stab.</summary>
-    private static readonly string[] Coefficienti = ["CFx", "CFy", "CFz", "CMx", "CMy", "CMz"];
 
     #endregion
 
@@ -113,7 +110,7 @@ public static class SolutoreAssetto
                 return (Trovato(nuovo, correzione, mediato: false), null);
             stime.Add(nuovo);
 
-            /* Ultimo calcolo: se le stime ballano attorno alla loro media l'equilibrio c'e, e la media e la stima migliore. */
+            /* Ultimo calcolo: se le stime ballano attorno alla loro media l'equilibrio c'e e la media e la stima migliore. */
             if (calcolo == CalcoliMassimi && !Scappa([.. stime.TakeLast(CalcoliNellaMedia + 1)]) && Media([.. stime.TakeLast(CalcoliNellaMedia)]) is var media
                 && stime.TakeLast(CalcoliNellaMedia).Max(stima => Scarto(stima, media)) is var rumore && rumore < RumoreGradi)
                 return (Trovato(media, rumore, mediato: true), null);
@@ -152,7 +149,7 @@ public static class SolutoreAssetto
         [a.IncidenzaGradi - b.IncidenzaGradi, a.AlettoneGradi - b.AlettoneGradi, a.EquilibratoreGradi - b.EquilibratoreGradi, a.TimoneGradi - b.TimoneGradi];
 
     /// <summary>
-    /// Vero se le stime si spostano sempre dalla stessa parte, e in tutto piu del rumore: non ballano, scappano.
+    /// Vero se le stime si spostano sempre dalla stessa parte e in tutto piu del rumore: non ballano, scappano.
     /// </summary>
     private static bool Scappa(AssettoVolo[] stime)
     {
@@ -170,7 +167,7 @@ public static class SolutoreAssetto
     /// <summary>Colonne che mancano fra le derivate: incidenza, i tre comandi e, se il volo puo essere una virata, le velocita angolari.</summary>
     public static string[] Mancanti(DerivateStabilitaVspAero derivate, VelivoloDaEquilibrare velivolo, bool rettilineo)
         => [.. new[] { "Total", "Alpha", velivolo.Alettone, velivolo.Equilibratore, velivolo.Timone }.Concat(rettilineo ? [] : ["p", "q", "r"])
-            .Where(colonna => Coefficienti.Any(coefficiente => derivate.Valore(coefficiente, colonna) is null))];
+            .Where(colonna => DerivateStabilitaVspAero.ForzeEMomenti.Any(coefficiente => derivate.Valore(coefficiente, colonna) is null))];
 
     #endregion
 
@@ -192,7 +189,7 @@ public static class SolutoreAssetto
         Vettore3D? rotazione = condizione.InVirata
             ? condizione.Virata!.VelocitaAngolariAdimensionali(corrente.Vinf, riferimenti.Bref, riferimenti.Cref) : null;
 
-        double[] valori = [.. Coefficienti.Select(coefficiente =>
+        double[] valori = [.. DerivateStabilitaVspAero.ForzeEMomenti.Select(coefficiente =>
         {
             double Di(string colonna) => derivate.Valore(coefficiente, colonna)!.Value;
             return Di("Total")
@@ -216,7 +213,7 @@ public static class SolutoreAssetto
     /// Risolve le equazioni di equilibrio con il metodo di Newton (derivate numeriche).
     /// </summary>
     /// <remarks>
-    /// Output: assetto; oppure null se il metodo non converge o esce dagli angoli sensati (<see cref="AngoloMassimoGradi"/>), e allora
+    /// Output: assetto; oppure null se il metodo non converge o esce dagli angoli sensati (<see cref="AngoloMassimoGradi"/>) e allora
     /// Eccesso dice quale angolo servirebbe, per esempio (75, "timone").
     /// </remarks>
     private static (AssettoVolo? Assetto, (double Gradi, string Nome)? Eccesso) Risolvi(AssettoVolo punto, DerivateStabilitaVspAero derivate, VelivoloDaEquilibrare velivolo)
@@ -264,7 +261,7 @@ public static class SolutoreAssetto
                 for (int riga = 0; riga < numero; riga++)
                     jacobiana[riga, colonna] = (vicini[riga] - residui[riga]) / 1e-4;
             }
-            if (SistemaLineare(jacobiana, residui) is not { } passo)
+            if (SistemaLineare.Risolvi(jacobiana, residui) is not { } passo)
                 return (null, null);
             /* Passi al massimo di 10 gradi: lontano dalla soluzione la retta non vale. */
             double freno = Math.Min(1.0, 10.0 / Math.Max(1e-12, passo.Max(Math.Abs)));
@@ -272,37 +269,6 @@ public static class SolutoreAssetto
                 incognite[i] -= freno * passo[i];
         }
         return (null, null);
-    }
-
-    /// <summary>Risolve A x = b con l'eliminazione di Gauss e la scelta del perno. Output: null se la matrice e singolare.</summary>
-    internal static double[]? SistemaLineare(double[,] matrice, double[] termini)
-    {
-        int numero = termini.Length;
-        double[,] a = (double[,])matrice.Clone();
-        double[] b = [.. termini];
-        for (int k = 0; k < numero; k++)
-        {
-            int perno = Enumerable.Range(k, numero - k).MaxBy(riga => Math.Abs(a[riga, k]));
-            if (!(Math.Abs(a[perno, k]) > 1e-14))
-                return null;
-            for (int j = 0; j < numero; j++)
-                (a[k, j], a[perno, j]) = (a[perno, j], a[k, j]);
-            (b[k], b[perno]) = (b[perno], b[k]);
-            for (int riga = k + 1; riga < numero; riga++)
-            {
-                double fattore = a[riga, k] / a[k, k];
-                for (int j = k; j < numero; j++)
-                    a[riga, j] -= fattore * a[k, j];
-                b[riga] -= fattore * b[k];
-            }
-        }
-        for (int k = numero - 1; k >= 0; k--)
-        {
-            for (int j = k + 1; j < numero; j++)
-                b[k] -= a[k, j] * b[j];
-            b[k] /= a[k, k];
-        }
-        return b;
     }
 
     #endregion

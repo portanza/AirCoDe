@@ -4,7 +4,7 @@ using AirCoDe.Aeronautica.Geometria;
 namespace AirCoDe.Prove;
 
 /// <summary>
-/// Prove della sella: lo stabilizzatore ci sta con il suo gioco, e si sfila verso coda.
+/// Prove della sella: lo stabilizzatore ci sta con il suo gioco e si sfila verso coda.
 /// </summary>
 internal static class ProveSella
 {

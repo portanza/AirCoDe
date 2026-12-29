@@ -7,7 +7,7 @@ using AirCoDe.Aeronautica.Riferimenti;
 
 namespace AirCoDe.Prove;
 
-/// <summary>Prove della virata ricavata dal rollio di Earth Frame, e della fessura al centro delle superfici mobili.</summary>
+/// <summary>Prove della virata ricavata dal rollio di Earth Frame e della fessura al centro delle superfici mobili.</summary>
 /// <remarks>
 /// Derivate vere: VSPAERO -stab del 22 dic 2026 nel file dell'utente (MDM-01, AoA 4.1, beta 0, 36.3 m/s,
 /// equilibratore -3.5 gradi), S 15.7378 m2, b 14.06 m, cref 1.11933 m.

@@ -43,13 +43,13 @@ public static class EsecutoreVspScript
     /// <summary>La cartella con tutti e due i programmi, a partire da quella scritta dall'utente; null se OpenVSP non e li.</summary>
     public static string? Trova(string? cartella) => EsecutoreProcesso.CartellaDi(cartella, NomeEseguibile, NomeVspAero);
 
-    /// <summary>Cosa dire quando <see cref="Trova"/> non trova OpenVSP: se manca del tutto o se la cartella e sbagliata, e come rimediare.</summary>
+    /// <summary>Cosa dire quando <see cref="Trova"/> non trova OpenVSP: se manca del tutto o se la cartella e sbagliata e come rimediare.</summary>
     public static string TestoMancante(string? cartella)
     {
         bool vuota = string.IsNullOrWhiteSpace(cartella);
         return (vuota ? "OpenVSP is needed here, and its folder is empty." : $"OpenVSP not found in \"{cartella!.Trim()}\".")
             + $" It is free and installed apart: download it from openvsp.org, unzip it and write in OpenVSP Folder the folder with {NomeEseguibile} and {NomeVspAero}. / "
-            + (vuota ? "Qui serve OpenVSP, e la sua cartella e vuota." : "OpenVSP non trovato in questa cartella.")
+            + (vuota ? "Qui serve OpenVSP e la sua cartella e vuota." : "OpenVSP non trovato in questa cartella.")
             + $" E gratuito e si installa a parte: si scarica da openvsp.org, si estrae lo zip e si scrive in OpenVSP Folder la cartella con {NomeEseguibile} e {NomeVspAero}.";
     }
 
@@ -58,7 +58,7 @@ public static class EsecutoreVspScript
     #region Esecuzione di vspscript
 
     /// <summary>
-    /// Riga di OpenVSP quando si cerca un risultato di VSPAERO che non c'e. Lo script va avanti lo stesso, con zeri al posto dei numeri, ed esce con codice 0.
+    /// Riga di OpenVSP quando si cerca un risultato di VSPAERO che non c'e. Lo script va avanti lo stesso con zeri al posto dei numeri ed esce con codice 0.
     /// </summary>
     private const string SenzaRisultati = "Can't Find Name VSPAERO_";
 
@@ -70,7 +70,7 @@ public static class EsecutoreVspScript
     /// annullamento. Output: esito con il testo stampato da OpenVSP. La cartella di lavoro e quella
     /// dello script, cosi i percorsi relativi scritti nello script partono da li.
     /// Se VSPAERO si e fermato senza risultati (<see cref="SenzaRisultati"/>) l'esito e non riuscito: gli zeri stampati sembrerebbero numeri veri.
-    /// Con l'annullamento chiude vspscript e il vspaero che ha avviato, e lancia
+    /// Con l'annullamento chiude vspscript e il vspaero che ha avviato e lancia
     /// OperationCanceledException (<see cref="EsecutoreProcesso"/>).
     /// </remarks>
     public static EsitoVspScript Esegui(string cartellaOpenVsp, string percorsoScript, int secondiMassimi = 120,
@@ -142,7 +142,7 @@ public static class EsecutoreVspScript
     /// stanno nei processori del computer, a gruppi di <see cref="ProcessoriPerCalcolo"/>), file da leggere alla fine dell'ultima parte (o null). Output: esito con il testo di
     /// tutti gli sweep nell'ordine delle parti, quelli non riusciti in fondo; non riuscito, con il codice del primo errore, se uno non e riuscito.
     /// Ogni parte ha la sua cartella (<see cref="CartellaEsclusiva.ModelloDiParte"/>). Uno sweep caduto si ripete una volta, da solo, prima di dirlo. Non si ripete quello
-    /// fermato per il tempo, e dopo una ripetizione caduta non si provano le altre: li il motivo e un altro.
+    /// fermato per il tempo e dopo una ripetizione caduta non si provano le altre: li il motivo e un altro.
     /// VSPAERO risolve gli stessi casi con gli stessi dati, un processo per sweep come farebbe uno script solo: i
     /// risultati non cambiano, cambia l'attesa.
     /// </remarks>

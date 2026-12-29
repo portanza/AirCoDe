@@ -23,7 +23,7 @@ internal static class Tavolozza
     /// <summary>Nero: masse e pesi, dei piloti e del velivolo.</summary>
     internal static readonly Colore Massa = Colore.FromArgb(0, 0, 0);
 
-    /// <summary>Ocra: forze e momenti d'inerzia, e la velocita V0_wind che li genera.</summary>
+    /// <summary>Ocra: forze e momenti d'inerzia e la velocita V0_wind che li genera.</summary>
     internal static readonly Colore Inerzia = Colore.FromArgb(186, 118, 44);
 
     /// <summary>Verde: come si muove il velivolo o l'aria intorno. Velocita angolari, accelerazioni, vento rispetto al suolo.</summary>
@@ -48,7 +48,7 @@ internal static class Tavolozza
 
     #region Residui: rossi solo se contano
 
-    /// <summary>Forza residua, in frazione del peso, e coefficiente del momento residuo sotto cui il velivolo si considera in equilibrio.</summary>
+    /// <summary>Forza residua (in frazione del peso) e coefficiente del momento residuo sotto cui il velivolo si considera in equilibrio.</summary>
     internal const double ForzaTrascurabile = 0.02, MomentoTrascurabile = 0.01;
 
     /// <summary>Colore di un residuo: rosso se supera la soglia, grigio chiaro se il velivolo e in pratica in equilibrio.</summary>

@@ -51,11 +51,11 @@ public sealed class DisegnoDiagramma
     /* Finestra dati visibile. */
     private double _xMinimo, _xMassimo, _yMinimo, _yMassimo;
 
-    /* Voci della legenda con la loro posizione, e altezza del bordo alto che le contiene. */
+    /* Voci della legenda con la loro posizione e altezza del bordo alto che le contiene. */
     private readonly List<(SerieDiagramma? Serie, PointF Posizione)> _legenda = [];
     private float _margineAlto = MargineAlto;
 
-    /* Quante voci non ci stanno, e dove si scrive; null se ci stanno tutte. */
+    /* Quante voci non ci stanno e dove si scrive; null se ci stanno tutte. */
     private (string Testo, PointF Posizione)? _vociNascoste;
 
     private SizeF _dimensioni = new(900, 580);
@@ -102,7 +102,7 @@ public sealed class DisegnoDiagramma
     /// <summary>Finestra dati che contiene tutte le curve e i punti, con un 5% di margine.</summary>
     /// <remarks>
     /// soloCalcolati = lascia fuori i tratti estrapolati e i punti notevoli che stanno solo li: l'odografa, per
-    /// esempio, arriva fino alla picchiata teorica in candela, e il tratto in cui si vola diventa illeggibile.
+    /// esempio, arriva fino alla picchiata teorica in candela e il tratto in cui si vola diventa illeggibile.
     /// Lascia fuori anche un punto di lavoro lontanissimo dalle curve (CL quasi nullo = velocita enorme).
     /// </remarks>
     public void AdattaVista(bool soloCalcolati = false)

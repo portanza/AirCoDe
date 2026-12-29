@@ -1,3 +1,4 @@
+using AirCoDe.Aeronautica.Geometria;
 using Rhino.Geometry;
 using Rhino.Geometry.Intersect;
 
@@ -8,7 +9,7 @@ namespace AirCoDe.Geometria.Raccordi;
 /// </summary>
 /// <remarks>
 /// Succede con una deriva piu larga della fusoliera, o con la radice sospesa sopra un dorso che scende. L'intersezione gira allora attorno alla
-/// base della portante, e il raccordo ne copia gli spigoli: fa un'onda.
+/// base della portante e il raccordo ne copia gli spigoli: fa un'onda.
 /// Qui la portante si prolunga verso il corpo lungo le sue generatrici, come se la radice fosse piu lunga. Dove la generatrice entra nel corpo
 /// c'e la giunzione; dove gli passa di fianco la profondita e libera, perche il raccordo scende comunque sul fianco. Li la giunzione farebbe
 /// una valle, fino al punto piu largo del corpo e ritorno: si riempie al livello del suo lato piu basso. Poi la profondita si liscia lungo il
@@ -24,7 +25,7 @@ public static partial class CostruttoreKarman
     /// <summary>Quante volte si ripete la lisciatura per restare fuori dal corpo.</summary>
     private const int GiriLisciatura = 8;
 
-    /// <summary>Quanto una generatrice puo passare di fianco al corpo, in corde: oltre, la portante non e larga, e fuori posto.</summary>
+    /// <summary>Quanto una generatrice puo passare di fianco al corpo, in corde: oltre, la portante non e larga ma fuori posto.</summary>
     private const double PassaggioMassimo = 0.10;
 
     /// <summary>Punti di ogni generatrice in cui si cerca il piu vicino al corpo.</summary>
@@ -126,12 +127,13 @@ public static partial class CostruttoreKarman
     private static double[]? Lisciata(double[] arco, double[] valori, double lunghezza)
     {
         int numero = valori.Length;
-        double[,] matrice = new double[numero, numero], noti = new double[numero, 1];
+        double[,] matrice = new double[numero, numero];
+        double[] noti = new double[numero];
         for (int i = 0; i < numero; i++)
         {
             double peso = 0.5 * (arco[Math.Min(i + 1, numero - 1)] - arco[Math.Max(i - 1, 0)]);
             matrice[i, i] = peso;
-            noti[i, 0] = peso * valori[i];
+            noti[i] = peso * valori[i];
         }
         double rigidezza = Math.Pow(lunghezza, 4.0);
         for (int i = 1; i < numero - 1; i++)
@@ -145,9 +147,9 @@ public static partial class CostruttoreKarman
         foreach (int estremo in new[] { 0, numero - 1 })
         {
             for (int c = 0; c < numero; c++) matrice[estremo, c] = c == estremo ? 1.0 : 0.0;
-            noti[estremo, 0] = valori[estremo];
+            noti[estremo] = valori[estremo];
         }
-        return SuperficieInterpolata.Risolvi(matrice, noti) ? [.. Enumerable.Range(0, numero).Select(i => noti[i, 0])] : null;
+        return SistemaLineare.Risolvi(matrice, noti);
     }
 
     #endregion

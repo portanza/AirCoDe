@@ -4,11 +4,14 @@ using Rhino.Geometry;
 namespace AirCoDe.Geometria.Strutture;
 
 /// <summary>
-/// Un pezzo della struttura: i suoi dati di massa, la sua geometria (metri, terna Rhino), il materiale, se noto, e il nome
+/// Un pezzo della struttura: i suoi dati di massa, la sua geometria (metri, terna Rhino), il materiale (se noto) e il nome
 /// della superficie mobile che lo porta con se (null se e fisso).
 /// </summary>
 public sealed record PezzoStrutturale(ElementoMassa Dati, IReadOnlyList<Brep> Geometria, Materiale? Materiale = null, string? SuperficieMobile = null)
 {
+    /// <summary>Parola aggiunta al nome della centina a traliccio per la parte che si taglia da un foglio, distinta dai listelli.</summary>
+    public const string Compensato = "sheet";
+
     /// <summary>Vero per listelli d'angolo e fazzoletti, che tengono le centine ai longheroni.</summary>
     public bool Giunto { get; init; }
 

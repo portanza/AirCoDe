@@ -14,14 +14,14 @@ internal static class ProveSezioniFusoliera
 
         #region Curva per i cinque punti
 
-        /* Con 12 punti per tratto i nodi sono ogni 12: li la curva deve valere quanto i punti dati, e dall'altro lato lo specchio. */
+        /* Con 12 punti per tratto i nodi sono ogni 12: li la curva deve valere quanto i punti dati e dall'altro lato lo specchio. */
         IReadOnlyList<Punto2D> contorno = sezione.Contorno(12).Punti;
         double scarto = Enumerable.Range(0, SezioneDisegnata.NumeroPunti).Max(i => contorno[12 * i].DistanzaDa(sezione.Punti[i]));
         double simmetria = Enumerable.Range(0, contorno.Count).Max(i => contorno[i].DistanzaDa(new Punto2D(-contorno[^(i + 1)].X, contorno[^(i + 1)].Y)));
         esito.Verifica("la curva passa per i cinque punti", scarto < 1e-12, $"scarto {scarto:0.0e+0} m");
         esito.Verifica("sezione simmetrica e chiusa", simmetria < 1e-12 && contorno[0] == contorno[^1], $"scarto {simmetria:0.0e+0} m");
 
-        /* Cerchio di raggio 1 con i punti a 45 gradi: la spline cubica se ne scosta di poco, e l'area lo misura. */
+        /* Cerchio di raggio 1 con i punti a 45 gradi: la spline cubica se ne scosta di poco e l'area lo misura. */
         double r = Math.Sqrt(0.5);
         double area = new SezioneDisegnata(0.0, 1.0, new(r, r), new(1.0, 0.0), new(r, -r), -1.0).Contorno(24).Area;
         esito.Verifica("punti su un cerchio: area del cerchio", Math.Abs(area / Math.PI - 1.0) < 0.01, $"{area:0.0000} m2 contro {Math.PI:0.0000}");

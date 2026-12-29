@@ -33,7 +33,7 @@ public static class MaterialePezzo
         nuovo.SetParameter("pbr-base-color", new Color4f(tinta));
         nuovo.SetParameter("pbr-roughness", Ruvidita);
         nuovo.EndChange();
-        /* Create puo averlo gia messo nel documento: allora Add risponde di no, e si cerca per nome. */
+        /* Create puo averlo gia messo nel documento: allora Add risponde di no e si cerca per nome. */
         documento.RenderMaterials.Add(nuovo);
         return documento.RenderMaterials.FirstOrDefault(materiale => materiale.Name == nome);
     }

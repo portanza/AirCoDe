@@ -28,6 +28,7 @@ internal static class ProveTraiettoria
         double discesa = Math.Asin(Scalare(planata.Spostamento(10.0), giu) / 363.0) / RadiantiPerGrado;
         esito.Verifica("ali orizzontali: retta, in discesa di alfa meno theta", Math.Abs(discesa - 3.5) < 1e-9 && Distanza(planata.Spostamento(10.0), planata.Spostamento(5.0) * 2.0) < 1e-9, $"{discesa:0.000} gradi");
         esito.Verifica("rollio con derapata: scivolata rettilinea", Traiettoria.DaAssetto(Giu(20.0, 0.5), Volo(4.0, 5.0)) is { VelocitaAngolare: 0.0 }, "");
+        esito.Verifica("volo dritto: nessun cerchio osculatore", planata.Osculatore() is null, "raggio infinito");
 
         #endregion
 
@@ -53,6 +54,18 @@ internal static class ProveTraiettoria
             double diLato = (mezzo - giu * Scalare(mezzo, giu)).Modulo, scarto = (giro - giu * Scalare(giro, giu)).Modulo;
             esito.Verifica($"rollio {rollio:0}: elica con il raggio della virata, dalla parte dell'ala bassa",
                 Math.Abs(diLato - 2.0 * raggio) < 1e-6 && scarto < 1e-6 && Math.Sign(mezzo.Y) == Math.Sign(rollio), $"R {raggio:0.0} m, giro in {moto.Periodo:0.0} s, scende di {Scalare(giro, giu):0.0} m");
+
+            /* Cerchio osculatore: passa per il baricentro, dalla parte della virata; in un centesimo di secondo la strada non se ne stacca; con il vento cambia raggio. */
+            foreach (Vettore3D vento in new Vettore3D[] { default, new(-8.0, 3.0, 1.0) })
+            {
+                Traiettoria strada = virata with { Vento = vento };
+                CerchioOsculatore cerchio = strada.Osculatore()!.Value;
+                double stacco = new[] { -0.01, 0.01 }.Max(tempo => Math.Abs(Distanza(strada.Spostamento(tempo), cerchio.Centro) - cerchio.Raggio));
+                double inPianta = moto.VelocitaOrizzontale(volo.VelocitaCorpo), atteso = raggio * Math.Pow(volo.VelocitaCorpo.Modulo / inPianta, 2);
+                esito.Verifica($"rollio {rollio:0}, vento {vento.Modulo:0.0} m/s: cerchio osculatore",
+                    Math.Abs(cerchio.Centro.Modulo - cerchio.Raggio) < 1e-9 && Math.Abs(Scalare(cerchio.Centro, cerchio.Tangente)) < 1e-9 && Math.Sign(cerchio.Centro.Y) == Math.Sign(rollio)
+                    && stacco < 1e-5 && (vento == default ? Math.Abs(cerchio.Raggio - atteso) < 1e-6 : Math.Abs(cerchio.Raggio - atteso) > 1.0), $"R {cerchio.Raggio:0.0} m");
+            }
         }
 
         esito.Verifica("rollio oltre 80 gradi: nessuna traiettoria", Traiettoria.DaAssetto(Giu(85.0, 0.0), Volo(4.0, 0.0)) is null, "");
